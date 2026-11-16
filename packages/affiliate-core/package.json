@@ -1,0 +1,14 @@
+{
+  "name": "@bonbon/affiliate-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint --config ../../eslint.config.js src",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2"
+  }
+}

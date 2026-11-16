@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, typecheck, test, and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.1.2
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint workspace packages
+        run: pnpm -r lint
+
+      - name: Typecheck workspace packages
+        run: pnpm -r typecheck
+
+      - name: Test workspace packages
+        run: pnpm -r test
+
+      - name: Lint application
+        run: pnpm lint
+
+      - name: Typecheck application
+        run: pnpm typecheck
+
+      - name: Build application
+        run: pnpm build
