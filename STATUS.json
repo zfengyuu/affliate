@@ -314,12 +314,26 @@
       "blocker": null
     },
     "P02-T05": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T04:52:51+07:00",
+      "finished_at": "2026-11-17T05:06:42+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "cargo test --locked audit (src-tauri/) -> PASS (5 tests, 0 failed)",
+        "cargo test --locked migrations (src-tauri/) -> PASS (3 tests, 0 failed)",
+        "cargo check --locked (src-tauri/) -> PASS",
+        "cargo test --locked (src-tauri/) -> PASS (28 unit tests; binary/doc tests 0 failed)",
+        "rustfmt --edition 2024 --check P02-T05 Rust files -> PASS; git diff --check -> PASS",
+        "Alan Security Reviewer independent review -> PASS (append-only and privacy/redaction)"
+      ],
+      "evidence": [
+        "src-tauri/migrations/0002_audit_health.sql",
+        "src-tauri/src/audit/",
+        "src-tauri/src/db/mod.rs",
+        "src-tauri/src/db/tests.rs",
+        ".openbot/reports/P02-T05.md",
+        "Alan Security Reviewer review -> PASS"
+      ],
       "blocker": null
     },
     "P02-T06": {

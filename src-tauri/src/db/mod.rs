@@ -14,6 +14,11 @@ use tauri::{AppHandle, Manager};
 
 pub mod repositories;
 
+// Audit storage shares the single SQLite pool owned by this module. The implementation lives
+// under `src/audit/` so callers cannot accidentally create a second database owner.
+#[path = "../audit/mod.rs"]
+pub mod audit;
+
 pub const DATABASE_FILE_NAME: &str = "bonbon.db";
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 const MAX_CONNECTIONS: u32 = 5;

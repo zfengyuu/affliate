@@ -1,53 +1,89 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P02-T04",
+  "task_id": "P02-T05",
   "status": "DONE",
-  "started_at": null,
-  "finished_at": "2026-11-17T04:28:24+07:00",
+  "started_at": "2026-11-17T04:52:51+07:00",
+  "finished_at": "2026-11-17T05:06:42+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "All 26 contract commands are registered in Tauri's explicit handler allowlist",
+      "criterion": "Append-only audit event timeline with cause/phase, correlation/trace IDs and route/job/time indexes",
       "status": "PASS",
-      "evidence": ["src-tauri/src/lib.rs", "packages/contracts/src/ipc.ts"]
+      "evidence": [
+        "src-tauri/migrations/0002_audit_health.sql",
+        "src-tauri/src/audit/store.rs"
+      ]
     },
     {
-      "criterion": "Typed bounded Rust requests and structured AppError responses; secret references and bytes are excluded from ordinary IPC DTOs",
+      "criterion": "Bounded, parameterized SQLite filters and append-only update protection",
       "status": "PASS",
-      "evidence": ["src-tauri/src/commands.rs", "src/lib/tauri-client.test.ts"]
+      "evidence": [
+        "src-tauri/src/audit/store.rs",
+        "src-tauri/src/audit/tests.rs"
+      ]
     },
     {
-      "criterion": "Typed frontend client validates request and response payloads with Zod and fails gracefully outside Tauri",
+      "criterion": "Secrets, email, phone and query values are redacted before persistence and through the audit store read/export boundary",
       "status": "PASS",
-      "evidence": ["src/lib/tauri-client.ts", "src/lib/tauri-client.test.ts"]
+      "evidence": [
+        "src-tauri/src/audit/store.rs",
+        "src-tauri/src/audit/tests.rs"
+      ]
     },
     {
-      "criterion": "No arbitrary shell or raw-SQL IPC was added; database operations remain in Rust",
+      "criterion": "Health state is recorded only from explicit observations; no synthetic worker/connector status",
       "status": "PASS",
-      "evidence": ["src-tauri/src/commands.rs", "src-tauri/capabilities/default.json"]
+      "evidence": [
+        "src-tauri/src/audit/store.rs",
+        "src-tauri/src/audit/tests.rs"
+      ]
     },
     {
-      "criterion": "Adapter-dependent login, QR, group sync, conversion, and dispatch paths fail closed until those services exist",
+      "criterion": "Independent Alan Security Reviewer review of privacy/redaction and append-only semantics",
       "status": "PASS",
-      "evidence": ["src-tauri/src/commands.rs", ".openbot/reports/P02-T04.md"]
+      "evidence": [
+        "Alan review message a40ab10e-78d3-49fd-88c6-48853826ff05"
+      ]
     }
   ],
   "tests": [
-    {"name": "Rust compile check", "command": "cargo check --locked (src-tauri/)", "result": "PASS; macOS, rustc 1.95.0, cargo 1.95.0"},
-    {"name": "Rust unit tests", "command": "cargo test --locked (src-tauri/)", "result": "PASS (23 unit tests, 0 failed; binary/doc tests 0 failed)"},
-    {"name": "Rust format check", "command": "rustfmt --edition 2024 --check src/commands.rs src/lib.rs (src-tauri/)", "result": "PASS"},
-    {"name": "Contract command registry", "command": "compare IPC contract names with Tauri generate_handler allowlist", "result": "PASS (26/26 exact matches)"},
-    {"name": "Frozen JS workspace install", "command": "corepack pnpm@11.1.2 install --frozen-lockfile", "result": "PASS"},
-    {"name": "Recursive typecheck", "command": "corepack pnpm@11.1.2 -r typecheck", "result": "PASS (3 workspace packages)"},
-    {"name": "Recursive lint", "command": "corepack pnpm@11.1.2 -r lint", "result": "PASS (3 workspace packages)"},
-    {"name": "Recursive tests", "command": "corepack pnpm@11.1.2 -r test", "result": "PASS (contracts 6/6; affiliate-core and sidecar have 0 tests)"},
-    {"name": "App typecheck", "command": "corepack pnpm@11.1.2 typecheck", "result": "PASS"},
-    {"name": "App lint", "command": "corepack pnpm@11.1.2 lint", "result": "PASS"},
-    {"name": "App tests", "command": "corepack pnpm@11.1.2 test", "result": "PASS (31 tests across 7 files)"},
-    {"name": "Production build", "command": "corepack pnpm@11.1.2 build", "result": "PASS (TypeScript and Vite)"}
+    {
+      "name": "Audit tests",
+      "command": "cargo test --locked audit (src-tauri/)",
+      "result": "PASS (5 tests, 0 failures)"
+    },
+    {
+      "name": "Migration tests",
+      "command": "cargo test --locked migrations (src-tauri/)",
+      "result": "PASS (3 tests, 0 failures)"
+    },
+    {
+      "name": "Rust compile check",
+      "command": "cargo check --locked (src-tauri/)",
+      "result": "PASS; macOS, rustc/cargo 1.95.0"
+    },
+    {
+      "name": "Rust unit suite",
+      "command": "cargo test --locked (src-tauri/)",
+      "result": "PASS (28 unit tests; binary/doc tests 0 failures)"
+    },
+    {
+      "name": "Format and whitespace",
+      "command": "rustfmt --edition 2024 --check <P02-T05 Rust files>; git diff --check",
+      "result": "PASS"
+    },
+    {
+      "name": "Independent security review",
+      "command": "Alan Security Reviewer review",
+      "result": "PASS (append-only semantics, redaction, explicit-only health state)"
+    }
   ],
-  "evidence": ["src-tauri/src/commands.rs", "src-tauri/src/lib.rs", "src/lib/tauri-client.ts", "src/lib/tauri-client.test.ts", ".openbot/reports/P02-T04.md"],
-  "next_task": "P02-T05",
+  "evidence": [
+    "src-tauri/migrations/0002_audit_health.sql",
+    "src-tauri/src/audit/",
+    ".openbot/reports/P02-T05.md"
+  ],
+  "next_task": "P02-T06",
   "blocker": null
 }
