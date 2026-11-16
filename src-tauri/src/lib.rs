@@ -1,4 +1,6 @@
 #[cfg(desktop)]
+pub mod db;
+#[cfg(desktop)]
 mod desktop;
 #[cfg(desktop)]
 use tauri::Manager;
@@ -32,6 +34,12 @@ pub fn run() {
                         .level(log::LevelFilter::Info)
                         .build(),
                 )?;
+            }
+
+            #[cfg(desktop)]
+            {
+                let database = tauri::async_runtime::block_on(db::open_app_database(app.handle()))?;
+                app.manage(database);
             }
 
             #[cfg(desktop)]

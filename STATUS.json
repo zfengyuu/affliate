@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-17T00:47:11+07:00",
+  "last_updated": "2026-11-17T01:10:48+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -222,12 +222,24 @@
       "blocker": null
     },
     "P02-T01": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T00:59:11+07:00",
+      "finished_at": "2026-11-17T01:10:48+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "cargo test migrations (src-tauri/) -> PASS (3 tests, 0 failed)",
+        "cargo test db::tests (src-tauri/) -> PASS (3 tests, 0 failed)",
+        "cargo check; cargo check --locked (src-tauri/) -> PASS; rustc 1.95.0, cargo 1.95.0, macOS host",
+        "rustfmt --edition 2024 --check src/db/mod.rs src/db/tests.rs src/lib.rs (src-tauri/) -> PASS",
+        "git diff --check (repo root) -> PASS"
+      ],
+      "evidence": [
+        "src-tauri/migrations/0001_init.sql",
+        "src-tauri/src/db/mod.rs",
+        "src-tauri/src/db/tests.rs",
+        "src-tauri/src/lib.rs",
+        ".openbot/reports/P02-T01.md"
+      ],
       "blocker": null
     },
     "P02-T02": {

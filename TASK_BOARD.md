@@ -23,7 +23,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P02 — Local Data & Security
 
-- [ ] `P02-T01` **SQLite migrations initial** (P0); deps: P00-T05, P01-T02; status: `TODO`
+- [x] `P02-T01` **SQLite migrations initial** (P0); deps: P00-T05, P01-T02; status: `DONE`
 - [ ] `P02-T02` **Repository CRUD cho config/accounts/groups** (P0); deps: P02-T01; status: `TODO`
 - [ ] `P02-T03` **Secrets encryption và redact logs** (P0); deps: P02-T01; status: `TODO`
 - [ ] `P02-T04` **Typed IPC commands** (P0); deps: P02-T02, P00-T05; status: `TODO`
