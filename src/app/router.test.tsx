@@ -106,12 +106,13 @@ describe("P01-T04 app shell", () => {
     const user = userEvent.setup();
     renderApp();
 
-    const darkButton = screen.getByRole("button", { name: "Use dark theme" });
-    await user.click(darkButton);
+    const themeSwitch = screen.getByRole("switch", { name: "Dark mode" });
+    expect(themeSwitch.getAttribute("aria-checked")).toBe("false");
+    await user.click(themeSwitch);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(themeSwitch.getAttribute("aria-checked")).toBe("true");
 
-    const lightButton = screen.getByRole("button", { name: "Use light theme" });
-    await user.click(lightButton);
+    await user.click(themeSwitch);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });

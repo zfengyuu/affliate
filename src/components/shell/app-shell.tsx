@@ -1,33 +1,10 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigation } from "react-router";
 
 import { getPage } from "@/app/navigation";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { PageSkeleton } from "@/components/shell/page-skeleton";
-import { Button } from "@/components/ui/button";
-import { useTheme } from "@/components/theme-provider";
-
-function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const isDark =
-    theme === "dark" ||
-    (theme === "system" && document.documentElement.classList.contains("dark"));
-
-  return (
-    <Button
-      aria-label={isDark ? "Use light theme" : "Use dark theme"}
-      aria-pressed={isDark}
-      className="size-11"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      size="icon"
-      title={isDark ? "Use light theme" : "Use dark theme"}
-      type="button"
-      variant="ghost"
-    >
-      {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-    </Button>
-  );
-}
+import { ThemeSwitch } from "@/components/ui/theme-switch";
 
 function Breadcrumbs({ title }: { title: string }) {
   return (
@@ -77,7 +54,7 @@ export function AppShell() {
               <Monitor aria-hidden="true" className="size-4 shrink-0" />
               <span className="truncate">Ứng dụng cục bộ</span>
             </div>
-            <ThemeToggle />
+            <ThemeSwitch />
           </div>
         </header>
         <main
