@@ -50,6 +50,16 @@ describe("P01-T04 app shell", () => {
     }
   });
 
+  it("includes all visible brand text in the brand link accessible name", () => {
+    renderApp();
+
+    const brandLink = screen.getByRole("link", {
+      name: "Bòn Bon Automation",
+    });
+    expect(brandLink.textContent).toContain("Bòn Bon");
+    expect(brandLink.textContent).toContain("Automation");
+  });
+
   it("supports skip-link and sidebar collapse by keyboard-accessible controls", async () => {
     const user = userEvent.setup();
     const { router } = renderApp();
@@ -90,7 +100,7 @@ describe("P01-T04 app shell", () => {
     for (const page of appPages) {
       const { container, unmount } = renderApp(page.path);
       const results = await axe.run(container, {
-        rules: { "color-contrast": { enabled: false } },
+        rules: { "color-contrast": { enabled: true } },
       });
 
       expect(

@@ -69,7 +69,6 @@ export function AppSidebar() {
         )}
       >
         <NavLink
-          aria-label="Bòn Bon — Tổng quan"
           className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           to="/dashboard"
         >
@@ -80,6 +79,7 @@ export function AppSidebar() {
             <span className="block truncate text-sm font-semibold tracking-tight">
               Bòn Bon
             </span>
+            {" "}
             <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
               Automation
             </span>
