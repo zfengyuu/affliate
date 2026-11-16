@@ -1,67 +1,81 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P03-T03",
+  "task_id": "P03-T04",
   "status": "DONE",
-  "started_at": "2026-11-17T06:39:10+07:00",
-  "finished_at": "2026-11-17T06:43:01+07:00",
+  "started_at": "2026-11-17T06:53:39+07:00",
+  "finished_at": "2026-11-17T06:58:03+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Canonical URL is stable and retains parser shop/item IDs as strings without modification",
+      "criterion": "Build exact canonical DRAFT_AN_REDIR URL with query encoding exactly once",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/src/canonicalize.ts",
-        "packages/affiliate-core/test/canonicalize.test.ts"
+        "packages/affiliate-core/src/converters/index.ts",
+        "packages/affiliate-core/test/converters.test.ts"
       ]
     },
     {
-      "criterion": "Supported extraParams.display_model_id is preserved as selectedModelId string metadata",
+      "criterion": "Validate bounded local affiliate ID and sub-ID policies and reject nested redirect/query injection",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/src/canonicalize.ts",
-        "packages/affiliate-core/test/canonicalize.test.ts"
+        "packages/affiliate-core/src/converters/index.ts",
+        "packages/affiliate-core/test/converters.test.ts"
       ]
     },
     {
-      "criterion": "Canonicalization warns when a selected variant is omitted from the canonical URL",
+      "criterion": "Keep draft attribution UNVERIFIED; OFFICIAL_API unavailable and DISABLED emits no URL",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/src/canonicalize.ts",
-        "packages/affiliate-core/test/canonicalize.test.ts"
+        "packages/contracts/src/affiliate.ts",
+        "packages/affiliate-core/test/converters.test.ts"
       ]
     },
     {
-      "criterion": "Malformed and ambiguous extraParams fail closed",
-      "status": "PASS",
-      "evidence": [
-        "packages/affiliate-core/src/canonicalize.ts",
-        "packages/affiliate-core/test/canonicalize.test.ts"
-      ]
-    },
-    {
-      "criterion": "Affiliate-core tests, typecheck, lint, and diff checks pass",
+      "criterion": "Affiliate-core tests, typecheck, lint, and diff checks",
       "status": "PASS",
       "evidence": [
         "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
         "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck",
         "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts test",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts typecheck",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts lint",
         "git diff --check"
+      ]
+    },
+    {
+      "criterion": "Independent Alan security review",
+      "status": "PASS",
+      "evidence": [
+        "Alan Security Reviewer PASS -> message 5beddbec-d7ab-437a-b8a7-5bb250fc4320"
       ]
     }
   ],
   "tests": [
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
-      "result": "PASS: 24/24 groups; 8 canonicalization groups and 16 parser/resolver groups"
+      "result": "PASS: 33/33 test groups; 9 converter tests"
     },
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck",
-      "result": "PASS: TypeScript compiler exited 0"
+      "result": "PASS"
     },
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint",
-      "result": "PASS: ESLint exited 0"
+      "result": "PASS"
+    },
+    {
+      "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts test",
+      "result": "PASS: 6/6"
+    },
+    {
+      "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts lint",
+      "result": "PASS"
     },
     {
       "command": "git diff --check",
@@ -69,10 +83,12 @@
     }
   ],
   "evidence": [
-    "packages/affiliate-core/src/canonicalize.ts",
-    "packages/affiliate-core/test/canonicalize.test.ts",
-    ".openbot/reports/P03-T03.md"
+    "packages/affiliate-core/src/converters/index.ts",
+    "packages/affiliate-core/test/converters.test.ts",
+    "packages/contracts/src/affiliate.ts",
+    ".openbot/reports/P03-T04.md",
+    "Alan Security Reviewer PASS -> message 5beddbec-d7ab-437a-b8a7-5bb250fc4320"
   ],
-  "next_task": "P03-T04",
+  "next_task": "P03-T05",
   "blocker": null
 }

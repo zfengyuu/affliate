@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-17T01:25:23+07:00",
+  "last_updated": "2026-11-17T06:58:03+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -438,12 +438,27 @@
       "blocker": null
     },
     "P03-T04": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T06:53:39+07:00",
+      "finished_at": "2026-11-17T06:58:03+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (33/33 test groups; 9 converter tests)",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck -> PASS",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint -> PASS",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts test -> PASS (6/6)",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts typecheck -> PASS",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts lint -> PASS",
+        "git diff --check -> PASS",
+        "Alan Security Reviewer -> PASS (message 5beddbec-d7ab-437a-b8a7-5bb250fc4320)"
+      ],
+      "evidence": [
+        "packages/affiliate-core/src/converters/index.ts",
+        "packages/affiliate-core/test/converters.test.ts",
+        "packages/contracts/src/affiliate.ts",
+        ".openbot/reports/P03-T04.md",
+        "Alan Security Reviewer PASS -> message 5beddbec-d7ab-437a-b8a7-5bb250fc4320"
+      ],
       "blocker": null
     },
     "P03-T05": {
