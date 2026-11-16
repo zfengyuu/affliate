@@ -1,4 +1,6 @@
 #[cfg(desktop)]
+mod commands;
+#[cfg(desktop)]
 pub mod db;
 #[cfg(desktop)]
 mod desktop;
@@ -23,6 +25,32 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder.invoke_handler(tauri::generate_handler![
+            commands::get_app_status,
+            commands::set_kill_switch,
+            commands::list_accounts,
+            commands::start_login,
+            commands::get_ephemeral_qr,
+            commands::logout_account,
+            commands::sync_groups,
+            commands::list_groups,
+            commands::set_group_permission,
+            commands::list_routes,
+            commands::save_route,
+            commands::delete_route,
+            commands::dry_run_route,
+            commands::preview_convert,
+            commands::list_deals,
+            commands::get_deal,
+            commands::update_deal,
+            commands::approve_deal,
+            commands::reject_deal,
+            commands::list_jobs,
+            commands::get_job,
+            commands::reconcile_job,
+            commands::cancel_job,
+            commands::list_activity,
+            commands::export_activity,
+            commands::purge_data,
             desktop::get_close_to_tray_enabled,
             desktop::set_close_to_tray_enabled
         ]);

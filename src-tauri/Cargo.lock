@@ -388,6 +388,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-log",
  "tauri-plugin-single-instance",
+ "time",
  "tokio",
  "uuid",
  "zeroize",

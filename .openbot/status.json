@@ -1,42 +1,53 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P02-T03",
+  "task_id": "P02-T04",
   "status": "DONE",
-  "started_at": "2026-11-17T01:33:34+07:00",
-  "finished_at": "2026-11-17T01:47:19+07:00",
+  "started_at": null,
+  "finished_at": "2026-11-17T04:28:24+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Platform-specific credential backend is the production default; missing/locked stores fail closed",
+      "criterion": "All 26 contract commands are registered in Tauri's explicit handler allowlist",
       "status": "PASS",
-      "evidence": ["src-tauri/src/security/secret_store.rs", "src-tauri/Cargo.toml"]
+      "evidence": ["src-tauri/src/lib.rs", "packages/contracts/src/ipc.ts"]
     },
     {
-      "criterion": "Store/read/revoke use blocking workers and secret bytes are zeroized/redacted",
+      "criterion": "Typed bounded Rust requests and structured AppError responses; secret references and bytes are excluded from ordinary IPC DTOs",
       "status": "PASS",
-      "evidence": ["src-tauri/src/security/secret_store.rs", "src-tauri/src/security/tests.rs"]
+      "evidence": ["src-tauri/src/commands.rs", "src/lib/tauri-client.test.ts"]
     },
     {
-      "criterion": "SQLite stores only opaque reference; logs redact cookies, tokens, and URL query values",
+      "criterion": "Typed frontend client validates request and response payloads with Zod and fails gracefully outside Tauri",
       "status": "PASS",
-      "evidence": ["src-tauri/src/security/tests.rs", "src-tauri/src/security/redaction.rs", "src-tauri/src/lib.rs"]
+      "evidence": ["src/lib/tauri-client.ts", "src/lib/tauri-client.test.ts"]
     },
     {
-      "criterion": "SQLite/OS-store non-atomic failure and orphan recovery behavior documented",
+      "criterion": "No arbitrary shell or raw-SQL IPC was added; database operations remain in Rust",
       "status": "PASS",
-      "evidence": ["docs/security/SECRETS.md"]
+      "evidence": ["src-tauri/src/commands.rs", "src-tauri/capabilities/default.json"]
+    },
+    {
+      "criterion": "Adapter-dependent login, QR, group sync, conversion, and dispatch paths fail closed until those services exist",
+      "status": "PASS",
+      "evidence": ["src-tauri/src/commands.rs", ".openbot/reports/P02-T04.md"]
     }
   ],
   "tests": [
-    {"name": "Security unit tests", "command": "cargo test security --locked (src-tauri/)", "result": "PASS (8 tests, 0 failed)"},
-    {"name": "Full Rust tests", "command": "cargo test --locked (src-tauri/)", "result": "PASS (19 unit tests, 0 failed; binary/doc tests 0 failed)"},
-    {"name": "Rust compile check", "command": "cargo check --locked (src-tauri/)", "result": "PASS; rustc 1.95.0, cargo 1.95.0 on macOS"},
-    {"name": "Rust format check", "command": "rustfmt --edition 2024 --check src/lib.rs src/security/mod.rs src/security/redaction.rs src/security/secret_store.rs src/security/tests.rs (src-tauri/)", "result": "PASS"},
-    {"name": "Native keyring features", "command": "cargo tree -e features -i keyring (src-tauri/)", "result": "PASS; keyring 3.6.3 apple-native/windows-native/sync-secret-service/crypto-rust; no mock feature"},
-    {"name": "Diff whitespace check", "command": "git diff --check (repo root)", "result": "PASS"}
+    {"name": "Rust compile check", "command": "cargo check --locked (src-tauri/)", "result": "PASS; macOS, rustc 1.95.0, cargo 1.95.0"},
+    {"name": "Rust unit tests", "command": "cargo test --locked (src-tauri/)", "result": "PASS (23 unit tests, 0 failed; binary/doc tests 0 failed)"},
+    {"name": "Rust format check", "command": "rustfmt --edition 2024 --check src/commands.rs src/lib.rs (src-tauri/)", "result": "PASS"},
+    {"name": "Contract command registry", "command": "compare IPC contract names with Tauri generate_handler allowlist", "result": "PASS (26/26 exact matches)"},
+    {"name": "Frozen JS workspace install", "command": "corepack pnpm@11.1.2 install --frozen-lockfile", "result": "PASS"},
+    {"name": "Recursive typecheck", "command": "corepack pnpm@11.1.2 -r typecheck", "result": "PASS (3 workspace packages)"},
+    {"name": "Recursive lint", "command": "corepack pnpm@11.1.2 -r lint", "result": "PASS (3 workspace packages)"},
+    {"name": "Recursive tests", "command": "corepack pnpm@11.1.2 -r test", "result": "PASS (contracts 6/6; affiliate-core and sidecar have 0 tests)"},
+    {"name": "App typecheck", "command": "corepack pnpm@11.1.2 typecheck", "result": "PASS"},
+    {"name": "App lint", "command": "corepack pnpm@11.1.2 lint", "result": "PASS"},
+    {"name": "App tests", "command": "corepack pnpm@11.1.2 test", "result": "PASS (31 tests across 7 files)"},
+    {"name": "Production build", "command": "corepack pnpm@11.1.2 build", "result": "PASS (TypeScript and Vite)"}
   ],
-  "evidence": ["src-tauri/src/security/", "src-tauri/src/lib.rs", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "docs/security/SECRETS.md", ".openbot/reports/P02-T03.md"],
-  "next_task": "P02-T04",
+  "evidence": ["src-tauri/src/commands.rs", "src-tauri/src/lib.rs", "src/lib/tauri-client.ts", "src/lib/tauri-client.test.ts", ".openbot/reports/P02-T04.md"],
+  "next_task": "P02-T05",
   "blocker": null
 }

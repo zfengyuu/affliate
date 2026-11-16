@@ -286,12 +286,31 @@
       "blocker": null
     },
     "P02-T04": {
-      "status": "TODO",
+      "status": "DONE",
       "started_at": null,
-      "finished_at": null,
+      "finished_at": "2026-11-17T04:28:24+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "cargo check --locked (src-tauri/) -> PASS",
+        "cargo test --locked (src-tauri/) -> PASS (23 unit tests, 0 failed; binary/doc tests 0 failed)",
+        "rustfmt --edition 2024 --check src/commands.rs src/lib.rs -> PASS",
+        "Contract command names vs Tauri handler allowlist -> PASS (26/26 exact matches)",
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS",
+        "corepack pnpm@11.1.2 -r typecheck -> PASS (3 recursive packages)",
+        "corepack pnpm@11.1.2 -r lint -> PASS (3 recursive packages)",
+        "corepack pnpm@11.1.2 -r test -> PASS (contracts 6/6; affiliate-core and sidecar 0 tests)",
+        "corepack pnpm@11.1.2 typecheck -> PASS",
+        "corepack pnpm@11.1.2 lint -> PASS",
+        "corepack pnpm@11.1.2 test -> PASS (31 tests across 7 files)",
+        "corepack pnpm@11.1.2 build -> PASS (TypeScript and Vite production build)"
+      ],
+      "evidence": [
+        "src-tauri/src/commands.rs",
+        "src-tauri/src/lib.rs",
+        "src/lib/tauri-client.ts",
+        "src/lib/tauri-client.test.ts",
+        ".openbot/reports/P02-T04.md"
+      ],
       "blocker": null
     },
     "P02-T05": {
