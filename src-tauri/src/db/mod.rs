@@ -12,6 +12,8 @@ use sqlx::{
 };
 use tauri::{AppHandle, Manager};
 
+pub mod repositories;
+
 pub const DATABASE_FILE_NAME: &str = "bonbon.db";
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 const MAX_CONNECTIONS: u32 = 5;

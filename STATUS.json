@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-17T01:10:48+07:00",
+  "last_updated": "2026-11-17T01:25:23+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -243,12 +243,23 @@
       "blocker": null
     },
     "P02-T02": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T01:16:25+07:00",
+      "finished_at": "2026-11-17T01:25:23+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "cargo test repository (src-tauri/) -> PASS (4 repository tests, 0 failed)",
+        "cargo test (src-tauri/) -> PASS (11 Rust unit tests, 0 failed; doc tests 0)",
+        "cargo check (src-tauri/) -> PASS; rustc 1.95.0, cargo 1.95.0, macOS host",
+        "rustfmt --edition 2024 --check src/db/mod.rs src/db/repositories/mod.rs src/db/repositories/types.rs src/db/repositories/accounts.rs src/db/repositories/groups.rs src/db/repositories/affiliate_profiles.rs src/db/repositories/settings.rs src/db/repositories/tests.rs -> PASS",
+        "rg -n 'tauri-plugin-sql|plugin:sql|sql:allow|@tauri-apps/plugin-sql' package.json pnpm-lock.yaml src-tauri -> no SQL plugin/permission references",
+        "git diff --check (repo root) -> PASS"
+      ],
+      "evidence": [
+        "src-tauri/src/db/repositories/",
+        "src-tauri/src/db/mod.rs",
+        ".openbot/reports/P02-T02.md"
+      ],
       "blocker": null
     },
     "P02-T03": {

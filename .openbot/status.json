@@ -1,47 +1,36 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P02-T01",
+  "task_id": "P02-T02",
   "status": "DONE",
-  "started_at": "2026-11-17T00:59:11+07:00",
-  "finished_at": "2026-11-17T01:10:48+07:00",
+  "started_at": "2026-11-17T01:16:25+07:00",
+  "finished_at": "2026-11-17T01:25:23+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Rust/sqlx owns versioned schema v1 and startup applies it to the app-data database",
+      "criterion": "Typed CRUD for accounts, groups, affiliate profiles, and app settings",
       "status": "PASS",
-      "evidence": ["src-tauri/migrations/0001_init.sql", "src-tauri/src/db/mod.rs", "src-tauri/src/lib.rs"]
+      "evidence": ["src-tauri/src/db/repositories/accounts.rs", "src-tauri/src/db/repositories/groups.rs", "src-tauri/src/db/repositories/affiliate_profiles.rs", "src-tauri/src/db/repositories/settings.rs"]
     },
     {
-      "criterion": "SQLite connections enable WAL, foreign keys, and a 5000 ms busy timeout",
+      "criterion": "Unique constraints, foreign keys, transaction rollback, UTC validation, and pagination verified",
       "status": "PASS",
-      "evidence": ["src-tauri/src/db/mod.rs", "src-tauri/src/db/tests.rs"]
+      "evidence": ["src-tauri/src/db/repositories/tests.rs"]
     },
     {
-      "criterion": "Fresh and existing databases migrate safely and can open/close twice",
+      "criterion": "Credential references are opaque and plaintext secret fields are not accepted; no UI SQL permission added",
       "status": "PASS",
-      "evidence": ["src-tauri/src/db/tests.rs"]
-    },
-    {
-      "criterion": "WebView has no raw SQL write permission",
-      "status": "PASS",
-      "evidence": ["src-tauri/capabilities/default.json"]
+      "evidence": ["src-tauri/src/db/repositories/types.rs", "src-tauri/src/db/repositories/accounts.rs", "src-tauri/src/db/repositories/settings.rs", "src-tauri/capabilities/default.json"]
     }
   ],
   "tests": [
-    {"name": "Migrations scenarios", "command": "cargo test migrations (src-tauri/)", "result": "PASS (3 tests, 0 failed)"},
-    {"name": "Database module scenarios", "command": "cargo test db::tests (src-tauri/)", "result": "PASS (3 tests, 0 failed)"},
-    {"name": "Rust compile check", "command": "cargo check; cargo check --locked (src-tauri/)", "result": "PASS on macOS; rustc 1.95.0, cargo 1.95.0"},
-    {"name": "Rust formatting", "command": "rustfmt --edition 2024 --check src/db/mod.rs src/db/tests.rs src/lib.rs (src-tauri/)", "result": "PASS"},
+    {"name": "Repository tests", "command": "cargo test repository (src-tauri/)", "result": "PASS (4 tests, 0 failed)"},
+    {"name": "Full Rust tests", "command": "cargo test (src-tauri/)", "result": "PASS (11 unit tests, 0 failed; doc tests 0)"},
+    {"name": "Rust compile check", "command": "cargo check (src-tauri/)", "result": "PASS; rustc 1.95.0, cargo 1.95.0 on macOS"},
+    {"name": "Rust format check", "command": "rustfmt --edition 2024 --check src/db/mod.rs src/db/repositories/mod.rs src/db/repositories/types.rs src/db/repositories/accounts.rs src/db/repositories/groups.rs src/db/repositories/affiliate_profiles.rs src/db/repositories/settings.rs src/db/repositories/tests.rs (src-tauri/)", "result": "PASS"},
     {"name": "Diff whitespace check", "command": "git diff --check (repo root)", "result": "PASS"}
   ],
-  "evidence": [
-    "src-tauri/migrations/0001_init.sql",
-    "src-tauri/src/db/mod.rs",
-    "src-tauri/src/db/tests.rs",
-    "src-tauri/src/lib.rs",
-    ".openbot/reports/P02-T01.md"
-  ],
-  "next_task": "P02-T02",
+  "evidence": ["src-tauri/src/db/repositories/", "src-tauri/src/db/mod.rs", ".openbot/reports/P02-T02.md"],
+  "next_task": "P02-T03",
   "blocker": null
 }
