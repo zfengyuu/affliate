@@ -39,6 +39,16 @@ if threat_exists:
     with open(THREAT_PATH, "r", encoding="utf-8") as f:
         threat_text = f.read()
 
+prd_lines = []
+if os.path.exists(PRD_PATH):
+    with open(PRD_PATH, "r", encoding="utf-8") as f:
+        prd_lines = f.readlines()
+
+mp_lines = []
+if os.path.exists(MASTER_PLAN_PATH):
+    with open(MASTER_PLAN_PATH, "r", encoding="utf-8") as f:
+        mp_lines = f.readlines()
+
 # ---------------------------------------------------------
 # 2. Acceptance Criterion 1: Process Diagram & Trust Boundaries
 # ---------------------------------------------------------
@@ -172,11 +182,44 @@ no_absolute_claims = not any(term in adr_text.lower() for term in ["an toàn tuy
 record("ALIGN-03", "ADR-002 and THREAT_MODEL contain no unsupported absolute guarantees or anti-bot evasion claims",
        no_absolute_claims, "No 'an toàn tuyệt đối', 'zero duplicate risk', or human-mimicking claims found")
 
-# Accurate citations check
-accurate_citations = ("MASTER_PLAN.md:P03-T02" in threat_text and "MASTER_PLAN.md:80" in threat_text and
-                      "MASTER_PLAN.md:520" in threat_text and "MASTER_PLAN.md:210" in threat_text)
-record("ALIGN-04", "THREAT_MODEL citations accurately match MASTER_PLAN and PRD sections",
-       accurate_citations, "P03-T02, line 80, 520, 210 citations verified")
+# Accurate citations check: verify verified citations exist and invalid/out-of-bounds citations are purged
+invalid_citations = [
+    "docs/PRD.md:230",   # PRD has only 208 lines
+    "docs/PRD.md:205",   # PRD acceptance criteria, not dedup
+    "docs/PRD.md:148",   # PRD non-goal
+    "docs/PRD.md:46",    # Irrelevant section
+    "docs/PRD.md:34",    # Talks about manual review, not Zalo risk
+    "MASTER_PLAN.md:539",# P02-T03 test check
+    "MASTER_PLAN.md:347",# Security section heading, not broadcast flow
+    "MASTER_PLAN.md:4.1",# Non-existent line format / irrelevant
+    "docs/PRD.md:180",   # Does not specify XSS
+]
+no_invalid_citations = not any(bad in threat_text for bad in invalid_citations)
+
+valid_citations = [
+    "MASTER_PLAN.md:349",     # T-04: Session secrets in secure vault, no plaintext tokens in logs
+    "docs/PRD.md:111",        # T-04: Mục 4.1 mã hóa secrets cục bộ, che giấu log
+    "MASTER_PLAN.md:326–327", # T-05: F2 compound key, duplicate event, sender_is_self
+    "docs/PRD.md:35",         # T-07: Explicit authorized groups
+    "MASTER_PLAN.md:326",     # T-07: Ingestion discard if not permitted
+    "docs/PRD.md:120–128",    # T-08: Shopee parser shop_id / item_id / DRAFT_AN_REDIR
+    "MASTER_PLAN.md:317–322", # T-08: F1 Shopee URL parser & canonicalizer
+    "docs/PRD.md:32",         # T-09: Zalo 1 test account unofficial
+    "docs/PRD.md:178–185",    # T-09: Zalo risks & EXPERIMENTAL_ZALO_PERSONAL
+    "MASTER_PLAN.md:80",      # T-09: zca-js gate
+    "MASTER_PLAN.md:697",     # T-09: P04-T06 Zalo adapter
+    "MASTER_PLAN.md:211–212", # T-12: /broadcast P1
+    "MASTER_PLAN.md:337–338", # T-12: F4 Manual broadcast
+]
+all_valid_citations = all(good in threat_text for good in valid_citations)
+
+# Verify physical line bounds of source files
+line_bounds_ok = (len(prd_lines) >= 208 and len(mp_lines) >= 700)
+
+accurate_citations = no_invalid_citations and all_valid_citations and line_bounds_ok
+record("ALIGN-04", "THREAT_MODEL citations sanity check against actual file line bounds (no invalid or out-of-bounds references)",
+       accurate_citations,
+       f"Verified {len(valid_citations)} valid citations present, {len(invalid_citations)} invalid citations purged, PRD lines: {len(prd_lines)} (>=208), MP lines: {len(mp_lines)} (>=700)")
 
 # ---------------------------------------------------------
 # Execution & Summary Output

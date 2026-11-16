@@ -1,7 +1,7 @@
 # MÔ HÌNH ĐE DỌA AN NINH VÀ KIỂM SOÁT BẢO MẬT (THREAT MODEL & SECURITY SPECIFICATION)
 
 **Mã tài liệu:** `SEC-THREAT-001`  
-**Phiên bản:** `1.0.0` (Bản sửa đổi soát xét nguồn)  
+**Phiên bản:** `1.0.1` (Bản chuẩn hóa trích dẫn nguồn & khuyến nghị thiết kế)  
 **Ngày:** 2026-11-16  
 **Trạng thái:** `APPROVED` (Đặc tả thiết kế an ninh và mô hình đe dọa mục tiêu)  
 **Chủ sở hữu:** Linus Developer (Core & Runtime Engineer)  
@@ -125,7 +125,7 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
   2. **Redaction Pipeline bắt buộc:** Dữ liệu trước khi ghi vào bảng `activity_events`, in ra stdout/stderr hoặc ghi vào file phải đi qua bộ lọc khử nhạy cảm (`redact_sensitive_keys`). Tự động che giấu (mask) các trường: `cookie`, `token`, `secret`, `qr`, `session_key`, `authorization` thành `[REDACTED]`.
   3. **Truyền Secret trong RAM:** Khi cần kết nối, Rust Core truyền credential trực tiếp vào bộ nhớ của Sidecar qua ống dẫn IPC; Sidecar chỉ giữ trong RAM của phiên làm việc hiện tại, không tạo tệp lưu token trên ổ cứng.
   4. **Cấu hình Git:** `.gitignore` loại trừ các tệp `.env`, `*.session`, `*.key`.
-- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:539`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (P02-T03: Secrets encryption và redact logs); triển khai và kiểm chứng tại task `P02-T03`.
+- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:349`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (Security gate: session secrets in secure vault, no plaintext tokens in logs) và [`docs/PRD.md:111`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md) (Mục 4.1: mã hóa secrets cục bộ, che giấu thông tin nhạy cảm trong log); triển khai và kiểm chứng tại task `P02-T03`.
 
 ---
 
@@ -136,9 +136,9 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
 - **Biện pháp kiểm soát thiết kế (Planned Mitigation):**
   1. **Compound Deduplication Key:** Bảng `source_messages` áp dụng ràng buộc duy nhất cấp cơ sở dữ liệu: `UNIQUE(account_id, group_id, external_message_id)`. Tin nhắn trùng ID từ một nhóm bị từ chối ở tầng database.
   2. **Bỏ qua tin nhắn từ chính mình (`sender_is_self`):** Khi Sidecar nhận được sự kiện tin nhắn từ tài khoản của chính bot, cờ `sender_is_self` được đặt thành `true`. Rust Core bỏ qua tin nhắn này mà không kích hoạt route.
-  3. **Content Hash Window:** Lưu mã băm nội dung `content_hash` (SHA-256 của chuỗi văn bản đã chuẩn hóa). Nếu một tin nhắn có nội dung trùng lặp xuất hiện trong khoảng thời gian cấu hình gần đây, hệ thống đánh dấu xem xét tránh xử lý lặp.
+  3. **Content Hash Window (Đề xuất thiết kế):** Lưu mã băm nội dung `content_hash` (SHA-256 của chuỗi văn bản đã chuẩn hóa). Nếu một tin nhắn có nội dung trùng lặp xuất hiện trong khoảng thời gian cấu hình gần đây, hệ thống đánh dấu xem xét tránh xử lý lặp.
   4. **Anti-Loop Route Validation:** Trình quản lý tuyến cấm tạo các cấu hình định tuyến có chu trình vòng lặp nguồn $\leftrightarrow$ đích.
-- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:326`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (F2 step 2-4: compound unique key, sender_is_self, no A-B-A cycles) và [`docs/PRD.md:205`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md); triển khai và kiểm chứng tại task `P02-T02` và `P04-T01`.
+- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:326–327`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (F2 step 2–3: compound unique key, duplicate event ignored, bot self messages ignored; F2 step 4: no A-B-A cycles; cơ chế hash dedup là đề xuất thiết kế bổ trợ); triển khai và kiểm chứng tại task `P02-T02` và `P04-T01`.
 
 ---
 
@@ -163,7 +163,7 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
   1. **Mô hình Opt-In tường minh (Explicit Allowlist):** Mọi nhóm mới được bot nhìn thấy đều mặc định ở trạng thái `UNAUTHORIZED`.
   2. **Authoritative Gate:** Bảng `group_permissions` do quản trị viên cấu hình là căn cứ xác thực duy nhất.
   3. **Ingestion Gate Discard:** Ngay khi sự kiện tin nhắn đi từ Sidecar vào Rust Core, Rust đối chiếu ID nhóm với `group_permissions`. Nếu nhóm chưa có quyền `SOURCE`, Rust hủy bỏ gói tin trong bộ nhớ tạm thời; không bóc tách link, không lưu vào DB, không ghi log nội dung chat.
-- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`docs/PRD.md:46`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md) (chỉ nhóm được cấp phép cụ thể, explicit authorized groups) và [`MASTER_PLAN.md:326`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md); triển khai và kiểm chứng tại task `P02-T02` và `P04-T01`.
+- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`docs/PRD.md:35`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md) (Kiểm soát nhóm: chỉ nhóm được cấp phép cụ thể explicit authorized groups, nhóm chưa cấp phép bị loại bỏ ngay từ khâu ingestion) và [`MASTER_PLAN.md:326`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (F2 step 2: If not permitted, discard content and log minimal authorization failure); triển khai và kiểm chứng tại task `P02-T02` và `P04-T01`.
 
 ---
 
@@ -172,10 +172,10 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
 - **Bề mặt tấn công:** Bộ phân tích cú pháp URL (`packages/affiliate-core/src/parser`).
 - **Kịch bản:** Kẻ tấn công gửi link sản phẩm có chèn sẵn các tham số hoa hồng lạ, mã theo dõi hoặc tham số redirect ngầm nhằm chiếm đoạt hoa hồng của admin hoặc chuyển hướng người mua sang trang lừa đảo.
 - **Biện pháp kiểm soát thiết kế (Planned Mitigation):**
-  1. **Trích xuất định danh hạt nhân (Core Extraction Only):** Parser chỉ trích xuất 2 thông tin cốt lõi: `shop_id` (mã người bán) và `item_id` (mã sản phẩm). Các tham số query do người gửi cung cấp (`utm_*`, `aff_*`, `tracking_*`) đều bị loại bỏ.
+  1. **Trích xuất định danh hạt nhân (Core Extraction Only):** Parser chỉ trích xuất 2 thông tin cốt lõi: `shop_id` (mã người bán) và `item_id` (mã sản phẩm). Các tham số query do người gửi cung cấp (`utm_*`, `aff_*`, `tracking_*`) được đề xuất loại bỏ ở tầng parser để bảo vệ URL chuẩn.
   2. **Chuẩn hóa URL đích (Canonical URL Reconstruction):** Hệ thống tự tái tạo URL chuẩn tắc theo định dạng: `https://shopee.vn/product-i.<shop_id>.<item_id>`.
   3. **Chuyển đổi Affiliate an toàn (`DRAFT_AN_REDIR`):** Khi tạo link affiliate, chỉ áp dụng `affiliate_id` và `sub_id` từ hồ sơ cấu hình nội bộ của admin; tham số đích được mã hóa an toàn qua `encodeURIComponent` một lần duy nhất, ngăn chặn việc chèn thêm tham số URL tùy tiện.
-- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:315`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (F1: User pastes Shopee link, extract shop_id/item_id, canonical URL generated, DRAFT_AN_REDIR) và [`docs/PRD.md:230`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md); triển khai và kiểm chứng tại task `P03-T01` và `P03-T04`.
+- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`docs/PRD.md:120–128`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md) (Mục 4.1: Bộ phân giải & Chuẩn hóa Shopee, trích xuất shop_id và item_id, DRAFT_AN_REDIR) và [`MASTER_PLAN.md:317–322`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (F1: User pastes Shopee link, extract shop_id, item_id, canonical URL, DRAFT_AN_REDIR; cơ chế loại bỏ query params độc hại là đề xuất thiết kế an toàn); triển khai và kiểm chứng tại task `P03-T01` và `P03-T04`.
 
 ---
 
@@ -188,7 +188,7 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
   2. **Send Pacing & Giới hạn tần suất:** Áp dụng khoảng cách tối thiểu giữa hai lượt gửi tin nhắn trên cùng một tài khoản (tham số đề xuất: 3 đến 5 giây) để tuân thủ giới hạn kỹ thuật và tránh nghẽn I/O.
   3. **Hạn ngạch gửi tin tham chiếu:** Mức trần cấu hình mặc định đề xuất (20 tin/giờ/nhóm, 100 tin/ngày/tài khoản thử nghiệm) để người dùng tham chiếu khi vận hành.
   4. **Nút Dừng Khẩn Cấp (Global Kill-Switch):** Nút `PAUSED` trên thanh Topbar cho phép quản trị viên tạm dừng ngay lập tức mọi hoạt động phát tin trong tích tắc.
-- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:80`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (zca-js only behind EXPERIMENTAL_ZALO_PERSONAL gate), [`MASTER_PLAN.md:697`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (P04-T06 Zalo personal adapter & risk doc), và [`docs/PRD.md:34`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md) (tối đa 1 tài khoản Zalo thử nghiệm, kết nối unofficial tiềm ẩn rủi ro); triển khai tại task `P04-T06`.
+- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`docs/PRD.md:32`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md) (Kênh Zalo: tối đa 1 tài khoản thử nghiệm, kết nối unofficial tiềm ẩn rủi ro), [`docs/PRD.md:178–185`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md) (Mục 6.2: Cảnh báo rủi ro zca-js, nguy cơ hạn chế/thu hồi phiên, yêu cầu cờ EXPERIMENTAL_ZALO_PERSONAL), [`MASTER_PLAN.md:80`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (zca-js only behind EXPERIMENTAL_ZALO_PERSONAL gate), và [`MASTER_PLAN.md:697`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (P04-T06 Zalo personal adapter & risk doc); triển khai tại task `P04-T06`.
 
 ---
 
@@ -213,7 +213,7 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
   2. **Không sử dụng `dangerouslySetInnerHTML`:** Toàn bộ component xem trước nội dung deal không sử dụng thuộc tính chèn HTML thô.
   3. **Khử mã độc bằng DOMPurify (nếu dùng định dạng Markdown):** Trong trường hợp hiển thị định dạng văn bản đậm/nghiêng, chuỗi văn bản bắt buộc phải được lọc qua `DOMPurify` với cấu hình chỉ cho phép các thẻ định dạng an toàn (`<b>`, `<i>`, `<code>`).
   4. **Strict CSP:** Cấm `unsafe-eval` và cấm thực thi script từ chuỗi văn bản ngoài domain cho phép.
-- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:4.1`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (UI/UX design system rules) và [`docs/PRD.md:180`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/docs/PRD.md); triển khai và kiểm chứng tại task `P01-T04` và `P01-T05`.
+- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Cơ chế kiểm soát XSS (React JSX escaping, cấm `dangerouslySetInnerHTML`, DOMPurify, CSP) là **Khuyến nghị thiết kế an ninh giao diện chuẩn cho desktop/web** (Standard UI security design recommendations); triển khai và kiểm chứng tại task `P01-T04` và `P01-T05`.
 
 ---
 
@@ -226,7 +226,7 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
   2. **Giới hạn số nhóm trong một đợt phát (Tham số đề xuất):** Mức trần cấu hình mặc định đề xuất (ví dụ không quá 10 nhóm/đợt phát tin) để giảm thiểu rủi ro nhầm lẫn.
   3. **Phát tin tuần tự có điều độ:** Gửi tuần tự từng nhóm một với khoảng nghỉ điều độ kỹ thuật, không gửi đồng thời hàng loạt.
   4. **Nút Hủy bỏ cho các lượt chưa gửi (Cancel Pending):** Cho phép admin bấm dừng chiến dịch broadcast, hủy các job còn đang nằm trong hàng đợi.
-- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:210`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (section 4.2 /broadcast P1: authorized groups only, confirm count, rate limiter, cancel pending) và [`MASTER_PLAN.md:347`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (F4: Manual broadcast flow); triển khai và kiểm chứng tại task `P03-T08` và `P04-T05`.
+- **Căn cứ tài liệu & Nhiệm vụ triển khai:** Quy định tại [`MASTER_PLAN.md:211–212`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (Mục 4.2 `/broadcast` P1: groups multi-select only authorized, confirm count, rate limiter, cancel pending) và [`MASTER_PLAN.md:337–338`](file:///Users/phongvudzz/OpenBot/bonbon-openbot/MASTER_PLAN.md) (F4: Manual broadcast flow: select allowed targets, confirm count and preview, schedule/queue, cancel jobs); triển khai và kiểm chứng tại task `P03-T08` và `P04-T05`.
 
 ---
 
@@ -237,15 +237,15 @@ Theo yêu cầu kiểm thử nghiệm thu kiến trúc (`P00-T04`), tài liệu 
 | **T-01** | Tampering / EoP | URL Resolver (Rust) | **CRITICAL** | Domain allowlist Shopee, chặn IP nội bộ/loopback, tối đa 3 hops, timeout 5s, cap 1MB. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:P03-T02`, `docs/PRD.md:127`) — Chờ kiểm thử tại `P03-T02` |
 | **T-02** | EoP | Tauri IPC Gateway | **CRITICAL** | Vô hiệu hóa shell tùy ý (`shell:allow-execute=false`), typed IPC với Zod & Serde, không có raw SQL. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:351`, `ADR-002-architecture.md:2.3`) — Chờ kiểm thử tại `P01-T02/P02-T04` |
 | **T-03** | Tampering / Info | Node.js Sidecar | **HIGH** | Quy ước ranh giới: Sidecar không có DB driver, giao tiếp qua Stdin/Stdout NDJSON pipe, không cổng mạng mở. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:76`, `ADR-002-architecture.md:2.2`) — Chờ kiểm thử tại `P04-T03/T04` |
-| **T-04** | Info Disclosure | File Logs & Storage | **HIGH** | Lưu secrets trong OS Vault / Stronghold; redaction pipeline khử nhạy cảm tự động; truyền trong RAM. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:539`, `docs/PRD.md:148`) — Chờ kiểm thử tại `P02-T03` |
-| **T-05** | DoS | Ingestion & Queue | **HIGH** | Khóa duy nhất `(account, group, msg_id)`; bỏ qua `sender_is_self`; hash deduplication nội dung. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:326`, `docs/PRD.md:205`) — Chờ kiểm thử tại `P02-T02/P04-T01` |
+| **T-04** | Info Disclosure | File Logs & Storage | **HIGH** | Lưu secrets trong OS Vault / Stronghold; redaction pipeline khử nhạy cảm tự động; truyền trong RAM. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:349`, `docs/PRD.md:111`) — Chờ kiểm thử tại `P02-T03` |
+| **T-05** | DoS | Ingestion & Queue | **HIGH** | Khóa duy nhất `(account, group, msg_id)`; bỏ qua `sender_is_self`; hash deduplication nội dung (đề xuất). | **Kế hoạch thiết kế** (`MASTER_PLAN.md:326–327`, F2 step 2–4) — Chờ kiểm thử tại `P02-T02/P04-T01` |
 | **T-06** | Reliability | Outbox Dispatcher | **HIGH** | Chuyển `UNKNOWN_RESULT` khi mất ACK; không auto-retry; giao diện đối soát thủ công; lease concurrency. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:255`, `ADR-002-architecture.md:6.2`) — Chờ kiểm thử tại `P02-T04/P04-T05` |
-| **T-07** | Info Disclosure | Channel Ingestion | **MEDIUM** | Explicit opt-in (`group_permissions`); loại bỏ ngay tin nhắn từ nhóm chưa có quyền `SOURCE`. | **Kế hoạch thiết kế** (`docs/PRD.md:46`, `ADR-002-architecture.md:5.1`) — Chờ kiểm thử tại `P02-T02/P04-T01` |
-| **T-08** | Tampering | URL Canonicalizer | **MEDIUM** | Chỉ bóc tách `shop_id`/`item_id`; loại bỏ query params độc hại; `encodeURIComponent` một lần. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:315`, `docs/PRD.md:230`) — Chờ kiểm thử tại `P03-T01/T04` |
-| **T-09** | DoS | Zalo Adapter | **HIGH** | Gated under `EXPERIMENTAL_ZALO_PERSONAL`; send pacing đề xuất; nút Global Pause. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:80`, `MASTER_PLAN.md:697`, `docs/PRD.md:34`) — Chờ kiểm thử tại `P04-T06` |
+| **T-07** | Info Disclosure | Channel Ingestion | **MEDIUM** | Explicit opt-in (`group_permissions`); loại bỏ ngay tin nhắn từ nhóm chưa có quyền `SOURCE`. | **Kế hoạch thiết kế** (`docs/PRD.md:35`, `MASTER_PLAN.md:326`) — Chờ kiểm thử tại `P02-T02/P04-T01` |
+| **T-08** | Tampering | URL Canonicalizer | **MEDIUM** | Chỉ bóc tách `shop_id`/`item_id`; loại bỏ query params độc hại (đề xuất); `encodeURIComponent` một lần. | **Kế hoạch thiết kế** (`docs/PRD.md:120–128`, `MASTER_PLAN.md:317–322`) — Chờ kiểm thử tại `P03-T01/T04` |
+| **T-09** | DoS | Zalo Adapter | **HIGH** | Gated under `EXPERIMENTAL_ZALO_PERSONAL`; send pacing đề xuất; nút Global Pause. | **Kế hoạch thiết kế** (`docs/PRD.md:32, 178–185`, `MASTER_PLAN.md:80, 697`) — Chờ kiểm thử tại `P04-T06` |
 | **T-10** | DoS | SQLite Database | **MEDIUM** | Lưu trích đoạn tối thiểu; giới hạn tiếp nhận đề xuất; job dọn dẹp định kỳ theo retention đề xuất. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:5.1`, `MASTER_PLAN.md:520`) — Chờ kiểm thử tại `P02-T01/T06` |
-| **T-11** | Tampering / EoP | React Review UI | **MEDIUM** | React JSX escaping tự động; cấm `dangerouslySetInnerHTML`; DOMPurify; strict CSP. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:4.1`, `docs/PRD.md:180`) — Chờ kiểm thử tại `P01-T04/T05` |
-| **T-12** | Spam / Reputation| Broadcast Engine | **MEDIUM** | Xác nhận số lượng đích; giới hạn nhóm đề xuất; gửi tuần tự có điều độ; nút hủy khẩn cấp. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:210`, `MASTER_PLAN.md:347`) — Chờ kiểm thử tại `P03-T08/P04-T05` |
+| **T-11** | Tampering / EoP | React Review UI | **MEDIUM** | React JSX escaping tự động; cấm `dangerouslySetInnerHTML`; DOMPurify; strict CSP. | **Khuyến nghị thiết kế an ninh UI** — Chờ kiểm thử tại `P01-T04/T05` |
+| **T-12** | Spam / Reputation| Broadcast Engine | **MEDIUM** | Xác nhận số lượng đích; giới hạn nhóm đề xuất; gửi tuần tự có điều độ; nút hủy khẩn cấp. | **Kế hoạch thiết kế** (`MASTER_PLAN.md:211–212`, `MASTER_PLAN.md:337–338`) — Chờ kiểm thử tại `P03-T08/P04-T05` |
 
 ---
 
