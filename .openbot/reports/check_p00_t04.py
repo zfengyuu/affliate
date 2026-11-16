@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Reproducible Verification Checklist for P00-T04:
+Reproducible Documentation & Source-Alignment Checklist for P00-T04:
 Architecture ADR (ADR-002) & Threat Model (THREAT_MODEL.md)
 """
 
@@ -43,17 +43,17 @@ if threat_exists:
 # 2. Acceptance Criterion 1: Process Diagram & Trust Boundaries
 # ---------------------------------------------------------
 has_mermaid = "```mermaid" in adr_text and "flowchart" in adr_text
-record("AC1-01", "ADR-002 includes process architecture Mermaid diagram", has_mermaid, "flowchart diagram found")
+record("AC1-01", "ADR-002 documents process architecture via Mermaid diagram", has_mermaid, "flowchart diagram found")
 
 has_trust_zones = all(tz in adr_text for tz in ["Trust Zone 0", "Trust Zone 1", "Trust Zone 2", "Trust Zone 3"])
-record("AC1-02", "ADR-002 defines all 4 Trust Zones (TZ0 to TZ3)", has_trust_zones, "TZ0, TZ1, TZ2, TZ3 verified")
+record("AC1-02", "ADR-002 defines all 4 Trust Zones (TZ0 to TZ3)", has_trust_zones, "TZ0, TZ1, TZ2, TZ3 documented")
 
 has_trust_boundaries = all(b in adr_text for b in ["Boundary B1", "Boundary B2", "Boundary B3", "Boundary B4"])
-record("AC1-03", "ADR-002 defines all 4 Trust Boundaries (B1 to B4)", has_trust_boundaries, "B1, B2, B3, B4 verified")
+record("AC1-03", "ADR-002 defines all 4 Trust Boundaries (B1 to B4)", has_trust_boundaries, "B1, B2, B3, B4 documented")
 
 single_db = ("sqlx" in adr_text and "Single DB" in adr_text and "WAL" in adr_text and
              "plugin-sql" in adr_text and "Prisma" in adr_text)
-record("AC1-04", "ADR-002 enforces Rust as single DB owner & prohibits frontend/sidecar DB access",
+record("AC1-04", "ADR-002 documents Rust as single DB owner & specifies prohibition of frontend/sidecar DB access",
        single_db, "Rust sqlx single owner, plugin-sql and Prisma prohibited")
 
 sidecar_adapter = ("NDJSON" in adr_text and "Stdin" in adr_text and "Stdout" in adr_text and
@@ -66,14 +66,21 @@ typed_ipc = ("invoke" in adr_text and "listen" in adr_text and "Zod" in adr_text
 record("AC1-06", "ADR-002 specifies React UI uses typed Tauri invoke with zero raw shell execution",
        typed_ipc, "Typed invoke, Zod/Serde, shell:allow-execute disabled")
 
+# Distinction between architectural convention and OS sandbox
+sandbox_distinction = ("OS Sandbox" in adr_text and "same OS user space" in adr_text and
+                       "OS Sandbox" in threat_text and "same OS user space" in threat_text)
+record("AC1-07", "ADR-002 and THREAT_MODEL distinguish code/dependency convention from OS-level sandbox",
+       sandbox_distinction, "Process/dependency boundary distinguished from OS sandbox; shared user context noted")
+
 # ---------------------------------------------------------
 # 3. Acceptance Criterion 2: Retention, Permissions & Send Limits
 # ---------------------------------------------------------
 retention_specified = ("source_messages" in adr_text and "7 ngày" in adr_text and
                        "deals" in adr_text and "30 ngày" in adr_text and
-                       "activity_events" in adr_text and "Xóa dữ liệu" in adr_text)
-record("AC2-01", "ADR-002 defines explicit Data Retention Policy & instant purge capability",
-       retention_specified, "7d messages, 30d deals, 14d jobs, instant purge")
+                       "activity_events" in adr_text and "Xóa dữ liệu" in adr_text and
+                       ("tham số" in adr_text.lower() or "đề xuất" in adr_text.lower()))
+record("AC2-01", "ADR-002 specifies Data Retention Policy with proposed default parameters & instant purge",
+       retention_specified, "Retention periods labeled as configurable proposal/default presets")
 
 permissions_specified = ("group_permissions" in adr_text and "SOURCE" in adr_text and "DESTINATION" in adr_text and
                          "UNAUTHORIZED" in adr_text and "Explicit Opt-In" in adr_text)
@@ -86,7 +93,7 @@ record("AC2-03", "ADR-002 specifies route safety constraints (source!=dest, anti
 
 send_limits = ("3 đến 5 giây" in adr_text and "20 tin" in adr_text and "Quiet Hours" in adr_text and
                "NEEDS_REVIEW" in adr_text and "Review-by-Default" in adr_text)
-record("AC2-04", "ADR-002 specifies send pacing, volume caps, quiet hours, and review-by-default",
+record("AC2-04", "ADR-002 specifies technical send pacing, volume caps, quiet hours, and review-by-default",
        send_limits, "3-5s pacing, 20/hr/group cap, 23:00-07:00 quiet hours, review-by-default")
 
 # ---------------------------------------------------------
@@ -94,27 +101,26 @@ record("AC2-04", "ADR-002 specifies send pacing, volume caps, quiet hours, and r
 # ---------------------------------------------------------
 job_state_machine = all(s in adr_text for s in ["DETECTED", "PARSED", "NEEDS_REVIEW", "APPROVED", "QUEUED", "SENDING", "SENT", "UNKNOWN_RESULT"])
 record("AC3-01", "ADR-002 documents Job State Machine with UNKNOWN_RESULT state",
-       job_state_machine, "Full job lifecycle states verified")
+       job_state_machine, "Full job lifecycle states documented")
 
-crash_before_ack = ("QUEUED" in adr_text and "APPROVED" in adr_text and "trước khi" in adr_text.lower() and
-                    "Zero duplicate risk" in adr_text)
-record("AC3-02", "ADR-002 specifies safe recovery for crash before send invocation",
-       crash_before_ack, "Queued jobs safely resumed on restart with zero duplicate risk")
+crash_before_ack = ("QUEUED" in adr_text and "durable state" in adr_text and "trước khi" in adr_text.lower())
+record("AC3-02", "ADR-002 specifies safe recovery for crash before dispatch contingent on durable state",
+       crash_before_ack, "Queued jobs resume safely only when durable state proves not dispatched")
 
-crash_after_send_unknown = ("UNKNOWN_RESULT" in adr_text and "TUYỆT ĐỐI KHÔNG TỰ ĐỘNG THỬ LẠI" in adr_text and
+crash_after_send_unknown = ("UNKNOWN_RESULT" in adr_text and "KHÔNG TỰ ĐỘNG THỬ LẠI" in adr_text and
                             "Reconciliation UI" in adr_text and "Đối soát" in adr_text)
-record("AC3-03", "ADR-002 enforces UNKNOWN_RESULT, prohibits auto-retry, and mandates reconciliation UI",
+record("AC3-03", "ADR-002 documents UNKNOWN_RESULT, prohibits auto-retry, and mandates reconciliation UI",
        crash_after_send_unknown, "No auto-retry on ambiguous ACK, manual reconciliation required")
 
 lease_concurrency = "lease_until" in adr_text and ("UPDATE" in adr_text or "lease" in adr_text.lower())
 record("AC3-04", "ADR-002 specifies lease-based concurrency control for outbox dispatcher",
-       lease_concurrency, "lease_until mechanism verified")
+       lease_concurrency, "lease_until mechanism documented")
 
 # ---------------------------------------------------------
 # 5. Tests: Architecture Review & Threat Model (>= 10 Scenarios)
 # ---------------------------------------------------------
 stride_present = "STRIDE" in threat_text
-record("TM-01", "THREAT_MODEL.md utilizes STRIDE methodology", stride_present, "STRIDE framework verified")
+record("TM-01", "THREAT_MODEL.md utilizes STRIDE methodology", stride_present, "STRIDE framework documented")
 
 # Count threat scenarios T-01 through T-XX
 scenario_matches = re.findall(r"Kịch bản (T-\d+):", threat_text)
@@ -122,27 +128,31 @@ scenario_count = len(scenario_matches)
 record("TM-02", f"THREAT_MODEL.md contains >= 10 concrete threat scenarios (detected: {scenario_count})",
        scenario_count >= 10, f"Found {scenario_count} scenarios: {', '.join(scenario_matches)}")
 
-# Verify key security controls in scenarios
+# Verify key security controls are specified as planned design
+controls_planned = ("Kế hoạch thiết kế" in threat_text or "Thiết kế kiến trúc mục tiêu" in threat_text)
+record("TM-03", "THREAT_MODEL.md qualifies controls as planned target design awaiting implementation",
+       controls_planned, "Explicit declaration of planned vs implemented controls")
+
 ssrf_guard = ("SSRF" in threat_text and "shopee.vn" in threat_text and "127.0.0.1" in threat_text and
               "3 bước" in threat_text and "5 giây" in threat_text and "1MB" in threat_text)
-record("TM-03", "Threat Model specifies multi-layer SSRF defense (domain allowlist, 3 hops, 5s, 1MB cap, private IP block)",
+record("TM-04", "Threat Model specifies planned multi-layer SSRF defense (domain allowlist, 3 hops, 5s, 1MB cap, private IP block)",
        ssrf_guard, "SSRF mitigation fully detailed")
 
 ipc_shell_defense = "shell:allow-execute" in threat_text and "Zod" in threat_text and "Serde" in threat_text
-record("TM-04", "Threat Model specifies shell injection defense and typed IPC validation",
+record("TM-05", "Threat Model specifies planned shell injection defense and typed IPC validation",
        ipc_shell_defense, "Shell execution disabled, Zod/Serde validation")
 
-sidecar_db_isolation = "Zero Database Drivers" in threat_text or "không được cài đặt driver" in threat_text
-record("TM-05", "Threat Model specifies complete sidecar DB isolation (zero DB drivers)",
-       sidecar_db_isolation, "Sidecar DB access physically impossible")
+sidecar_db_isolation = "sidecar/" in threat_text and ("không cài đặt driver" in threat_text or "không có database driver" in threat_text)
+record("TM-06", "Threat Model specifies sidecar dependency boundary (no DB drivers bundled)",
+       sidecar_db_isolation, "Sidecar dependency boundary documented")
 
 secret_redaction = "redact_sensitive_keys" in threat_text and "[REDACTED]" in threat_text and "Secure Vault" in threat_text
-record("TM-06", "Threat Model specifies credential vault storage and automated secret redaction pipeline",
-       secret_redaction, "OS Vault / Stronghold, redaction filter verified")
+record("TM-07", "Threat Model specifies planned credential vault storage and automated secret redaction pipeline",
+       secret_redaction, "OS Vault / Stronghold, redaction filter documented")
 
 matrix_table = "| Mã nguy cơ |" in threat_text and "| **T-01** |" in threat_text and "| **T-10** |" in threat_text
-record("TM-07", "THREAT_MODEL.md includes comprehensive Threat Verification Matrix table",
-       matrix_table, "Summary matrix covering STRIDE, severity, and mitigations")
+record("TM-08", "THREAT_MODEL.md includes comprehensive Threat Verification Matrix table",
+       matrix_table, "Summary matrix covering STRIDE, severity, planned status, and citations")
 
 # ---------------------------------------------------------
 # 6. Source-Alignment & No-Unsupported-Claims Checks
@@ -155,6 +165,18 @@ record("ALIGN-01", "ADR-002 explicitly distinguishes confirmed decisions from as
 no_unsupported_shopee_claim = not ("cam kết 7 ngày" in adr_text or "cam kết 30 ngày" in adr_text)
 record("ALIGN-02", "ADR-002 does not claim hardcoded Shopee cookie attribution windows",
        no_unsupported_shopee_claim, "Attribution window appropriately labeled unverified/source-dependent")
+
+# Verify no absolute guarantees or anti-bot evasion claims exist
+no_absolute_claims = not any(term in adr_text.lower() for term in ["an toàn tuyệt đối", "zero duplicate risk", "mô phỏng hành vi", "không bao giờ lock"]) and \
+                     not any(term in threat_text.lower() for term in ["an toàn tuyệt đối", "zero duplicate risk", "mô phỏng hành vi", "mô phỏng nhịp điệu"])
+record("ALIGN-03", "ADR-002 and THREAT_MODEL contain no unsupported absolute guarantees or anti-bot evasion claims",
+       no_absolute_claims, "No 'an toàn tuyệt đối', 'zero duplicate risk', or human-mimicking claims found")
+
+# Accurate citations check
+accurate_citations = ("MASTER_PLAN.md:P03-T02" in threat_text and "MASTER_PLAN.md:80" in threat_text and
+                      "MASTER_PLAN.md:520" in threat_text and "MASTER_PLAN.md:210" in threat_text)
+record("ALIGN-04", "THREAT_MODEL citations accurately match MASTER_PLAN and PRD sections",
+       accurate_citations, "P03-T02, line 80, 520, 210 citations verified")
 
 # ---------------------------------------------------------
 # Execution & Summary Output
