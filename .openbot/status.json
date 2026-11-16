@@ -1,59 +1,67 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P01-T06",
-  "status": "IN_PROGRESS",
-  "started_at": "2026-11-17T00:09:11+07:00",
-  "finished_at": null,
+  "task_id": "P01-T07",
+  "status": "DONE",
+  "started_at": "2026-11-17T00:20:06+07:00",
+  "finished_at": "2026-11-17T00:47:11+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Mock provider loads only in development/test and the production build omits all mock fixture data",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "Minimum window size is configured to 980x650 and tray includes Open, Pause, and Quit",
+      "status": "PASS",
+      "evidence": [
+        "src-tauri/tauri.conf.json",
+        "src-tauri/src/desktop/tray.rs",
+        "manual macOS tray check"
+      ]
     },
     {
-      "criterion": "All 11 declared screens render appropriate realistic synthetic states without claiming real activity or attribution",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "Close-to-tray is opt-in and defaults off; pause never claims a real sender is paused when none exists",
+      "status": "PASS",
+      "evidence": [
+        "src-tauri/src/desktop/mod.rs",
+        "src/components/shell/close-to-tray-setting.test.tsx",
+        "manual macOS settings and tray check"
+      ]
     },
     {
-      "criterion": "Unit tests cover provider selection and deterministic loading/empty/error/success scenarios",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "Single instance restores the existing window; shutdown awaits worker cleanup and exits without orphan processes",
+      "status": "PASS",
+      "evidence": [
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/desktop/lifecycle.rs",
+        "cargo test; manual macOS second-launch/close/quit checks"
+      ]
     }
   ],
   "tests": [
     {
-      "name": "Root unit and screen tests",
-      "command": "corepack pnpm@11.1.2 test",
+      "name": "Frozen workspace install",
+      "command": "corepack pnpm@11.1.2 install --frozen-lockfile",
       "result": "PASS"
     },
     {
-      "name": "Workspace contract tests",
-      "command": "corepack pnpm@11.1.2 -r test",
-      "result": "PASS"
+      "name": "Rust compile and lifecycle unit tests",
+      "command": "cargo check; cargo test (working directory: src-tauri/)",
+      "result": "PASS (4 Rust tests)"
     },
     {
-      "name": "Root and workspace lint/typecheck",
-      "command": "corepack pnpm@11.1.2 lint; typecheck; pnpm -r lint; pnpm -r typecheck",
-      "result": "PASS"
+      "name": "Frontend tests, lint, typecheck, and build",
+      "command": "corepack pnpm@11.1.2 test; lint; typecheck; build",
+      "result": "PASS (25 app tests; all checks passed)"
     },
     {
-      "name": "Frozen install and production build",
-      "command": "corepack pnpm@11.1.2 install --frozen-lockfile; corepack pnpm@11.1.2 build",
-      "result": "PASS"
-    },
-    {
-      "name": "Production mock exclusion",
-      "command": "scan dist output for fixture identifiers and mock module path",
-      "result": "PASS"
+      "name": "Manual desktop behavior",
+      "command": "corepack pnpm@11.1.2 tauri dev; macOS close/reopen, single-instance and tray checks",
+      "result": "PASS; no app or dev-server process remained after quit"
     }
   ],
   "evidence": [
-    "23 root tests pass, including all 11 route success states and four deterministic repository scenarios",
-    "Production build scan covered 10 output files and found no mock fixture markers"
+    "Minimum dimensions 980x650; initial size 1200x760",
+    "No managed sender or sidecar exists yet; shutdown hook tested with fake worker state",
+    "P02-T01 remains TODO"
   ],
-  "next_task": "P01-T07",
+  "next_task": "P02-T01",
   "blocker": null
 }

@@ -5,6 +5,7 @@ import type { AppError } from "@bonbon/contracts";
 import type { DeclaredAppPage } from "@/app/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { CloseToTraySetting } from "@/components/shell/close-to-tray-setting";
 import {
   Card,
   CardContent,
@@ -265,14 +266,27 @@ function PageDataSummary({ data }: { data: PageData }) {
       );
     case "settings":
       return (
-        <SummaryGrid
-          items={[
-            { label: "Giao diện", value: "Theo hệ thống" },
-            { label: "Chế độ vận hành", value: data.operatingMode },
-            { label: "Tạm dừng an toàn", value: data.paused ? "Bật" : "Tắt" },
-            { label: "Lưu trữ", value: data.persisted ? "Đã lưu" : "Chưa lưu" },
-          ]}
-        />
+        <div className="space-y-4">
+          <SummaryGrid
+            items={[
+              { label: "Giao diện", value: "Theo hệ thống" },
+              { label: "Chế độ vận hành", value: data.operatingMode },
+              {
+                label: "Tạm dừng an toàn",
+                value: data.paused ? "Bật" : "Tắt",
+              },
+              {
+                label: "Lưu trữ",
+                value: data.persisted ? "Đã lưu" : "Chưa lưu",
+              },
+            ]}
+          />
+          <CloseToTraySetting />
+          <p className="text-sm text-muted-foreground">
+            Sidecar và sender chưa được triển khai; thao tác tạm dừng chưa có
+            tiến trình gửi nào để điều khiển.
+          </p>
+        </div>
       );
     case "message-converter":
       return (

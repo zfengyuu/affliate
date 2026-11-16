@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-17T00:11:52+07:00",
+  "last_updated": "2026-11-17T00:47:11+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -197,12 +197,28 @@
       "blocker": null
     },
     "P01-T07": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T00:20:06+07:00",
+      "finished_at": "2026-11-17T00:47:11+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS (workspace dependencies current)",
+        "cargo check (cwd src-tauri/) -> PASS",
+        "cargo test (cwd src-tauri/) -> PASS (4 Rust tests)",
+        "corepack pnpm@11.1.2 test -> PASS (25 tests across 5 files)",
+        "corepack pnpm@11.1.2 lint -> PASS",
+        "corepack pnpm@11.1.2 typecheck -> PASS",
+        "corepack pnpm@11.1.2 build -> PASS (Vite production build)",
+        "Manual macOS Tauri checks -> PASS (close/reopen, singleton, tray open/pause/quit, opt-in resets off, no orphan process)",
+        "Window configuration assertion -> PASS (minimum 980x650; initial 1200x760)"
+      ],
+      "evidence": [
+        "src-tauri/src/desktop/",
+        "src-tauri/src/lib.rs",
+        "src-tauri/tauri.conf.json",
+        "src/components/shell/close-to-tray-setting.tsx and regression test",
+        ".openbot/reports/P01-T07.md"
+      ],
       "blocker": null
     },
     "P02-T01": {
