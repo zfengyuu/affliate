@@ -89,4 +89,39 @@ describe('typed Tauri client', () => {
     expect((failure as TauriClientError).appError.message).not.toContain('private-value')
     expect((failure as TauriClientError).appError.message).not.toContain('another-value')
   })
+
+  it('validates backup and retention commands through the allowlisted client', async () => {
+    const artifact = { id: 'a4a51c23-050f-46cb-b542-83f734707c48', created_at: '2026-11-17T00:00:00Z', size_bytes: 4096 }
+    const invoke = vi.fn().mockResolvedValueOnce(artifact).mockResolvedValueOnce({
+      source_messages_days: 7,
+      deals_days: 30,
+      completed_jobs_days: 14,
+      activity_events_days: 30,
+      schedule: 'MANUAL',
+      is_default: true,
+      last_cleanup_at: null,
+    })
+    const client = createTauriClient(invoke, () => true)
+
+    expect(await client.backupDatabase()).toEqual(artifact)
+    expect(await client.getRetentionPolicy()).toMatchObject({ is_default: true, deals_days: 30, schedule: 'MANUAL' })
+    expect(invoke).toHaveBeenNthCalledWith(1, TAURI_COMMANDS.BACKUP_DATABASE, undefined)
+    expect(invoke).toHaveBeenNthCalledWith(2, TAURI_COMMANDS.GET_RETENTION_POLICY, undefined)
+  })
+
+  it('rejects out-of-range retention values before Rust is invoked', async () => {
+    const invoke = vi.fn()
+    const client = createTauriClient(invoke, () => true)
+
+    await expect(client.setRetentionPolicy({ source_messages_days: 0, deals_days: 30, completed_jobs_days: 14, activity_events_days: 30, schedule: 'MANUAL' })).rejects.toThrow()
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('rejects an unsupported automatic cleanup cadence before Rust is invoked', async () => {
+    const invoke = vi.fn()
+    const client = createTauriClient(invoke, () => true)
+
+    await expect(client.setRetentionPolicy({ source_messages_days: 7, deals_days: 30, completed_jobs_days: 14, activity_events_days: 30, schedule: 'HOURLY' as never })).rejects.toThrow()
+    expect(invoke).not.toHaveBeenCalled()
+  })
 })

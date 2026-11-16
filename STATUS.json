@@ -337,12 +337,33 @@
       "blocker": null
     },
     "P02-T06": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T05:13:29+07:00",
+      "finished_at": "2026-11-17T05:42:05+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS (4 workspace projects; pnpm 11.1.2)",
+        "cargo test --locked backup::tests -- --nocapture (src-tauri/) -> PASS (8 tests; default-off plus daily/weekly due/no-delete-before-due behavior)",
+        "cargo check --locked (src-tauri/) -> PASS; macOS 27.0.1, rustc/cargo 1.95.0",
+        "cargo test --locked (src-tauri/) -> PASS (36 unit tests; binary/doc tests pass)",
+        "rustfmt --edition 2024 --check --config skip_children=true <changed Rust files> -> PASS",
+        "corepack pnpm@11.1.2 test -> PASS (37 tests across 8 files)",
+        "corepack pnpm@11.1.2 lint -> PASS",
+        "corepack pnpm@11.1.2 typecheck -> PASS",
+        "corepack pnpm@11.1.2 build -> PASS (Vite advisory: JavaScript chunk exceeds 500 kB)",
+        "git diff --check -> PASS",
+        "Alan Security Reviewer final review -> PASS (backup/restore, schedule/due checks, deletion boundaries, CSV sanitization; message 40532cd0-8730-4c5e-b4b1-b8925af5ab3e)"
+      ],
+      "evidence": [
+        "src-tauri/src/backup/",
+        "src-tauri/src/commands.rs",
+        "src-tauri/src/lib.rs",
+        "packages/contracts/src/ipc.ts",
+        "src/lib/tauri-client.ts",
+        "src/pages/settings/",
+        ".openbot/reports/P02-T06.md",
+        "Alan Security Reviewer final review -> PASS (message 40532cd0-8730-4c5e-b4b1-b8925af5ab3e)"
+      ],
       "blocker": null
     },
     "P03-T01": {

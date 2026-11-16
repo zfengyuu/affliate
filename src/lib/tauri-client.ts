@@ -35,6 +35,10 @@ const appError = z.object({ code: z.string(), message: z.string(), details: opti
 const job = z.object({ id, deal_id: id, route_id: id, destination_channel: channel, destination_account_id: id, destination_group_id: id, status: jobStatus, payload_text: z.string(), lease_until: isoUtc.nullable().optional(), attempts: z.number().int(), last_error: appError.nullable().optional(), sent_at: isoUtc.nullable().optional(), external_sent_message_id: z.string().nullable().optional(), created_at: isoUtc, updated_at: isoUtc })
 const activity = z.object({ id, severity, component: z.string(), event_type: z.string(), message: z.string(), details: optional(z.record(z.string(), z.unknown())), created_at: isoUtc })
 const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), total: z.number().int().nonnegative(), limit: z.number().int(), offset: z.number().int(), has_more: z.boolean() })
+const retentionDays = z.number().int().min(1).max(3650)
+const cleanupSchedule = z.enum(['MANUAL', 'DAILY', 'WEEKLY'])
+const retentionPolicy = z.object({ source_messages_days: retentionDays, deals_days: retentionDays, completed_jobs_days: retentionDays, activity_events_days: retentionDays, schedule: cleanupSchedule, is_default: z.boolean(), last_cleanup_at: optional(isoUtc) })
+const backupArtifact = z.object({ id: z.string().uuid(), created_at: isoUtc, size_bytes: z.number().int().nonnegative().max(2_147_483_648) })
 
 const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
   [TAURI_COMMANDS.GET_APP_STATUS]: z.undefined(),
@@ -63,6 +67,12 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
   [TAURI_COMMANDS.LIST_ACTIVITY]: z.object({ ...pagination, severity: severity.optional() }),
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: z.object({ from: isoUtc, to: isoUtc }),
   [TAURI_COMMANDS.PURGE_DATA]: z.object({ target: z.enum(['EXPIRED', 'ALL_MESSAGES', 'ALL_HISTORY']), older_than_days: z.number().int().min(1).max(3650).optional() }),
+  [TAURI_COMMANDS.BACKUP_DATABASE]: z.undefined(),
+  [TAURI_COMMANDS.LIST_BACKUPS]: z.undefined(),
+  [TAURI_COMMANDS.RESTORE_DATABASE]: z.object({ backup_id: z.string().uuid() }),
+  [TAURI_COMMANDS.GET_RETENTION_POLICY]: z.undefined(),
+  [TAURI_COMMANDS.SET_RETENTION_POLICY]: z.object({ source_messages_days: retentionDays, deals_days: retentionDays, completed_jobs_days: retentionDays, activity_events_days: retentionDays, schedule: cleanupSchedule }),
+  [TAURI_COMMANDS.RUN_RETENTION_CLEANUP]: z.undefined(),
 }
 
 const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
@@ -92,6 +102,12 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
   [TAURI_COMMANDS.LIST_ACTIVITY]: pageOf(activity),
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: z.object({ csv_path: z.string(), row_count: z.number().int().nonnegative() }),
   [TAURI_COMMANDS.PURGE_DATA]: z.object({ rows_deleted: z.number().int().nonnegative(), vacuum_completed: z.boolean() }),
+  [TAURI_COMMANDS.BACKUP_DATABASE]: backupArtifact,
+  [TAURI_COMMANDS.LIST_BACKUPS]: z.array(backupArtifact),
+  [TAURI_COMMANDS.RESTORE_DATABASE]: z.object({ restored: z.boolean(), accounts_disconnected: z.number().int().nonnegative() }),
+  [TAURI_COMMANDS.GET_RETENTION_POLICY]: retentionPolicy,
+  [TAURI_COMMANDS.SET_RETENTION_POLICY]: retentionPolicy,
+  [TAURI_COMMANDS.RUN_RETENTION_CLEANUP]: z.object({ policy: retentionPolicy, completed_at: isoUtc, jobs_deleted: z.number().int().nonnegative(), deals_deleted: z.number().int().nonnegative(), source_messages_deleted: z.number().int().nonnegative(), activity_events_deleted: z.number().int().nonnegative() }),
 }
 
 export class TauriClientError extends Error {
@@ -175,6 +191,12 @@ export function createTauriClient(
     listActivity: (request: Request<typeof TAURI_COMMANDS.LIST_ACTIVITY>) => call(TAURI_COMMANDS.LIST_ACTIVITY, request),
     exportActivity: (request: Request<typeof TAURI_COMMANDS.EXPORT_ACTIVITY>) => call(TAURI_COMMANDS.EXPORT_ACTIVITY, request),
     purgeData: (request: Request<typeof TAURI_COMMANDS.PURGE_DATA>) => call(TAURI_COMMANDS.PURGE_DATA, request),
+    backupDatabase: () => call(TAURI_COMMANDS.BACKUP_DATABASE, undefined),
+    listBackups: () => call(TAURI_COMMANDS.LIST_BACKUPS, undefined),
+    restoreDatabase: (request: Request<typeof TAURI_COMMANDS.RESTORE_DATABASE>) => call(TAURI_COMMANDS.RESTORE_DATABASE, request),
+    getRetentionPolicy: () => call(TAURI_COMMANDS.GET_RETENTION_POLICY, undefined),
+    setRetentionPolicy: (request: Request<typeof TAURI_COMMANDS.SET_RETENTION_POLICY>) => call(TAURI_COMMANDS.SET_RETENTION_POLICY, request),
+    runRetentionCleanup: () => call(TAURI_COMMANDS.RUN_RETENTION_CLEANUP, undefined),
   }
 }
 

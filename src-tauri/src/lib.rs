@@ -1,4 +1,6 @@
 #[cfg(desktop)]
+pub mod backup;
+#[cfg(desktop)]
 mod commands;
 #[cfg(desktop)]
 pub mod db;
@@ -51,6 +53,12 @@ pub fn run() {
             commands::list_activity,
             commands::export_activity,
             commands::purge_data,
+            commands::backup_database,
+            commands::list_backups,
+            commands::restore_database,
+            commands::get_retention_policy,
+            commands::set_retention_policy,
+            commands::run_retention_cleanup,
             desktop::get_close_to_tray_enabled,
             desktop::set_close_to_tray_enabled
         ]);
@@ -71,6 +79,7 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 let database = tauri::async_runtime::block_on(db::open_app_database(app.handle()))?;
+                backup::start_retention_scheduler(database.clone());
                 app.manage(database);
                 app.manage(security::SecretService::platform());
             }

@@ -4,8 +4,6 @@
 //! module/repositories; request values are bounded before they reach SQL. Connector operations
 //! remain explicitly unavailable until the sidecar lifecycle task is implemented.
 
-use std::fs;
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{Row, SqlitePool};
@@ -23,7 +21,6 @@ use crate::{
 };
 
 const MAX_TEXT: usize = 4_000;
-const MAX_EXPORT_ROWS: i64 = 100_000;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AppError {
@@ -954,58 +951,162 @@ pub async fn export_activity(
     if from.as_str() > to.as_str() {
         return Err(AppError::validation("Khoảng thời gian xuất không hợp lệ."));
     }
-    let rows=sqlx::query("SELECT id,severity,component,event_type,message,details,created_at FROM activity_events WHERE created_at BETWEEN ? AND ? ORDER BY created_at,id LIMIT ?").bind(from.as_str()).bind(to.as_str()).bind(MAX_EXPORT_ROWS).fetch_all(&*db).await.map_err(|_|AppError::new("INTERNAL_ERROR","Không thể xuất nhật ký.",false))?;
-    let mut csv = String::from("id,severity,component,event_type,message,details,created_at\r\n");
-    for row in &rows {
-        let mut fields = Vec::new();
-        for key in [
-            "id",
-            "severity",
-            "component",
-            "event_type",
-            "message",
-            "details",
-            "created_at",
-        ] {
-            let value: Option<String> = row.try_get(key).unwrap_or(None);
-            let safe = value
-                .map(|v| crate::security::redact_log_message(&v))
-                .unwrap_or_default();
-            fields.push(csv_cell(&safe));
-        }
-        csv.push_str(&fields.join(","));
-        csv.push_str("\r\n");
-    }
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| {
-            AppError::new(
-                "INTERNAL_ERROR",
-                "Không thể xác định thư mục dữ liệu ứng dụng.",
-                false,
-            )
-        })?
-        .join("exports");
-    fs::create_dir_all(&dir)
-        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể tạo tệp xuất.", false))?;
-    let path = dir.join(format!("activity-{}.csv", Uuid::new_v4()));
-    let path_for_write = path.clone();
-    tauri::async_runtime::spawn_blocking(move || fs::write(&path_for_write, csv))
-        .await
-        .map_err(|_| {
-            AppError::new(
-                "INTERNAL_ERROR",
-                "Tác vụ ghi tệp xuất không hoàn tất.",
-                false,
-            )
-        })?
-        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể ghi tệp xuất.", false))?;
-    Ok(json!({"csv_path":path.to_string_lossy(),"row_count":rows.len()}))
+    let dir = app.path().app_data_dir().map_err(|_| {
+        AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể xác định thư mục dữ liệu ứng dụng.",
+            false,
+        )
+    })?;
+    let (path, row_count) =
+        crate::backup::export_activity_csv(&db, &dir, from.as_str(), to.as_str())
+            .await
+            .map_err(backup_error)?;
+    Ok(json!({"csv_path":path.to_string_lossy(),"row_count":row_count}))
 }
 
-fn csv_cell(value: &str) -> String {
-    format!("\"{}\"", value.replace('"', "\"\""))
+fn backup_error(error: crate::backup::BackupError) -> AppError {
+    match error {
+        crate::backup::BackupError::InvalidBackupId
+        | crate::backup::BackupError::InvalidDatabase
+        | crate::backup::BackupError::InvalidRetention => {
+            AppError::validation("Dữ liệu sao lưu hoặc thời hạn lưu trữ không hợp lệ.")
+        }
+        _ => AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể hoàn tất thao tác sao lưu.",
+            false,
+        ),
+    }
+}
+
+#[tauri::command]
+pub async fn backup_database(app: AppHandle, db: State<'_, SqlitePool>) -> IpcResult<Value> {
+    let app_data_dir = app.path().app_data_dir().map_err(|_| {
+        AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể xác định thư mục dữ liệu ứng dụng.",
+            false,
+        )
+    })?;
+    let artifact = crate::backup::create_backup(&db, &app_data_dir)
+        .await
+        .map_err(backup_error)?;
+    serde_json::to_value(artifact)
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể tạo bản sao lưu.", false))
+}
+
+#[tauri::command]
+pub async fn list_backups(app: AppHandle) -> IpcResult<Value> {
+    let app_data_dir = app.path().app_data_dir().map_err(|_| {
+        AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể xác định thư mục dữ liệu ứng dụng.",
+            false,
+        )
+    })?;
+    let backups = crate::backup::list_backups(&app_data_dir)
+        .await
+        .map_err(backup_error)?;
+    serde_json::to_value(backups).map_err(|_| {
+        AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể đọc danh sách bản sao lưu.",
+            false,
+        )
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestoreDatabaseRequest {
+    backup_id: String,
+}
+
+#[tauri::command]
+pub async fn restore_database(
+    request: RestoreDatabaseRequest,
+    app: AppHandle,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_text(&request.backup_id, 36, "backup_id")?;
+    let app_data_dir = app.path().app_data_dir().map_err(|_| {
+        AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể xác định thư mục dữ liệu ứng dụng.",
+            false,
+        )
+    })?;
+    let disconnected_accounts =
+        crate::backup::restore_backup(&db, &app_data_dir, &request.backup_id)
+            .await
+            .map_err(backup_error)?;
+    Ok(json!({"restored":true,"accounts_disconnected":disconnected_accounts}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetentionPolicyRequest {
+    source_messages_days: u32,
+    deals_days: u32,
+    completed_jobs_days: u32,
+    activity_events_days: u32,
+    schedule: crate::backup::CleanupSchedule,
+}
+
+fn retention_policy_json(policy: crate::backup::RetentionPolicy) -> Value {
+    json!({
+        "source_messages_days": policy.source_messages_days,
+        "deals_days": policy.deals_days,
+        "completed_jobs_days": policy.completed_jobs_days,
+        "activity_events_days": policy.activity_events_days,
+        "schedule": policy.schedule,
+        "is_default": policy.is_default,
+        "last_cleanup_at": policy.last_cleanup_at,
+    })
+}
+
+#[tauri::command]
+pub async fn get_retention_policy(db: State<'_, SqlitePool>) -> IpcResult<Value> {
+    crate::backup::get_retention_policy(&db)
+        .await
+        .map(retention_policy_json)
+        .map_err(backup_error)
+}
+
+#[tauri::command]
+pub async fn set_retention_policy(
+    request: RetentionPolicyRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    let policy = crate::backup::RetentionPolicy {
+        source_messages_days: request.source_messages_days,
+        deals_days: request.deals_days,
+        completed_jobs_days: request.completed_jobs_days,
+        activity_events_days: request.activity_events_days,
+        schedule: request.schedule,
+        is_default: false,
+        last_cleanup_at: None,
+    };
+    crate::backup::set_retention_policy(&db, policy)
+        .await
+        .map(retention_policy_json)
+        .map_err(backup_error)
+}
+
+#[tauri::command]
+pub async fn run_retention_cleanup(db: State<'_, SqlitePool>) -> IpcResult<Value> {
+    let result = crate::backup::run_retention_cleanup(&db)
+        .await
+        .map_err(backup_error)?;
+    Ok(json!({
+        "policy": retention_policy_json(result.policy),
+        "completed_at": result.completed_at,
+        "jobs_deleted": result.jobs_deleted,
+        "deals_deleted": result.deals_deleted,
+        "source_messages_deleted": result.source_messages_deleted,
+        "activity_events_deleted": result.activity_events_deleted,
+    }))
 }
 
 #[derive(Deserialize)]

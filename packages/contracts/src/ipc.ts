@@ -55,6 +55,12 @@ export const TAURI_COMMANDS = {
   LIST_ACTIVITY: 'list_activity',
   EXPORT_ACTIVITY: 'export_activity',
   PURGE_DATA: 'purge_data',
+  BACKUP_DATABASE: 'backup_database',
+  LIST_BACKUPS: 'list_backups',
+  RESTORE_DATABASE: 'restore_database',
+  GET_RETENTION_POLICY: 'get_retention_policy',
+  SET_RETENTION_POLICY: 'set_retention_policy',
+  RUN_RETENTION_CLEANUP: 'run_retention_cleanup',
 } as const;
 export type TauriCommandName = (typeof TAURI_COMMANDS)[keyof typeof TAURI_COMMANDS];
 
@@ -187,7 +193,70 @@ export interface IpcCommandSchema {
     };
     response: { rows_deleted: number; vacuum_completed: boolean };
   };
+  [TAURI_COMMANDS.BACKUP_DATABASE]: {
+    request: void;
+    response: { id: string; created_at: IsoUtcTimestamp; size_bytes: number };
+  };
+  [TAURI_COMMANDS.LIST_BACKUPS]: {
+    request: void;
+    response: Array<{ id: string; created_at: IsoUtcTimestamp; size_bytes: number }>;
+  };
+  [TAURI_COMMANDS.RESTORE_DATABASE]: {
+    request: { backup_id: string };
+    response: { restored: boolean; accounts_disconnected: number };
+  };
+  [TAURI_COMMANDS.GET_RETENTION_POLICY]: {
+    request: void;
+    response: {
+      source_messages_days: number;
+      deals_days: number;
+      completed_jobs_days: number;
+      activity_events_days: number;
+      schedule: CleanupSchedule;
+      is_default: boolean;
+      last_cleanup_at?: IsoUtcTimestamp | null;
+    };
+  };
+  [TAURI_COMMANDS.SET_RETENTION_POLICY]: {
+    request: {
+      source_messages_days: number;
+      deals_days: number;
+      completed_jobs_days: number;
+      activity_events_days: number;
+      schedule: CleanupSchedule;
+    };
+    response: {
+      source_messages_days: number;
+      deals_days: number;
+      completed_jobs_days: number;
+      activity_events_days: number;
+      schedule: CleanupSchedule;
+      is_default: boolean;
+      last_cleanup_at?: IsoUtcTimestamp | null;
+    };
+  };
+  [TAURI_COMMANDS.RUN_RETENTION_CLEANUP]: {
+    request: void;
+    response: {
+      policy: {
+        source_messages_days: number;
+        deals_days: number;
+        completed_jobs_days: number;
+        activity_events_days: number;
+        schedule: CleanupSchedule;
+        is_default: boolean;
+        last_cleanup_at?: IsoUtcTimestamp | null;
+      };
+      completed_at: IsoUtcTimestamp;
+      jobs_deleted: number;
+      deals_deleted: number;
+      source_messages_deleted: number;
+      activity_events_deleted: number;
+    };
+  };
 }
+
+export type CleanupSchedule = 'MANUAL' | 'DAILY' | 'WEEKLY';
 
 /**
  * Event Payload mappings for events emitted by Rust Core to WebView.

@@ -28,7 +28,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P02-T03` **Secrets encryption và redact logs** (P0); deps: P02-T01; status: `DONE`
 - [x] `P02-T04` **Typed IPC commands** (P0); deps: P02-T02, P00-T05; status: `DONE`
 - [x] `P02-T05` **Activity audit log + health store** (P0); deps: P02-T01, P02-T04; status: `DONE`
-- [ ] `P02-T06` **Backup/export/retention policy** (P0); deps: P02-T01, P02-T03; status: `TODO`
+- [x] `P02-T06` **Backup/export/retention policy** (P0); deps: P02-T01, P02-T03, P02-T05; status: `DONE`
 
 ## P03 — Shopee Affiliate Engine
 

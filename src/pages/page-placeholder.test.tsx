@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("mock-backed placeholder screens", () => {
-  it("shows a labelled synthetic state on every declared screen", async () => {
+  it("shows placeholders on data pages and the storage controls on settings", async () => {
     vi.stubEnv("DEV", true);
 
     for (const page of appPages) {
@@ -29,6 +29,11 @@ describe("mock-backed placeholder screens", () => {
       expect(
         await screen.findByRole("heading", { level: 1, name: page.title }),
       ).toBeTruthy();
+      if (page.path === "/settings") {
+        expect(await screen.findByText("Sao lưu và khôi phục")).toBeTruthy();
+        unmount();
+        continue;
+      }
       expect(
         await screen.findByText("MẪU · KHÔNG PHẢI DỮ LIỆU THỰC"),
       ).toBeTruthy();
