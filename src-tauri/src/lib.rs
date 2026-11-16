@@ -3,6 +3,8 @@ pub mod db;
 #[cfg(desktop)]
 mod desktop;
 #[cfg(desktop)]
+pub mod security;
+#[cfg(desktop)]
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -29,17 +31,20 @@ pub fn run() {
     let app = builder
         .setup(|app| {
             if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
+                let logger = tauri_plugin_log::Builder::default().level(log::LevelFilter::Info);
+                #[cfg(desktop)]
+                let logger = logger.format(|out, message, record| {
+                    let redacted = security::redact_log_message(&message.to_string());
+                    out.finish(format_args!("[{}] {}", record.level(), redacted));
+                });
+                app.handle().plugin(logger.build())?;
             }
 
             #[cfg(desktop)]
             {
                 let database = tauri::async_runtime::block_on(db::open_app_database(app.handle()))?;
                 app.manage(database);
+                app.manage(security::SecretService::platform());
             }
 
             #[cfg(desktop)]

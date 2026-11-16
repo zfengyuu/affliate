@@ -1,36 +1,42 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P02-T02",
+  "task_id": "P02-T03",
   "status": "DONE",
-  "started_at": "2026-11-17T01:16:25+07:00",
-  "finished_at": "2026-11-17T01:25:23+07:00",
+  "started_at": "2026-11-17T01:33:34+07:00",
+  "finished_at": "2026-11-17T01:47:19+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Typed CRUD for accounts, groups, affiliate profiles, and app settings",
+      "criterion": "Platform-specific credential backend is the production default; missing/locked stores fail closed",
       "status": "PASS",
-      "evidence": ["src-tauri/src/db/repositories/accounts.rs", "src-tauri/src/db/repositories/groups.rs", "src-tauri/src/db/repositories/affiliate_profiles.rs", "src-tauri/src/db/repositories/settings.rs"]
+      "evidence": ["src-tauri/src/security/secret_store.rs", "src-tauri/Cargo.toml"]
     },
     {
-      "criterion": "Unique constraints, foreign keys, transaction rollback, UTC validation, and pagination verified",
+      "criterion": "Store/read/revoke use blocking workers and secret bytes are zeroized/redacted",
       "status": "PASS",
-      "evidence": ["src-tauri/src/db/repositories/tests.rs"]
+      "evidence": ["src-tauri/src/security/secret_store.rs", "src-tauri/src/security/tests.rs"]
     },
     {
-      "criterion": "Credential references are opaque and plaintext secret fields are not accepted; no UI SQL permission added",
+      "criterion": "SQLite stores only opaque reference; logs redact cookies, tokens, and URL query values",
       "status": "PASS",
-      "evidence": ["src-tauri/src/db/repositories/types.rs", "src-tauri/src/db/repositories/accounts.rs", "src-tauri/src/db/repositories/settings.rs", "src-tauri/capabilities/default.json"]
+      "evidence": ["src-tauri/src/security/tests.rs", "src-tauri/src/security/redaction.rs", "src-tauri/src/lib.rs"]
+    },
+    {
+      "criterion": "SQLite/OS-store non-atomic failure and orphan recovery behavior documented",
+      "status": "PASS",
+      "evidence": ["docs/security/SECRETS.md"]
     }
   ],
   "tests": [
-    {"name": "Repository tests", "command": "cargo test repository (src-tauri/)", "result": "PASS (4 tests, 0 failed)"},
-    {"name": "Full Rust tests", "command": "cargo test (src-tauri/)", "result": "PASS (11 unit tests, 0 failed; doc tests 0)"},
-    {"name": "Rust compile check", "command": "cargo check (src-tauri/)", "result": "PASS; rustc 1.95.0, cargo 1.95.0 on macOS"},
-    {"name": "Rust format check", "command": "rustfmt --edition 2024 --check src/db/mod.rs src/db/repositories/mod.rs src/db/repositories/types.rs src/db/repositories/accounts.rs src/db/repositories/groups.rs src/db/repositories/affiliate_profiles.rs src/db/repositories/settings.rs src/db/repositories/tests.rs (src-tauri/)", "result": "PASS"},
+    {"name": "Security unit tests", "command": "cargo test security --locked (src-tauri/)", "result": "PASS (8 tests, 0 failed)"},
+    {"name": "Full Rust tests", "command": "cargo test --locked (src-tauri/)", "result": "PASS (19 unit tests, 0 failed; binary/doc tests 0 failed)"},
+    {"name": "Rust compile check", "command": "cargo check --locked (src-tauri/)", "result": "PASS; rustc 1.95.0, cargo 1.95.0 on macOS"},
+    {"name": "Rust format check", "command": "rustfmt --edition 2024 --check src/lib.rs src/security/mod.rs src/security/redaction.rs src/security/secret_store.rs src/security/tests.rs (src-tauri/)", "result": "PASS"},
+    {"name": "Native keyring features", "command": "cargo tree -e features -i keyring (src-tauri/)", "result": "PASS; keyring 3.6.3 apple-native/windows-native/sync-secret-service/crypto-rust; no mock feature"},
     {"name": "Diff whitespace check", "command": "git diff --check (repo root)", "result": "PASS"}
   ],
-  "evidence": ["src-tauri/src/db/repositories/", "src-tauri/src/db/mod.rs", ".openbot/reports/P02-T02.md"],
-  "next_task": "P02-T03",
+  "evidence": ["src-tauri/src/security/", "src-tauri/src/lib.rs", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "docs/security/SECRETS.md", ".openbot/reports/P02-T03.md"],
+  "next_task": "P02-T04",
   "blocker": null
 }

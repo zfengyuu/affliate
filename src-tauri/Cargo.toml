@@ -24,7 +24,15 @@ log = "0.4"
 tauri = { version = "2.12.5", features = ["tray-icon"] }
 tauri-plugin-log = "2"
 sqlx = { version = "0.8.6", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+regex = "1.13.1"
+uuid = { version = "1.29.2", features = ["v4"] }
+zeroize = "1.9.1"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2"
+keyring = {
+  version = "=3.6.3",
+  default-features = false,
+  features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"],
+}
