@@ -1,0 +1,32 @@
+import {
+  createHashRouter,
+  createMemoryRouter,
+  Navigate,
+  type RouteObject,
+} from "react-router";
+
+import { appPages } from "@/app/navigation";
+import { AppErrorBoundary } from "@/components/shell/app-error-boundary";
+import { AppShell } from "@/components/shell/app-shell";
+import { PagePlaceholder } from "@/pages/page-placeholder";
+
+export const appRoutes: RouteObject[] = [
+  {
+    path: "/",
+    element: <AppShell />,
+    errorElement: <AppErrorBoundary />,
+    children: [
+      { index: true, element: <Navigate replace to="/dashboard" /> },
+      ...appPages.map((page) => ({
+        path: page.path.slice(1),
+        element: <PagePlaceholder page={page} />,
+      })),
+    ],
+  },
+];
+
+export const appRouter = createHashRouter(appRoutes);
+
+export function createTestRouter(initialEntry = "/dashboard") {
+  return createMemoryRouter(appRoutes, { initialEntries: [initialEntry] });
+}

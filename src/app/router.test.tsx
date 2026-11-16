@@ -1,0 +1,117 @@
+import axe from "axe-core";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RouterProvider } from "react-router/dom";
+
+import { appPages } from "@/app/navigation";
+import { createTestRouter } from "@/app/router";
+import { ThemeProvider } from "@/components/theme-provider";
+
+function renderApp(initialEntry = "/dashboard") {
+  const router = createTestRouter(initialEntry);
+  const result = render(
+    <ThemeProvider defaultTheme="light">
+      <RouterProvider router={router} />
+    </ThemeProvider>,
+  );
+
+  return { ...result, router };
+}
+
+afterEach(() => cleanup());
+
+describe("P01-T04 app shell", () => {
+  it("redirects the root path to the declared dashboard route", async () => {
+    const { router } = renderApp("/");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/dashboard");
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Tổng quan" }),
+      ).toBeTruthy();
+    });
+  });
+
+  it("renders and navigates all 11 declared P0/P1 pages from the sidebar", async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp("/onboarding");
+
+    expect(appPages).toHaveLength(11);
+
+    for (const page of appPages) {
+      await user.click(screen.getByRole("link", { name: page.label }));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(page.path);
+        expect(
+          screen.getByRole("heading", { level: 1, name: page.title }),
+        ).toBeTruthy();
+      });
+    }
+  });
+
+  it("supports skip-link and sidebar collapse by keyboard-accessible controls", async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp();
+
+    const skipLink = screen.getByRole("link", { name: "Skip to main content" });
+    await user.tab();
+    expect(document.activeElement).toBe(skipLink);
+
+    const collapseButton = screen.getByRole("button", {
+      name: "Collapse navigation",
+    });
+    expect(collapseButton.getAttribute("aria-expanded")).toBe("true");
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(collapseButton);
+    await user.keyboard("{Enter}");
+
+    const expandButton = screen.getByRole("button", {
+      name: "Expand navigation",
+    });
+    expect(expandButton.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      screen
+        .getByRole("navigation", { name: "Primary navigation" })
+        .getAttribute("data-collapsed"),
+    ).toBe("true");
+    expect(screen.getByRole("link", { name: "Tổng quan" })).toBeTruthy();
+
+    skipLink.focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(router.state.location.pathname).toBe("/dashboard");
+  });
+
+  it("has no axe smoke violations on each declared page", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+    for (const page of appPages) {
+      const { container, unmount } = renderApp(page.path);
+      const results = await axe.run(container, {
+        rules: { "color-contrast": { enabled: false } },
+      });
+
+      expect(
+        results.violations.map(
+          ({ id, help }) => `${page.path}: ${id} — ${help}`,
+        ),
+      ).toEqual([]);
+      unmount();
+    }
+  });
+
+  it("switches between light and dark themes with a labelled control", async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    const darkButton = screen.getByRole("button", { name: "Use dark theme" });
+    await user.click(darkButton);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    const lightButton = screen.getByRole("button", { name: "Use light theme" });
+    await user.click(lightButton);
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+});
