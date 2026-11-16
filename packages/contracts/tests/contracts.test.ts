@@ -39,7 +39,18 @@ test('Schema Version & UTC Timestamp Verification', () => {
   assert.equal(isValidIsoUtcTimestamp(nowTs), true, 'Generated timestamp must be valid ISO UTC');
   assert.match(nowTs, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/);
 
-  // Test invalid timestamps
+  // Test valid leap year and end of month
+  assert.equal(isValidIsoUtcTimestamp('2024-02-29T00:00:00Z'), true, '2024-02-29 is leap year, must be valid');
+  assert.equal(isValidIsoUtcTimestamp('2026-02-28T23:59:59Z'), true, '2026-02-28 must be valid');
+
+  // Test non-existent calendar dates (must NOT roll over)
+  assert.equal(isValidIsoUtcTimestamp('2026-02-31T00:00:00Z'), false, '2026-02-31 does not exist, must be invalid');
+  assert.equal(isValidIsoUtcTimestamp('2026-02-29T00:00:00Z'), false, '2026-02-29 is not leap year, must be invalid');
+  assert.equal(isValidIsoUtcTimestamp('2026-04-31T00:00:00Z'), false, 'April has 30 days, 2026-04-31 must be invalid');
+  assert.equal(isValidIsoUtcTimestamp('2026-13-01T00:00:00Z'), false, 'Month 13 does not exist');
+  assert.equal(isValidIsoUtcTimestamp('2026-11-32T00:00:00Z'), false, 'Day 32 does not exist');
+
+  // Test malformed strings
   assert.equal(isValidIsoUtcTimestamp('invalid-date'), false);
   assert.equal(isValidIsoUtcTimestamp('2026-11-16'), false);
   assert.equal(isValidIsoUtcTimestamp('2026-11-16 21:00:00'), false);
@@ -138,6 +149,7 @@ test('IPC Commands & Events Naming Consistency', () => {
   for (const cmdName of Object.values(TAURI_COMMANDS)) {
     assert.match(cmdName, /^[a-z][a-z0-9_]+$/, `Tauri command ${cmdName} must be snake_case`);
   }
+  assert.ok(TAURI_COMMANDS.GET_EPHEMERAL_QR, 'get_ephemeral_qr must exist in TAURI_COMMANDS');
 
   // Verify all Tauri events follow bonbon:// URI convention
   for (const evtName of Object.values(TAURI_EVENTS)) {
@@ -148,9 +160,13 @@ test('IPC Commands & Events Naming Consistency', () => {
   for (const op of Object.values(SIDECAR_OPERATIONS)) {
     assert.match(op, /^[A-Z_]+$/, `Sidecar op ${op} must be UPPER_SNAKE_CASE`);
   }
+  assert.ok(SIDECAR_OPERATIONS.GET_EPHEMERAL_QR, 'GET_EPHEMERAL_QR must exist in SIDECAR_OPERATIONS');
+
   for (const kind of Object.values(SIDECAR_EVENT_KINDS)) {
     assert.match(kind, /^[A-Z_]+$/, `Sidecar event kind ${kind} must be UPPER_SNAKE_CASE`);
   }
+  assert.ok(SIDECAR_EVENT_KINDS.QR_PAIRING_REQUIRED, 'QR_PAIRING_REQUIRED must exist in SIDECAR_EVENT_KINDS');
+  assert.equal('QR_CODE' in (SIDECAR_EVENT_KINDS as Record<string, string>), false, 'Raw QR_CODE event kind must not exist');
 });
 
 test('Route Safety & Cycle Detection Rules', () => {
@@ -186,8 +202,8 @@ test('Route Safety & Cycle Detection Rules', () => {
   assert.equal(replyResult.valid, true);
 });
 
-test('Security Gate: Zero Secrets in Events and Envelopes', () => {
-  // Clean payload must pass
+test('Security Gate: Zero Secrets and Zero QR login text in Events', () => {
+  // Clean message event must pass
   const cleanEvent: ConnectorEvent = {
     v: 1,
     eventId: 'evt_clean_001',
@@ -204,6 +220,40 @@ test('Security Gate: Zero Secrets in Events and Envelopes', () => {
   };
   assert.doesNotThrow(() => assertNoSecrets(cleanEvent, 'cleanEvent'));
   assert.deepEqual(findForbiddenSecretKeys(cleanEvent), []);
+
+  // Clean pairing required notification (metadata only, NO qr text) must pass
+  const cleanPairingNotification: ConnectorEvent = {
+    v: 1,
+    eventId: 'evt_pairing_001',
+    accountId: 'acc_zalo_01',
+    channel: ChannelType.ZALO_PERSONAL,
+    kind: SIDECAR_EVENT_KINDS.QR_PAIRING_REQUIRED,
+    timestamp: createIsoUtcTimestamp(),
+    qrPairing: {
+      expiresInSeconds: 120,
+      sessionStartedAt: createIsoUtcTimestamp(),
+    },
+  };
+  assert.doesNotThrow(() => assertNoSecrets(cleanPairingNotification, 'cleanPairingNotification'));
+
+  // Event with QR login text or secrets must be detected and rejected
+  const dirtyWithQrCodeText = {
+    ...cleanPairingNotification,
+    qrCodeText: 'https://zalo.me/qr/p/secret_session_pairing_token',
+  };
+  assert.throws(
+    () => assertNoSecrets(dirtyWithQrCodeText, 'dirtyWithQrCodeText'),
+    /SECURITY VIOLATION.*qrCodeText/i
+  );
+
+  const dirtyWithQrSecret = {
+    ...cleanPairingNotification,
+    qr_secret: 'raw_qr_token_bytes',
+  };
+  assert.throws(
+    () => assertNoSecrets(dirtyWithQrSecret, 'dirtyWithQrSecret'),
+    /SECURITY VIOLATION.*qr_secret/
+  );
 
   // Payload with cookie must be detected and rejected
   const dirtyWithCookie = {

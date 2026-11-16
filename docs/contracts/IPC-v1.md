@@ -51,8 +51,8 @@ Tài liệu này xác lập **Hợp đồng dữ liệu (Data Contracts)** và *
    - Mọi command và request trả về dạng nhị phân: `{ ok: true, data: T }` hoặc `{ ok: false, error: AppError }`.
    - `AppError` bao gồm: mã lỗi máy đọc (`code`), thông điệp tiếng Việt hướng dẫn hành động (`message`), chi tiết ngữ cảnh không nhạy cảm (`details`), cờ an toàn thử lại (`retryable`) và thời điểm phát sinh (`timestamp`).
 5. **Chính sách không rò rỉ bí mật (Zero-Secret Policy):**
-   - Tuyệt đối cấm đưa cookie đăng nhập (`cookie`, `zalo_cookie`), mã truy cập (`token`, `bot_token`, `api_token`), khóa phiên (`session_key`, `secret_key`), mật khẩu (`password`) vào các event payload hoặc log xuất bản.
-   - Mã QR chỉ truyền dưới dạng văn bản payload hiển thị tạm thời trong RAM cho phiên ghép nối hiện tại, không chứa session cookie đăng nhập lâu dài và bị hủy ngay khi phiên hoàn tất.
+   - Tuyệt đối cấm đưa cookie đăng nhập (`cookie`, `zalo_cookie`), mã truy cập (`token`, `bot_token`, `api_token`), khóa phiên (`session_key`, `secret_key`), mật khẩu (`password`), hoặc chuỗi mã QR đăng nhập (`qrCodeText`, `qr_secret`) vào bất kỳ event payload hoặc log xuất bản nào.
+   - Khi kênh chat cần quét QR để đăng nhập, event chỉ phát thông báo trạng thái `QR_PAIRING_REQUIRED` chứa siêu dữ liệu phi nhạy cảm (`expiresInSeconds`, `sessionStartedAt`). Chuỗi mã QR ghép nối chỉ được truyền độc quyền qua luồng typed ngắn hạn theo yêu cầu trực tiếp từ UI qua command `get_ephemeral_qr` (giữ tạm thời trong RAM, không ghi log, không lưu vào cơ sở dữ liệu và bị hủy ngay khi phiên hoàn tất).
 6. **Nguyên tắc an toàn khi kết nối lại (Reconnect-Safe Events):**
    - Các event từ Rust Core gửi lên UI (`bonbon://...`) chỉ đóng vai trò là **tín hiệu thông báo (signals)**.
    - Giao diện người dùng luôn truy vấn lại trạng thái chuẩn tắc (canonical state) từ SQLite thông qua các lệnh `invoke()` khi khởi động hoặc sau khi kết nối lại, đảm bảo không phụ thuộc vào việc lưu giữ lịch sử event.
@@ -270,6 +270,7 @@ Mọi invoke từ React UI tuân thủ cú pháp `invoke<T>(TAURI_COMMANDS.<NAME
 | `set_kill_switch` | `{ paused: boolean }` | `AppStatusDto` | Kích hoạt hoặc giải tỏa nút Dừng Khẩn Cấp toàn cục. |
 | `list_accounts` | `void` | `ChannelAccount[]` | Danh sách tài khoản kết nối và trạng thái trực tuyến. |
 | `start_login` | `{ channel, account_id }` | `{ session_started, qr_required }` | Khởi tạo phiên đăng nhập kênh (bật quét QR nếu cần). |
+| `get_ephemeral_qr` | `{ account_id }` | `{ account_id, qr_payload, expires_in_seconds }` | Luồng ngắn hạn riêng nạp mã QR vào RAM; không ghi log, không lưu DB. |
 | `logout_account` | `{ account_id }` | `{ success: boolean }` | Đăng xuất tài khoản và xóa token khỏi bộ nhớ RAM. |
 | `sync_groups` | `{ account_id }` | `GroupPermission[]` | Đồng bộ danh sách nhóm chat từ Sidecar vào DB cục bộ. |
 | `list_groups` | `{ account_id?, role? }` | `GroupPermission[]` | Lấy danh sách nhóm chat và vai trò quyền hạn. |
@@ -327,7 +328,7 @@ Giao tiếp nội bộ điểm-nối-điểm qua Stdin / Stdout sử dụng đ�
   }
 }
 ```
-- Các thao tác hỗ trợ (`op`): `CONNECT`, `DISCONNECT`, `LIST_GROUPS`, `SEND_MESSAGE`, `HEALTH`.
+- Các thao tác hỗ trợ (`op`): `CONNECT`, `DISCONNECT`, `LIST_GROUPS`, `SEND_MESSAGE`, `HEALTH`, `GET_EPHEMERAL_QR`.
 - Mọi request đều có thời gian chờ (timeout mặc định: 15 giây). Nếu không có phản hồi, Rust Core coi tiến trình bị treo.
 
 ### 6.2 Cấu trúc RPC Response (Sidecar Stdout $\to$ Rust Core)
@@ -358,7 +359,7 @@ Trong trường hợp thất bại:
 ```
 
 ### 6.3 Cấu trúc Asynchronous Notification Event (Sidecar Stdout $\to$ Rust Core)
-Khi Sidecar nhận sự kiện mạng chủ động từ chat server (tin nhắn mới, mã QR, thay đổi trạng thái):
+Khi Sidecar nhận sự kiện mạng chủ động từ chat server (tin nhắn mới, yêu cầu quét QR, thay đổi trạng thái):
 ```json
 {
   "v": 1,
@@ -376,11 +377,12 @@ Khi Sidecar nhận sự kiện mạng chủ động từ chat server (tin nhắn
   }
 }
 ```
-- Các loại sự kiện (`kind`): `STATUS`, `QR_CODE`, `MESSAGE`, `SEND_ACK`, `HEALTH`, `ERROR`.
+- Các loại sự kiện (`kind`): `STATUS`, `QR_PAIRING_REQUIRED`, `MESSAGE`, `SEND_ACK`, `HEALTH`, `ERROR`.
+- **Ranh giới an ninh QR:** Sự kiện `QR_PAIRING_REQUIRED` chỉ chứa siêu dữ liệu thời hạn (`expiresInSeconds`, `sessionStartedAt`), tuyệt đối KHÔNG chứa chuỗi mã QR login hay token đăng nhập. Giao diện người dùng sẽ gọi luồng RPC riêng `get_ephemeral_qr` khi cần hiển thị mã quét.
 
 ### 6.4 Kiểm soát an ninh Zero-Secret tại Ranh giới B2
 Mọi gói tin truyền qua Stdin/Stdout bắt buộc phải thỏa mãn:
-1. **Không chứa khóa nhạy cảm:** Bất kỳ gói tin nào có chứa các thuộc tính: `cookie`, `zalo_cookie`, `cookies`, `token`, `telegram_token`, `bot_token`, `api_token`, `password`, `secret`, `session_key`, `authorization`, `secret_key` đều bị hàm kiểm tra `assertNoSecrets()` chặn đứng và ném lỗi an ninh `[SECURITY VIOLATION]`.
+1. **Không chứa khóa nhạy cảm:** Bất kỳ gói tin nào có chứa các thuộc tính: `cookie`, `zalo_cookie`, `cookies`, `token`, `telegram_token`, `bot_token`, `api_token`, `password`, `secret`, `session_key`, `authorization`, `secret_key`, `qrCodeText`, `qr_secret`, `qr_payload` đều bị hàm kiểm tra `assertNoSecrets()` chặn đứng và ném lỗi an ninh `[SECURITY VIOLATION]`.
 2. **Xác thực phiên khởi tạo (Ephemerality):** Thông tin xác thực phiên (nếu có) được truyền trực tiếp một lần khi Rust Core gọi thao tác `CONNECT` qua Stdin vào RAM của Sidecar. Sidecar không bao giờ phát lại thông tin này qua Stdout hay ghi xuống tệp log.
 
 ---

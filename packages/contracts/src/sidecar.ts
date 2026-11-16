@@ -3,7 +3,7 @@
  * Schema Version: 1
  *
  * Defines the NDJSON Stdin/Stdout protocol between Rust Core and Node Sidecar.
- * Includes strict zero-secret enforcement (no cookies, passwords, or tokens in events).
+ * Includes strict zero-secret enforcement (no cookies, passwords, tokens, or QR secrets in events).
  */
 
 import { SCHEMA_VERSION, type IsoUtcTimestamp } from './common.ts';
@@ -20,15 +20,17 @@ export const SIDECAR_OPERATIONS = {
   LIST_GROUPS: 'LIST_GROUPS',
   SEND_MESSAGE: 'SEND_MESSAGE',
   HEALTH: 'HEALTH',
+  GET_EPHEMERAL_QR: 'GET_EPHEMERAL_QR',
 } as const;
 export type SidecarOperation = (typeof SIDECAR_OPERATIONS)[keyof typeof SIDECAR_OPERATIONS];
 
 /**
  * Event kinds emitted by Node Sidecar to Rust Core via Stdout.
+ * Note: QR login text/secrets are NEVER emitted as events.
  */
 export const SIDECAR_EVENT_KINDS = {
   STATUS: 'STATUS',
-  QR_CODE: 'QR_CODE',
+  QR_PAIRING_REQUIRED: 'QR_PAIRING_REQUIRED',
   MESSAGE: 'MESSAGE',
   SEND_ACK: 'SEND_ACK',
   HEALTH: 'HEALTH',
@@ -73,12 +75,23 @@ export interface InboundMessageContent {
 }
 
 /**
- * Ephemeral QR Code Event payload for UI pairing.
- * MUST NOT contain permanent authorization tokens or cookies.
+ * Ephemeral QR Pairing Notification payload for UI.
+ * Contains ONLY non-sensitive metadata (expiration, timestamps).
+ * Absolutely NO QR login text or session tokens allowed in event payloads.
  */
-export interface EphemeralQrPayload {
-  qrCodeText: string;
+export interface QrPairingRequiredPayload {
   expiresInSeconds?: number;
+  sessionStartedAt?: IsoUtcTimestamp;
+}
+
+/**
+ * Response payload for the dedicated, short-lived GET_EPHEMERAL_QR RPC call.
+ * This is retrieved strictly on-demand into RAM and never broadcast over event buses or stored.
+ */
+export interface EphemeralQrResponse {
+  accountId: string;
+  qrPayload: string;
+  expiresInSeconds: number;
 }
 
 /**
@@ -101,6 +114,7 @@ export interface SendAckPayload {
 
 /**
  * Asynchronous Event notification envelope (Sidecar -> Rust).
+ * Enforces Zero-Secret invariant: No cookies, passwords, tokens, or QR secrets.
  */
 export interface ConnectorEvent {
   v: typeof SIDECAR_PROTOCOL_VERSION;
@@ -113,7 +127,7 @@ export interface ConnectorEvent {
   messageId?: string;
   fromSelf?: boolean;
   content?: InboundMessageContent;
-  qr?: EphemeralQrPayload;
+  qrPairing?: QrPairingRequiredPayload;
   sendAck?: SendAckPayload;
   error?: {
     code: ErrorCode | string;
@@ -139,6 +153,10 @@ export const FORBIDDEN_SECRET_KEYS: readonly string[] = [
   'authorization',
   'secret_key',
   'private_key',
+  'qr_secret',
+  'qrcodetext',
+  'qr_code_text',
+  'qr_payload',
 ] as const;
 
 /**
@@ -162,11 +180,12 @@ export function findForbiddenSecretKeys(data: unknown, currentPath = ''): string
 
   const record = data as Record<string, unknown>;
   for (const [key, val] of Object.entries(record)) {
-    const lowerKey = key.toLowerCase();
+    const lowerKey = key.toLowerCase().replace(/[-_]/g, '');
     const childPath = currentPath ? `${currentPath}.${key}` : key;
 
     for (const forbidden of FORBIDDEN_SECRET_KEYS) {
-      if (lowerKey === forbidden || lowerKey.includes(forbidden)) {
+      const normalizedForbidden = forbidden.toLowerCase().replace(/[-_]/g, '');
+      if (lowerKey === normalizedForbidden || lowerKey.includes(normalizedForbidden)) {
         detected.push(childPath);
         break;
       }

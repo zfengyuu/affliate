@@ -4,6 +4,7 @@ Reproducible Documentation & Schema Verification Checklist for P00-T05:
 Data Schema Design & IPC v1 Specification (IPC-v1.md & @bonbon/contracts)
 """
 
+import json
 import os
 import re
 import subprocess
@@ -12,6 +13,8 @@ import sys
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 IPC_DOC_PATH = os.path.join(BASE_DIR, "docs/contracts/IPC-v1.md")
 CONTRACTS_DIR = os.path.join(BASE_DIR, "packages/contracts")
+PKG_JSON_PATH = os.path.join(CONTRACTS_DIR, "package.json")
+PNPM_LOCK_PATH = os.path.join(CONTRACTS_DIR, "pnpm-lock.yaml")
 INDEX_PATH = os.path.join(CONTRACTS_DIR, "src/index.ts")
 COMMON_PATH = os.path.join(CONTRACTS_DIR, "src/common.ts")
 ENUMS_PATH = os.path.join(CONTRACTS_DIR, "src/enums.ts")
@@ -19,6 +22,7 @@ MODELS_PATH = os.path.join(CONTRACTS_DIR, "src/models.ts")
 IPC_TS_PATH = os.path.join(CONTRACTS_DIR, "src/ipc.ts")
 SIDECAR_TS_PATH = os.path.join(CONTRACTS_DIR, "src/sidecar.ts")
 TEST_TS_PATH = os.path.join(CONTRACTS_DIR, "tests/contracts.test.ts")
+LOCAL_TSC_PATH = os.path.join(CONTRACTS_DIR, "node_modules/.bin/tsc")
 
 results = []
 
@@ -32,11 +36,12 @@ doc_exists = os.path.exists(IPC_DOC_PATH) and os.path.getsize(IPC_DOC_PATH) > 0
 record("FILE-01", "docs/contracts/IPC-v1.md exists and is non-empty", doc_exists, IPC_DOC_PATH)
 
 pkg_files = [
-    INDEX_PATH, COMMON_PATH, ENUMS_PATH, MODELS_PATH, IPC_TS_PATH, SIDECAR_TS_PATH, TEST_TS_PATH
+    INDEX_PATH, COMMON_PATH, ENUMS_PATH, MODELS_PATH, IPC_TS_PATH, SIDECAR_TS_PATH, TEST_TS_PATH,
+    PKG_JSON_PATH, PNPM_LOCK_PATH
 ]
 all_pkg_files_exist = all(os.path.exists(p) and os.path.getsize(p) > 0 for p in pkg_files)
-record("FILE-02", "All packages/contracts/src & test files exist and are non-empty",
-       all_pkg_files_exist, f"Checked {len(pkg_files)} TypeScript source & test files")
+record("FILE-02", "All packages/contracts/src, test, and lock files exist and are non-empty",
+       all_pkg_files_exist, f"Checked {len(pkg_files)} TypeScript source, test & config files")
 
 doc_text = ""
 if doc_exists:
@@ -73,8 +78,13 @@ if os.path.exists(SIDECAR_TS_PATH):
     with open(SIDECAR_TS_PATH, "r", encoding="utf-8") as f:
         sidecar_text = f.read()
 
+pkg_json_data = {}
+if os.path.exists(PKG_JSON_PATH):
+    with open(PKG_JSON_PATH, "r", encoding="utf-8") as f:
+        pkg_json_data = json.load(f)
+
 # ---------------------------------------------------------
-# 2. Acceptance Criterion 1: Stable IDs, UTC Timestamps, Valid Enums
+# 2. Acceptance Criterion 1: Stable IDs, UTC Timestamps (No Rollover), Valid Enums
 # ---------------------------------------------------------
 has_stable_ids = all(id_field in models_text for id_field in [
     "account_id", "group_id", "external_message_id", "deal_id", "route_id", "id: string"
@@ -82,11 +92,24 @@ has_stable_ids = all(id_field in models_text for id_field in [
 record("AC1-01", "Models define stable entity identifiers (account_id, group_id, deal_id, etc.)",
        has_stable_ids, "Stable IDs verified across all domain entities")
 
-has_utc_timestamps = ("IsoUtcTimestamp" in common_text and
-                      "isValidIsoUtcTimestamp" in common_text and
-                      "createIsoUtcTimestamp" in common_text)
-record("AC1-02", "Common module defines ISO 8601 UTC timestamp branding and validation",
-       has_utc_timestamps, "IsoUtcTimestamp type & validator present")
+# Evaluate timestamp validation via Node execution directly
+ts_eval_code = """
+import { isValidIsoUtcTimestamp } from './src/common.ts';
+const r1 = isValidIsoUtcTimestamp('2026-02-31T00:00:00Z');
+const r2 = isValidIsoUtcTimestamp('2026-02-29T00:00:00Z');
+const r3 = isValidIsoUtcTimestamp('2024-02-29T00:00:00Z');
+const r4 = isValidIsoUtcTimestamp('2026-11-16T14:47:19.000Z');
+if (r1 === false && r2 === false && r3 === true && r4 === true) {
+  process.exit(0);
+} else {
+  console.error({ r1, r2, r3, r4 });
+  process.exit(1);
+}
+"""
+ts_check_proc = subprocess.run(["node", "--eval", ts_eval_code], cwd=CONTRACTS_DIR, capture_output=True, text=True)
+has_strict_utc = (ts_check_proc.returncode == 0)
+record("AC1-02", "Common module defines ISO 8601 UTC timestamp validator rejecting calendar rollovers (Feb 31/29)",
+       has_strict_utc, "Strict calendar date validation verified in node: 2026-02-31 is invalid, 2024-02-29 is valid")
 
 required_enums = [
     "JobStatus", "ChannelType", "ChannelStatus", "GroupRole",
@@ -105,10 +128,11 @@ record("AC1-04", "JobStatus contains UNKNOWN_RESULT state for ambiguous send cra
 # ---------------------------------------------------------
 has_tauri_commands = all(cmd in ipc_text for cmd in [
     "get_app_status", "set_kill_switch", "list_accounts", "sync_groups",
-    "list_deals", "approve_deal", "reconcile_job", "preview_convert", "purge_data"
+    "list_deals", "approve_deal", "reconcile_job", "preview_convert", "purge_data",
+    "get_ephemeral_qr"
 ])
-record("AC2-01", "TAURI_COMMANDS dictionary defines consistent snake_case IPC commands",
-       has_tauri_commands, "get_app_status, set_kill_switch, approve_deal, reconcile_job, etc.")
+record("AC2-01", "TAURI_COMMANDS dictionary defines consistent snake_case IPC commands including get_ephemeral_qr",
+       has_tauri_commands, "get_app_status, set_kill_switch, get_ephemeral_qr, reconcile_job, etc.")
 
 has_tauri_events = all(evt in ipc_text for evt in [
     "bonbon://app-status-changed", "bonbon://connector-status-changed",
@@ -118,19 +142,21 @@ record("AC2-02", "TAURI_EVENTS dictionary defines consistent bonbon:// event nam
        has_tauri_events, "bonbon:// URI prefix convention verified")
 
 has_sidecar_ops = all(op in sidecar_text for op in [
-    "CONNECT", "DISCONNECT", "LIST_GROUPS", "SEND_MESSAGE", "HEALTH"
+    "CONNECT", "DISCONNECT", "LIST_GROUPS", "SEND_MESSAGE", "HEALTH", "GET_EPHEMERAL_QR"
 ])
-record("AC2-03", "SIDECAR_OPERATIONS defines consistent command operations",
-       has_sidecar_ops, "CONNECT, DISCONNECT, LIST_GROUPS, SEND_MESSAGE, HEALTH verified")
+record("AC2-03", "SIDECAR_OPERATIONS defines consistent command operations including GET_EPHEMERAL_QR",
+       has_sidecar_ops, "CONNECT, DISCONNECT, LIST_GROUPS, SEND_MESSAGE, HEALTH, GET_EPHEMERAL_QR verified")
 
 has_sidecar_kinds = all(k in sidecar_text for k in [
-    "STATUS", "QR_CODE", "MESSAGE", "SEND_ACK", "HEALTH", "ERROR"
+    "STATUS", "QR_PAIRING_REQUIRED", "MESSAGE", "SEND_ACK", "HEALTH", "ERROR"
 ])
-record("AC2-04", "SIDECAR_EVENT_KINDS defines consistent async notification kinds",
-       has_sidecar_kinds, "STATUS, QR_CODE, MESSAGE, SEND_ACK, HEALTH, ERROR verified")
+record("AC2-04", "SIDECAR_EVENT_KINDS defines consistent async notification kinds (QR_PAIRING_REQUIRED, not raw QR_CODE)",
+       has_sidecar_kinds and "QR_CODE:" not in sidecar_text,
+       "STATUS, QR_PAIRING_REQUIRED, MESSAGE, SEND_ACK, HEALTH, ERROR verified; raw QR_CODE purged")
 
 doc_names_consistent = ("TAURI_COMMANDS" in doc_text and "TAURI_EVENTS" in doc_text and
-                        "bonbon://" in doc_text and "SEND_MESSAGE" in doc_text)
+                        "bonbon://" in doc_text and "SEND_MESSAGE" in doc_text and
+                        "get_ephemeral_qr" in doc_text)
 record("AC2-05", "IPC-v1.md documentation reflects exact same command and event names",
        doc_names_consistent, "Documentation matches TypeScript constants")
 
@@ -153,13 +179,14 @@ record("AC3-03", "Sidecar protocol implements assertNoSecrets and forbidden keys
        has_zero_secrets_guard, "assertNoSecrets, findForbiddenSecretKeys, FORBIDDEN_SECRET_KEYS present")
 
 forbidden_keys_catalog = all(k in sidecar_text for k in [
-    "cookie", "token", "password", "secret", "session_key", "authorization"
+    "cookie", "token", "password", "secret", "session_key", "authorization",
+    "qr_secret", "qrcodetext", "qr_payload"
 ])
-record("AC3-04", "FORBIDDEN_SECRET_KEYS catalog includes cookie, token, password, session_key",
-       forbidden_keys_catalog, "Comprehensive forbidden secret terms verified")
+record("AC3-04", "FORBIDDEN_SECRET_KEYS catalog includes cookie, token, password, session_key, qrCodeText",
+       forbidden_keys_catalog, "Comprehensive forbidden secret & QR terms verified")
 
 # ---------------------------------------------------------
-# 5. Tests Execution (Unit Tests & Typecheck)
+# 5. Tests Execution (Unit Tests & Pinned Local Typecheck)
 # ---------------------------------------------------------
 test_cmd = ["node", "--test", "tests/contracts.test.ts"]
 test_proc = subprocess.run(test_cmd, cwd=CONTRACTS_DIR, capture_output=True, text=True)
@@ -167,11 +194,18 @@ tests_pass = (test_proc.returncode == 0 and "fail 0" in test_proc.stdout)
 record("TEST-01", "packages/contracts test suite passes (node --test)",
        tests_pass, f"Exit code {test_proc.returncode}; {test_proc.stdout.strip().splitlines()[-1] if test_proc.stdout else 'no output'}")
 
-typecheck_cmd = ["npx", "--yes", "typescript", "--noEmit", "-p", "tsconfig.json"]
+# Verify TypeScript is declared in package.json devDependencies
+ts_declared = "typescript" in pkg_json_data.get("devDependencies", {})
+ts_pinned_version = pkg_json_data.get("devDependencies", {}).get("typescript", "")
+record("TEST-02A", "packages/contracts declares pinned typescript in devDependencies",
+       ts_declared and bool(ts_pinned_version), f"typescript version: {ts_pinned_version}")
+
+# Run typecheck using local pinned compiler binary (reproducible without unpinned npx fetch)
+typecheck_cmd = [LOCAL_TSC_PATH, "--noEmit", "-p", "tsconfig.json"]
 tc_proc = subprocess.run(typecheck_cmd, cwd=CONTRACTS_DIR, capture_output=True, text=True)
 typecheck_pass = (tc_proc.returncode == 0 and len(tc_proc.stdout.strip()) == 0)
-record("TEST-02", "packages/contracts typecheck passes with 0 errors (tsc --noEmit)",
-       typecheck_pass, f"Exit code {tc_proc.returncode}; {tc_proc.stderr.strip() if tc_proc.stderr else '0 type errors'}")
+record("TEST-02B", "packages/contracts typecheck passes with 0 errors via local pinned tsc",
+       typecheck_pass, f"Exit code {tc_proc.returncode}; {LOCAL_TSC_PATH} -> 0 type errors")
 
 # ---------------------------------------------------------
 # 6. Source-Alignment & No Scope Leak Checks

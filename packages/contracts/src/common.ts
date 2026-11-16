@@ -18,15 +18,42 @@ export function createIsoUtcTimestamp(date: Date = new Date()): IsoUtcTimestamp 
 }
 
 /**
- * Validates whether a string conforms to the ISO 8601 UTC timestamp format.
+ * Validates whether a string conforms to the ISO 8601 UTC timestamp format
+ * and corresponds to an actual, existing calendar date and time (no rollover).
  */
 export function isValidIsoUtcTimestamp(value: string): value is IsoUtcTimestamp {
   if (typeof value !== 'string') return false;
-  // Match standard ISO 8601 UTC format ending with Z or +00:00
-  const isoUtcRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/;
-  if (!isoUtcRegex.test(value)) return false;
-  const d = new Date(value);
-  return !isNaN(d.getTime());
+
+  // Match ISO 8601 UTC format ending with Z or +00:00
+  const isoUtcRegex = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:Z|\+00:00)$/;
+  const match = value.match(isoUtcRegex);
+  if (!match) return false;
+
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  const hour = parseInt(match[4], 10);
+  const minute = parseInt(match[5], 10);
+  const second = parseInt(match[6], 10);
+
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > 31) return false;
+  if (hour < 0 || hour > 23) return false;
+  if (minute < 0 || minute > 59) return false;
+  if (second < 0 || second > 59) return false;
+
+  // Construct UTC date and verify that components did not roll over (e.g. Feb 31 -> March 3)
+  const d = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (isNaN(d.getTime())) return false;
+
+  return (
+    d.getUTCFullYear() === year &&
+    d.getUTCMonth() === month - 1 &&
+    d.getUTCDate() === day &&
+    d.getUTCHours() === hour &&
+    d.getUTCMinutes() === minute &&
+    d.getUTCSeconds() === second
+  );
 }
 
 /**

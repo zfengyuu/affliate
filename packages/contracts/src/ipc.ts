@@ -33,6 +33,7 @@ export const TAURI_COMMANDS = {
   SET_KILL_SWITCH: 'set_kill_switch',
   LIST_ACCOUNTS: 'list_accounts',
   START_LOGIN: 'start_login',
+  GET_EPHEMERAL_QR: 'get_ephemeral_qr',
   LOGOUT_ACCOUNT: 'logout_account',
   SYNC_GROUPS: 'sync_groups',
   LIST_GROUPS: 'list_groups',
@@ -59,6 +60,7 @@ export type TauriCommandName = (typeof TAURI_COMMANDS)[keyof typeof TAURI_COMMAN
 
 /**
  * Canonical Tauri IPC Event Names.
+ * Zero-Secret Policy: No event payload may contain cookies, tokens, or QR login text.
  */
 export const TAURI_EVENTS = {
   APP_STATUS_CHANGED: 'bonbon://app-status-changed',
@@ -89,6 +91,10 @@ export interface IpcCommandSchema {
   [TAURI_COMMANDS.START_LOGIN]: {
     request: { channel: ChannelType; account_id: string };
     response: { session_started: boolean; qr_required: boolean };
+  };
+  [TAURI_COMMANDS.GET_EPHEMERAL_QR]: {
+    request: { account_id: string };
+    response: { account_id: string; qr_payload: string; expires_in_seconds: number };
   };
   [TAURI_COMMANDS.LOGOUT_ACCOUNT]: {
     request: { account_id: string };
@@ -185,6 +191,7 @@ export interface IpcCommandSchema {
 
 /**
  * Event Payload mappings for events emitted by Rust Core to WebView.
+ * Must never include cookies, tokens, or QR secrets.
  */
 export interface IpcEventPayloadSchema {
   [TAURI_EVENTS.APP_STATUS_CHANGED]: AppStatusDto;
@@ -193,6 +200,8 @@ export interface IpcEventPayloadSchema {
     channel: ChannelType;
     status: ChannelAccount['status'];
     timestamp: IsoUtcTimestamp;
+    qr_pairing_required?: boolean;
+    expires_in_seconds?: number;
   };
   [TAURI_EVENTS.DEAL_CREATED]: {
     deal_id: string;
