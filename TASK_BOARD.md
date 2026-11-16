@@ -1,0 +1,100 @@
+# OPENBOT TASK BOARD — ALL TASKS START AS TODO
+
+Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immediately after every task DONE.**
+
+## P00 — Product/Architecture
+
+- [x] `P00-T01` **Đóng băng scope và thuật ngữ** (P0); deps: —; status: `DONE`
+- [x] `P00-T02` **Lập evidence matrix Affinex** (P0); deps: P00-T01; status: `DONE`
+- [x] `P00-T03` **Xác minh toolchain/preset b0** (P0); deps: P00-T01; status: `DONE`
+- [ ] `P00-T04` **ADR kiến trúc & threat model** (P0); deps: P00-T01, P00-T03; status: `TODO`
+- [ ] `P00-T05` **Thiết kế schema data + IPC v1** (P0); deps: P00-T04; status: `TODO`
+- [ ] `P00-T06` **Nguyên tắc status sau mỗi task** (P0); deps: P00-T01; status: `BLOCKED`
+
+## P01 — UI+Tauri Foundation
+
+- [ ] `P01-T01` **Khởi tạo shadcn b0 Vite React** (P0); deps: P00-T03, P00-T05; status: `TODO`
+- [ ] `P01-T02` **Thêm Tauri v2 vào Vite** (P0); deps: P01-T01; status: `TODO`
+- [ ] `P01-T03` **Thiết lập workspace, scripts và CI** (P0); deps: P01-T02; status: `TODO`
+- [ ] `P01-T04` **Thiết lập routing và app shell** (P0); deps: P01-T01, P00-T05; status: `TODO`
+- [ ] `P01-T05` **Áp dụng b0 design tokens và component library** (P0); deps: P01-T04; status: `TODO`
+- [ ] `P01-T06` **Mock repositories và seed UI** (P0); deps: P01-T04, P00-T05; status: `TODO`
+- [ ] `P01-T07` **Desktop UX: app state, tray, single instance** (P0); deps: P01-T02, P01-T04; status: `TODO`
+
+## P02 — Local Data & Security
+
+- [ ] `P02-T01` **SQLite migrations initial** (P0); deps: P00-T05, P01-T02; status: `TODO`
+- [ ] `P02-T02` **Repository CRUD cho config/accounts/groups** (P0); deps: P02-T01; status: `TODO`
+- [ ] `P02-T03` **Secrets encryption và redact logs** (P0); deps: P02-T01; status: `TODO`
+- [ ] `P02-T04` **Typed IPC commands** (P0); deps: P02-T02, P00-T05; status: `TODO`
+- [ ] `P02-T05` **Activity audit log + health store** (P0); deps: P02-T01, P02-T04; status: `TODO`
+- [ ] `P02-T06` **Backup/export/retention policy** (P0); deps: P02-T01, P02-T03; status: `TODO`
+
+## P03 — Shopee Affiliate Engine
+
+- [ ] `P03-T01` **Shopee URL parser unit engine** (P0); deps: P01-T03, P00-T05; status: `TODO`
+- [ ] `P03-T02` **Short-link resolver an toàn** (P0); deps: P03-T01; status: `TODO`
+- [ ] `P03-T03` **Canonicalization + variant warnings** (P0); deps: P03-T01; status: `TODO`
+- [ ] `P03-T04` **Affiliate converter strategy interface** (P0); deps: P03-T03, P00-T05; status: `TODO`
+- [ ] `P03-T05` **Shopee Open API adapter (credential-gated)** (P1); deps: P03-T04, P02-T03; status: `TODO`
+- [ ] `P03-T06` **Attribution validation states** (P0); deps: P03-T04; status: `TODO`
+- [ ] `P03-T07` **Converter UI & batch paste** (P0); deps: P03-T04, P01-T05, P02-T04; status: `TODO`
+- [ ] `P03-T08` **Manual message rewriter** (P1); deps: P03-T04, P03-T07; status: `TODO`
+
+## P04 — Channel Adapters
+
+- [ ] `P04-T01` **Adapter interface & event envelope** (P0); deps: P00-T05, P02-T04; status: `TODO`
+- [ ] `P04-T02` **Mock adapter & simulator** (P0); deps: P04-T01; status: `TODO`
+- [ ] `P04-T03` **Sidecar Node build feasibility spike** (P0); deps: P04-T01, P01-T02; status: `TODO`
+- [ ] `P04-T04` **IPC Rust ↔ sidecar robust** (P0); deps: P04-T02, P04-T03, P02-T04; status: `TODO`
+- [ ] `P04-T05` **Connection lifecycle state machine** (P0); deps: P04-T04, P02-T03; status: `TODO`
+- [ ] `P04-T06` **Connections UI** (P0); deps: P04-T05, P01-T05; status: `TODO`
+- [ ] `P04-T07` **Group sync & permission metadata** (P0); deps: P04-T01, P02-T02; status: `TODO`
+- [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `TODO`
+- [ ] `P04-T09` **Zalo OA GMF adapter feasibility** (P2); deps: P04-T01; status: `TODO`
+- [ ] `P04-T10` **Telegram Bot API adapter** (P2); deps: P04-T01, P04-T04; status: `TODO`
+
+## P05 — Automation Engine
+
+- [ ] `P05-T01` **Message ingestion + durable inbox** (P0); deps: P02-T01, P04-T02, P04-T04; status: `TODO`
+- [ ] `P05-T02` **Source allowlist/consent enforcement** (P0); deps: P05-T01, P04-T07; status: `TODO`
+- [ ] `P05-T03` **Content extraction & URL processing** (P0); deps: P05-T02, P03-T04; status: `TODO`
+- [ ] `P05-T04` **Duplicate detection & loop prevention** (P0); deps: P05-T03; status: `TODO`
+- [ ] `P05-T05` **Routing rules engine** (P0); deps: P05-T04, P02-T02; status: `TODO`
+- [ ] `P05-T06` **Durable publish queue & state machine** (P0); deps: P05-T05, P02-T01; status: `TODO`
+- [ ] `P05-T07` **Sender, rate limit & kill switch** (P0); deps: P05-T06, P04-T04; status: `TODO`
+- [ ] `P05-T08` **In-group reply mode** (P0); deps: P05-T07; status: `TODO`
+- [ ] `P05-T09` **Cross-group republish mode** (P0); deps: P05-T07; status: `TODO`
+- [ ] `P05-T10` **Schedule/quiet hours & job recovery** (P1); deps: P05-T06; status: `TODO`
+
+## P06 — Desktop UI/UX
+
+- [ ] `P06-T01` **Onboarding wizard UI** (P0); deps: P01-T05, P03-T07, P04-T06; status: `TODO`
+- [ ] `P06-T02` **Dashboard/health UI** (P0); deps: P02-T05, P04-T05, P05-T06; status: `TODO`
+- [ ] `P06-T03` **Groups UI & details drawer** (P0); deps: P04-T07, P01-T05; status: `TODO`
+- [ ] `P06-T04` **Routing rules editor UI** (P0); deps: P05-T05, P06-T03; status: `TODO`
+- [ ] `P06-T05` **Deal review queue UI** (P0); deps: P05-T06, P03-T07; status: `TODO`
+- [ ] `P06-T06` **History & event timeline UI** (P0); deps: P02-T05, P05-T07; status: `TODO`
+- [ ] `P06-T07` **Settings UX & operations** (P0); deps: P02-T03, P02-T06, P05-T07; status: `TODO`
+- [ ] `P06-T08` **Broadcast composer UI** (P1); deps: P05-T07, P06-T03; status: `TODO`
+- [ ] `P06-T09` **Analytics UI & attribution import** (P2); deps: P03-T06, P06-T06; status: `TODO`
+- [ ] `P06-T10` **Polish UI design system/accessibility** (P0); deps: P06-T01, P06-T02, P06-T03, P06-T04, P06-T05, P06-T06; status: `TODO`
+
+## P07 — QA & Distribution
+
+- [ ] `P07-T01` **Test harness & fixtures** (P0); deps: P01-T03, P00-T05; status: `TODO`
+- [ ] `P07-T02` **End-to-end mock flows** (P0); deps: P05-T08, P05-T09, P06-T05; status: `TODO`
+- [ ] `P07-T03` **Recovery & idempotency stress** (P0); deps: P05-T06, P07-T02; status: `TODO`
+- [ ] `P07-T04` **Security & privacy QA** (P0); deps: P02-T03, P03-T02, P07-T02; status: `TODO`
+- [ ] `P07-T05` **Live sandbox GO/NO-GO** (P1); deps: P04-T08, P07-T04, P07-T03; status: `TODO`
+- [ ] `P07-T06` **Packaging Windows/macOS** (P0); deps: P04-T03, P07-T03, P06-T10; status: `TODO`
+- [ ] `P07-T07` **Release docs & troubleshooting** (P0); deps: P07-T06, P06-T07; status: `TODO`
+- [ ] `P07-T08` **Final QA signoff** (P0); deps: P07-T02, P07-T03, P07-T04, P07-T06, P07-T07; status: `TODO`
+
+## P08 — Deferred Extensions
+
+- [ ] `P08-T01` **Import Shopee conversionReport** (P2); deps: P03-T05, P06-T09; status: `TODO`
+- [ ] `P08-T02` **Domain/shortlink service discovery** (P2); deps: P03-T04; status: `TODO`
+- [ ] `P08-T03` **Additional marketplace connector interface** (P3); deps: P03-T04; status: `TODO`
+- [ ] `P08-T04` **Multi-account and profiles** (P3); deps: P04-T05, P07-T08; status: `TODO`
+

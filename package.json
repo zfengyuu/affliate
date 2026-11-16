@@ -1,0 +1,10 @@
+{
+  "name": "bonbon-automation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bòn Bon Automation - Local-first Shopee Affiliate Assistant",
+  "packageManager": "pnpm@11.1.2",
+  "devDependencies": {
+    "shadcn": "^4.23.0"
+  }
+}

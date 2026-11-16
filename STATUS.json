@@ -1,0 +1,660 @@
+{
+  "project": "bonbon-automation",
+  "version": "1.0",
+  "last_updated": "2026-11-16T20:34:00+07:00",
+  "tasks": {
+    "P00-T01": {
+      "status": "DONE",
+      "started_at": "2026-11-16T18:57:00+07:00",
+      "finished_at": "2026-11-16T19:17:00+07:00",
+      "commit": null,
+      "test_results": [
+        "python3 .openbot/reports/check_p00_t01.py -> 26/26 checks passed (100%)"
+      ],
+      "evidence": [
+        "docs/PRD.md",
+        "docs/GLOSSARY.md",
+        ".openbot/reports/check_p00_t01.py",
+        ".openbot/reports/P00-T01.md"
+      ],
+      "blocker": null
+    },
+    "P00-T02": {
+      "status": "DONE",
+      "started_at": "2026-11-16T19:20:09+07:00",
+      "finished_at": "2026-11-16T19:23:53+07:00",
+      "commit": null,
+      "test_results": [
+        "python3 .openbot/reports/check_p00_t02.py -> 4/4 PASS"
+      ],
+      "evidence": [
+        "docs/research/AFFINEX_MATRIX.md",
+        ".openbot/reports/check_p00_t02.py",
+        ".openbot/reports/P00-T02.md"
+      ],
+      "blocker": null
+    },
+    "P00-T03": {
+      "status": "DONE",
+      "started_at": "2026-11-16T20:28:00+07:00",
+      "finished_at": "2026-11-16T20:34:00+07:00",
+      "commit": null,
+      "test_results": [
+        "python3 .openbot/reports/check_p00_t03.py -> 14/14 checks passed (100%)",
+        "Clean clone bootstrap: git clone /Users/phongvudzz/OpenBot/bonbon-openbot /tmp/clean-test-p00-t03 && pnpm install --frozen-lockfile -> PASS"
+      ],
+      "evidence": [
+        "docs/decisions/ADR-001-toolchain.md",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".gitignore",
+        ".openbot/reports/check_p00_t03.py",
+        ".openbot/reports/P00-T03.md"
+      ],
+      "blocker": null
+    },
+    "P00-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P00-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P00-T06": {
+      "status": "BLOCKED",
+      "started_at": "2026-11-16T19:35:02+07:00",
+      "finished_at": null,
+      "commit": null,
+      "test_results": [
+        "python3 .openbot/reports/check_p00_t06.py -> 7/7 PASS",
+        "git -C /Users/phongvudzz/OpenBot/bonbon-openbot status --short --branch -> exit 128: fatal: not a git repository (or any of the parent directories): .git"
+      ],
+      "evidence": [
+        "docs/OPENBOT_PROTOCOL.md",
+        ".openbot/status.json",
+        "TASKS.md",
+        ".openbot/reports/check_p00_t06.py",
+        ".openbot/reports/P00-T06.md"
+      ],
+      "blocker": "Provide or explicitly authorize use of a Git repository for this handoff; then make the task single commit and record its full hash."
+    },
+    "P01-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P01-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P01-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P01-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P01-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P01-T06": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P01-T07": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P02-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P02-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P02-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P02-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P02-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P02-T06": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T06": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T07": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P03-T08": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T06": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T07": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T08": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T09": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P04-T10": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T06": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T07": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T08": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T09": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P05-T10": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T06": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T07": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T08": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T09": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P06-T10": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T05": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T06": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T07": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P07-T08": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P08-T01": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P08-T02": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P08-T03": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    },
+    "P08-T04": {
+      "status": "TODO",
+      "started_at": null,
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [],
+      "blocker": null
+    }
+  }
+}
