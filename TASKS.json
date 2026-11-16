@@ -1,0 +1,1780 @@
+{
+  "schema_version": 1,
+  "project": "bonbon-automation",
+  "created": "2026-11-16",
+  "task_count": 69,
+  "tasks": [
+    {
+      "id": "P00-T01",
+      "title": "Đóng băng scope và thuật ngữ",
+      "deps": [],
+      "goal": "Chốt một người dùng local-first; 1 tài khoản Zalo test; Shopee trước; review-by-default; tự đăng chỉ nhóm được cấp phép.",
+      "files": [
+        "docs/PRD.md",
+        "docs/GLOSSARY.md"
+      ],
+      "acceptance": [
+        "Phân biệt Auto Reply / Cross-group Republish / Broadcast",
+        "Ghi P0/P1/P2 và non-goals",
+        "Ghi rõ click != commission và connector Zalo không chính thức"
+      ],
+      "tests": [
+        "Review văn bản bằng checklist sản phẩm",
+        "Không có claim chưa xác minh"
+      ],
+      "phase": "P00",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P00-T02",
+      "title": "Lập evidence matrix Affinex",
+      "deps": [
+        "P00-T01"
+      ],
+      "goal": "Chuyển audit Affinex thành ma trận Observed/Published/Unknown/Designed, không reverse-engineer private app.",
+      "files": [
+        "docs/research/AFFINEX_MATRIX.md"
+      ],
+      "acceptance": [
+        "Đủ 18 menu kể cả Overview",
+        "Mỗi tính năng có nguồn và confidence",
+        "Gắn nhãn U cho trang chưa quan sát"
+      ],
+      "tests": [
+        "Review route list so với audit",
+        "Không mô tả form U là observed"
+      ],
+      "phase": "P00",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P00-T03",
+      "title": "Xác minh toolchain/preset b0",
+      "deps": [
+        "P00-T01"
+      ],
+      "goal": "Đo phiên bản pnpm/node/Rust; chạy shadcn CLI trong scratch; kiểm tra preset b0 và components.json do CLI sinh.",
+      "files": [
+        "docs/decisions/ADR-001-toolchain.md"
+      ],
+      "acceptance": [
+        "Dùng preset b0 nguyên trạng; không tự đoán theme tokens",
+        "Lockfile được commit",
+        "Lệnh bootstrap chạy lại từ máy sạch được"
+      ],
+      "tests": [
+        "pnpm -v; node -v; rustc -V",
+        "pnpm exec shadcn --help hoặc --version"
+      ],
+      "phase": "P00",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P00-T04",
+      "title": "ADR kiến trúc & threat model",
+      "deps": [
+        "P00-T01",
+        "P00-T03"
+      ],
+      "goal": "Chốt Rust là owner DB/queue; Node sidecar chỉ adapter; UI qua typed invoke, không gọi Zalo trực tiếp.",
+      "files": [
+        "docs/architecture/ADR-002-architecture.md",
+        "docs/security/THREAT_MODEL.md"
+      ],
+      "acceptance": [
+        "Có sơ đồ process + trust boundary",
+        "Data retention, quyền nguồn/đích, giới hạn send",
+        "Nêu xử lý crash trước/sau publish ACK"
+      ],
+      "tests": [
+        "Architecture review",
+        "Threat model có ít nhất 10 tình huống"
+      ],
+      "phase": "P00",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P00-T05",
+      "title": "Thiết kế schema data + IPC v1",
+      "deps": [
+        "P00-T04"
+      ],
+      "goal": "Định nghĩa bảng/trạng thái/schemas type-safe, schema_version và contract error/result.",
+      "files": [
+        "docs/contracts/IPC-v1.md",
+        "packages/contracts/src/index.ts"
+      ],
+      "acceptance": [
+        "Có ID stable, timestamps UTC, enums hợp lệ",
+        "UI/Node/Rust dùng cùng event names",
+        "Không đưa cookie/QR secret vào events"
+      ],
+      "tests": [
+        "Schema contract tests",
+        "Typecheck shared types"
+      ],
+      "phase": "P00",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P00-T06",
+      "title": "Nguyên tắc status sau mỗi task",
+      "deps": [
+        "P00-T01"
+      ],
+      "goal": "Tạo protocol OpenBot: task status file, 1 commit/task, progress message ngay sau PASS, không báo DONE khi chưa test.",
+      "files": [
+        "docs/OPENBOT_PROTOCOL.md",
+        ".openbot/status.json",
+        "TASKS.md"
+      ],
+      "acceptance": [
+        "Có mẫu DONE/BLOCKED/FAILED",
+        "Một task chỉ DONE khi AC+test pass",
+        "Report gồm commit/hash, evidence, next task"
+      ],
+      "tests": [
+        "Tạo một báo cáo task dry-run rồi reset TODO",
+        "JSON schema status valid"
+      ],
+      "phase": "P00",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P01-T01",
+      "title": "Khởi tạo shadcn b0 Vite React",
+      "deps": [
+        "P00-T03",
+        "P00-T05"
+      ],
+      "goal": "Chạy đúng CLI được user chọn, đặt dự án bonbon-automation; giữ CSS variables preset.",
+      "files": [
+        "package.json",
+        "components.json",
+        "src/main.tsx",
+        "src/index.css"
+      ],
+      "acceptance": [
+        "Vite chạy; preset b0 được giữ; không thêm UI kit khác",
+        "ESLint, TS strict cấu hình ban đầu"
+      ],
+      "tests": [
+        "pnpm dev",
+        "pnpm build"
+      ],
+      "phase": "P01",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P01-T02",
+      "title": "Thêm Tauri v2 vào Vite",
+      "deps": [
+        "P01-T01"
+      ],
+      "goal": "Dùng pnpm tauri init cho dự án Vite đã có; thiết lập beforeDevCommand, devUrl, frontendDist.",
+      "files": [
+        "src-tauri/tauri.conf.json",
+        "src-tauri/src/lib.rs",
+        "src-tauri/capabilities/default.json"
+      ],
+      "acceptance": [
+        "Tauri dev mở webview, không có white screen",
+        "App identifier ổn định, icon placeholder"
+      ],
+      "tests": [
+        "pnpm tauri dev",
+        "cargo check"
+      ],
+      "phase": "P01",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P01-T03",
+      "title": "Thiết lập workspace, scripts và CI",
+      "deps": [
+        "P01-T02"
+      ],
+      "goal": "Cấu hình pnpm workspace cho packages/contracts, packages/affiliate-core, sidecar; scripts test/typecheck/lint.",
+      "files": [
+        "pnpm-workspace.yaml",
+        "package.json",
+        ".github/workflows/ci.yml"
+      ],
+      "acceptance": [
+        "pnpm -r typecheck/lint/test hoạt động",
+        "CI không cần credentials",
+        "Tránh cài thêm framework fullstack"
+      ],
+      "tests": [
+        "pnpm install --frozen-lockfile",
+        "pnpm lint && pnpm typecheck"
+      ],
+      "phase": "P01",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P01-T04",
+      "title": "Thiết lập routing và app shell",
+      "deps": [
+        "P01-T01",
+        "P00-T05"
+      ],
+      "goal": "Tạo sidebar, topbar, breadcrumbs, breadcrumbs, error boundary, skeleton, page placeholder.",
+      "files": [
+        "src/app/router.tsx",
+        "src/components/shell/",
+        "src/pages/"
+      ],
+      "acceptance": [
+        "Tất cả 10 route P0/P1 điều hướng được",
+        "Sidebar 240/72, keyboard, responsive",
+        "Không copy asset/style Affinex"
+      ],
+      "tests": [
+        "React test links, axe smoke",
+        "Visual compare light/dark"
+      ],
+      "phase": "P01",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P01-T05",
+      "title": "Áp dụng b0 design tokens và component library",
+      "deps": [
+        "P01-T04"
+      ],
+      "goal": "Dựa trên CSS variables thật từ preset; thêm theme switch, icon, toast, dialog, form, table primitives.",
+      "files": [
+        "src/components/ui/",
+        "src/styles/",
+        "docs/design/FOUNDATIONS.md"
+      ],
+      "acceptance": [
+        "Không overwrite components.json",
+        "Tông Bòn Bon là layer branding, không hardcode token giả",
+        "Focus, contrast, modal trap đúng"
+      ],
+      "tests": [
+        "Component tests + keyboard",
+        "Snapshot theme"
+      ],
+      "phase": "P01",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P01-T06",
+      "title": "Mock repositories và seed UI",
+      "deps": [
+        "P01-T04",
+        "P00-T05"
+      ],
+      "goal": "Xây mock data theo contracts, có scenario empty/loading/error/success; UI chưa gọi thật DB.",
+      "files": [
+        "src/mocks/",
+        "src/lib/repositories/"
+      ],
+      "acceptance": [
+        "Mock được bật chỉ dev/test, không lộ trong production",
+        "Mọi màn hình có realistic state",
+        "Không ngụy tạo click/commission"
+      ],
+      "tests": [
+        "Unit mock provider",
+        "pnpm build no demo secrets"
+      ],
+      "phase": "P01",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P01-T07",
+      "title": "Desktop UX: app state, tray, single instance",
+      "deps": [
+        "P01-T02",
+        "P01-T04"
+      ],
+      "goal": "Thiết lập window min-size, tray menu pause/open/quit; đóng window vs thoát rõ; single-instance plugin.",
+      "files": [
+        "src-tauri/src/desktop/",
+        "src-tauri/tauri.conf.json"
+      ],
+      "acceptance": [
+        "Thoát app dừng sidecar an toàn",
+        "Ẩn tray chỉ khi người dùng bật",
+        "Không giữ bot chạy khi UI báo đã dừng"
+      ],
+      "tests": [
+        "Manual window close/reopen",
+        "Single-instance test"
+      ],
+      "phase": "P01",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P02-T01",
+      "title": "SQLite migrations initial",
+      "deps": [
+        "P00-T05",
+        "P01-T02"
+      ],
+      "goal": "Dùng sqlx Rust trực tiếp; migrations versioned; bật WAL, busy_timeout, FK; Rust owner duy nhất.",
+      "files": [
+        "src-tauri/migrations/0001_init.sql",
+        "src-tauri/src/db/"
+      ],
+      "acceptance": [
+        "Migrate fresh và existing được",
+        "Không cấp UI raw SQL write permission",
+        "Dữ liệu dưới app data directory"
+      ],
+      "tests": [
+        "cargo test migrations",
+        "Open/close DB twice"
+      ],
+      "phase": "P02",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P02-T02",
+      "title": "Repository CRUD cho config/accounts/groups",
+      "deps": [
+        "P02-T01"
+      ],
+      "goal": "Repository Rust typed, transaction semantics, constraints, timestamp; paginate.",
+      "files": [
+        "src-tauri/src/db/repositories/"
+      ],
+      "acceptance": [
+        "CRUD group/accounts/profile hoạt động",
+        "Unique indexes chặn trùng",
+        "Không lưu secrets plaintext"
+      ],
+      "tests": [
+        "cargo test repository",
+        "FK integrity tests"
+      ],
+      "phase": "P02",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P02-T03",
+      "title": "Secrets encryption và redact logs",
+      "deps": [
+        "P02-T01"
+      ],
+      "goal": "Dùng OS secure store hoặc Stronghold; session/tokens không đi vào frontend/local logs; hỗ trợ xoá phiên.",
+      "files": [
+        "src-tauri/src/security/",
+        "docs/security/SECRETS.md"
+      ],
+      "acceptance": [
+        "No secret in SQLite plaintext/console",
+        "Có revoke & wipe",
+        "Redaction test cho cookie, token, query"
+      ],
+      "tests": [
+        "Rust unit redaction",
+        "grep test fixture logs"
+      ],
+      "phase": "P02",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P02-T04",
+      "title": "Typed IPC commands",
+      "deps": [
+        "P02-T02",
+        "P00-T05"
+      ],
+      "goal": "Tauri invoke allowlist read/write configs, groups, routes, jobs; errors code typed và giới hạn input.",
+      "files": [
+        "src-tauri/src/commands/",
+        "src/lib/tauri-client.ts"
+      ],
+      "acceptance": [
+        "Không có exec shell tùy ý từ UI",
+        "Validation Zod TS + serde Rust",
+        "Mọi command có output kiểu ổn định"
+      ],
+      "tests": [
+        "Contract integration test",
+        "Invalid args returns error"
+      ],
+      "phase": "P02",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P02-T05",
+      "title": "Activity audit log + health store",
+      "deps": [
+        "P02-T01",
+        "P02-T04"
+      ],
+      "goal": "Lưu append-only event timeline, heartbeat time, correlation ID, trace ID; chỉ dữ liệu tối thiểu.",
+      "files": [
+        "src-tauri/src/audit/",
+        "src-tauri/src/db/"
+      ],
+      "acceptance": [
+        "Report error cause + phase",
+        "Redact PII/secret",
+        "Filter theo route/job/time"
+      ],
+      "tests": [
+        "Rust tests log serialization",
+        "Redaction regression"
+      ],
+      "phase": "P02",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P02-T06",
+      "title": "Backup/export/retention policy",
+      "deps": [
+        "P02-T01",
+        "P02-T03"
+      ],
+      "goal": "Backup DB nhất quán, restore with validation, export CSV logs stripped, cleanup retention mặc định.",
+      "files": [
+        "src-tauri/src/backup/",
+        "src/pages/settings/"
+      ],
+      "acceptance": [
+        "Backup restore mở app khác chính xác",
+        "Lịch xóa configurable",
+        "Không backup session secret mặc định"
+      ],
+      "tests": [
+        "Restore test",
+        "CSV injection escaping"
+      ],
+      "phase": "P02",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T01",
+      "title": "Shopee URL parser unit engine",
+      "deps": [
+        "P01-T03",
+        "P00-T05"
+      ],
+      "goal": "Parser pure TS, URL decoded safely; support long -i.shop.item, product-i.shop.item, /product/shop/item; detect aff links.",
+      "files": [
+        "packages/affiliate-core/src/parser.ts",
+        "packages/affiliate-core/test/parser.test.ts"
+      ],
+      "acceptance": [
+        "Extract shop,item cho >=25 fixture",
+        "Reject malformed/other domains",
+        "Không dựa vào tên sản phẩm"
+      ],
+      "tests": [
+        "pnpm test parser",
+        "Fuzz malformed input"
+      ],
+      "phase": "P03",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T02",
+      "title": "Short-link resolver an toàn",
+      "deps": [
+        "P03-T01"
+      ],
+      "goal": "Resolve 1-3 redirect trên allowlist Shopee; HEAD->GET fallback khi cần; timeout; block local/private IP.",
+      "files": [
+        "packages/affiliate-core/src/resolver.ts",
+        "packages/affiliate-core/test/resolver.test.ts"
+      ],
+      "acceptance": [
+        "Không fetch localhost/private/custom DNS",
+        "Giới hạn 3 hops/5s/response size",
+        "Không gửi cookies hoặc credentials"
+      ],
+      "tests": [
+        "SSRF unit tests",
+        "Timeout/redirect loops"
+      ],
+      "phase": "P03",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T03",
+      "title": "Canonicalization + variant warnings",
+      "deps": [
+        "P03-T01"
+      ],
+      "goal": "Tạo shopee.vn/product-i.shop.item; parse extraParams.display_model_id; ghi warning mất biến thể.",
+      "files": [
+        "packages/affiliate-core/src/canonicalize.ts"
+      ],
+      "acceptance": [
+        "Không đổi Shop/Item",
+        "selectedModelId preserved in metadata",
+        "Cảnh báo khi link clean không giữ lựa chọn SKU"
+      ],
+      "tests": [
+        "Fixtures long slug, query, encoded URL",
+        "Invariant tests"
+      ],
+      "phase": "P03",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T04",
+      "title": "Affiliate converter strategy interface",
+      "deps": [
+        "P03-T03",
+        "P00-T05"
+      ],
+      "goal": "Implement mode DRAFT_AN_REDIR, OFFICIAL_API và DISABLED; mode draft không được claim commission validated.",
+      "files": [
+        "packages/affiliate-core/src/converters/",
+        "packages/contracts/src/affiliate.ts"
+      ],
+      "acceptance": [
+        "encode query đúng một lần",
+        "affiliate_id/sub_id validated",
+        "No nested an_redir",
+        "Status unverified until official evidence"
+      ],
+      "tests": [
+        "Unit exact URL",
+        "invalid ID/sub-ID"
+      ],
+      "phase": "P03",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T05",
+      "title": "Shopee Open API adapter (credential-gated)",
+      "deps": [
+        "P03-T04",
+        "P02-T03"
+      ],
+      "goal": "Define interface và optional GraphQL generateShortLink; không hardcode key; demo mock nếu không có app secret.",
+      "files": [
+        "packages/affiliate-core/src/shopee-api/"
+      ],
+      "acceptance": [
+        "Code disabled khi thiếu credential",
+        "Secret không đi vào UI/log",
+        "Network & rate-limit errors handled"
+      ],
+      "tests": [
+        "Mock GraphQL response",
+        "Missing key gives actionable message"
+      ],
+      "phase": "P03",
+      "priority": "P1",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T06",
+      "title": "Attribution validation states",
+      "deps": [
+        "P03-T04"
+      ],
+      "goal": "Tách redirect tested / Shopee dashboard click verified / order verified / commission approved; không suy diễn.",
+      "files": [
+        "packages/contracts/src/affiliate.ts",
+        "src/pages/converter/"
+      ],
+      "acceptance": [
+        "Có 4 nhãn không đánh đồng",
+        "Audit source/time mỗi xác minh",
+        "No fake dashboard click KPI"
+      ],
+      "tests": [
+        "Unit state transitions",
+        "UI snapshot statuses"
+      ],
+      "phase": "P03",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T07",
+      "title": "Converter UI & batch paste",
+      "deps": [
+        "P03-T04",
+        "P01-T05",
+        "P02-T04"
+      ],
+      "goal": "Dán link/text, preview raw+clean+affiliate, variant warning, batch rows, copy/export; lỗi inline.",
+      "files": [
+        "src/pages/converter/",
+        "src/components/converter/"
+      ],
+      "acceptance": [
+        "User preview thấy đầy đủ redirects, IDs, sub_id",
+        "Bấm copy một link chính xác",
+        "Disabled action khi failed validation"
+      ],
+      "tests": [
+        "RTL/playwright test copy",
+        "Bad input/variant tests"
+      ],
+      "phase": "P03",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P03-T08",
+      "title": "Manual message rewriter",
+      "deps": [
+        "P03-T04",
+        "P03-T07"
+      ],
+      "goal": "Nhận văn bản chứa nhiều URL; thay từng URL Shopee vào vị trí; giữ text do người dùng sở hữu; tránh tự sao chép nguồn.",
+      "files": [
+        "packages/affiliate-core/src/message-rewriter.ts",
+        "src/pages/message-converter/"
+      ],
+      "acceptance": [
+        "Non-Shopee URL giữ nguyên",
+        "Có dry run diff, undo/copy",
+        "Không thay nhầm URL trùng substring"
+      ],
+      "tests": [
+        "Tests multi-URL and punctuation",
+        "UI diff snapshot"
+      ],
+      "phase": "P03",
+      "priority": "P1",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T01",
+      "title": "Adapter interface & event envelope",
+      "deps": [
+        "P00-T05",
+        "P02-T04"
+      ],
+      "goal": "Define connect/disconnect/listGroups/subscribe/send/health, normalized group/message envelope, retry classification.",
+      "files": [
+        "packages/contracts/src/channels.ts",
+        "sidecar/src/adapters/types.ts"
+      ],
+      "acceptance": [
+        "Không rò lớp ZCA vào domain",
+        "Stable event_id/thread id",
+        "ACK per command"
+      ],
+      "tests": [
+        "Typecheck all packages",
+        "Contract fixtures"
+      ],
+      "phase": "P04",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T02",
+      "title": "Mock adapter & simulator",
+      "deps": [
+        "P04-T01"
+      ],
+      "goal": "Mock groups/messages/outbound ACK, faults, disconnect, duplicate messages, race; full offline.",
+      "files": [
+        "sidecar/src/adapters/mock/",
+        "tests/fixtures/chat/"
+      ],
+      "acceptance": [
+        "Có 3 nhóm 2 account giả lập",
+        "send failure + ambiguous result mô phỏng",
+        "Không internet"
+      ],
+      "tests": [
+        "Mock integration E2E",
+        "Failure injection scripts"
+      ],
+      "phase": "P04",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T03",
+      "title": "Sidecar Node build feasibility spike",
+      "deps": [
+        "P04-T01",
+        "P01-T02"
+      ],
+      "goal": "Chọn binary bundler compatible với zca-js; smoke load ESM, QR deps, ws & target triple; quyết định trước phát triển connector thật.",
+      "files": [
+        "sidecar/package.json",
+        "scripts/build-sidecar.*",
+        "docs/decisions/ADR-003-sidecar.md"
+      ],
+      "acceptance": [
+        "Tạo binary x64/arm64 target dev",
+        "Chạy không cần global Node",
+        "Nếu blocker thì ADR phương án bundle runtime, không đoán"
+      ],
+      "tests": [
+        "Run packaged binary",
+        "Launch via Tauri dev"
+      ],
+      "phase": "P04",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T04",
+      "title": "IPC Rust ↔ sidecar robust",
+      "deps": [
+        "P04-T02",
+        "P04-T03",
+        "P02-T04"
+      ],
+      "goal": "JSONL stdin/stdout hoặc local socket riêng, request_id timeout, heartbeat, max payload, replay guarded; Rust launch/reap.",
+      "files": [
+        "src-tauri/src/sidecar/",
+        "sidecar/src/transport/"
+      ],
+      "acceptance": [
+        "Không IPC qua HTTP public port",
+        "Bounded queue/backpressure",
+        "Sidecar restart does not lose DB queue"
+      ],
+      "tests": [
+        "50 request IPC test",
+        "Malformed JSON and crash"
+      ],
+      "phase": "P04",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T05",
+      "title": "Connection lifecycle state machine",
+      "deps": [
+        "P04-T04",
+        "P02-T03"
+      ],
+      "goal": "DISCONNECTED/CONNECTING/QR_WAIT/CONNECTED/LISTENING/DEGRADED/RECONNECTING/STOPPED; no duplicate listeners.",
+      "files": [
+        "src-tauri/src/channels/",
+        "sidecar/src/lifecycle/"
+      ],
+      "acceptance": [
+        "UI distinguish connected vs listening",
+        "Retry bounded with user-visible errors",
+        "Explicit Disconnect terminates listener"
+      ],
+      "tests": [
+        "Unit transitions",
+        "Simulated expired QR/reconnect"
+      ],
+      "phase": "P04",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T06",
+      "title": "Connections UI",
+      "deps": [
+        "P04-T05",
+        "P01-T05"
+      ],
+      "goal": "Connection cards, QR modal, local permission warning, logs, connect/stop; QR privacy protection.",
+      "files": [
+        "src/pages/connections/",
+        "src/components/connections/"
+      ],
+      "acceptance": [
+        "QR expiry + refresh + no session leak",
+        "State updates reliable",
+        "One-click disconnect and delete session"
+      ],
+      "tests": [
+        "Keyboard tests",
+        "Mock QR states"
+      ],
+      "phase": "P04",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T07",
+      "title": "Group sync & permission metadata",
+      "deps": [
+        "P04-T01",
+        "P02-T02"
+      ],
+      "goal": "Sync paginated group list, preserve user source/destination roles; require permission justification before use.",
+      "files": [
+        "src-tauri/src/groups/",
+        "src/pages/groups/"
+      ],
+      "acceptance": [
+        "No auto-enable all discovered groups",
+        "Group opt-in explicit",
+        "Refresh does not overwrite consent"
+      ],
+      "tests": [
+        "CRUD+sync fixtures",
+        "Permissions regression"
+      ],
+      "phase": "P04",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T08",
+      "title": "Zalo personal adapter experimental",
+      "deps": [
+        "P04-T05",
+        "P04-T07"
+      ],
+      "goal": "Spike zca-js on TEST ACCOUNT only; QR, list groups, listener, send 1 test to owned/authorized group; kill switch.",
+      "files": [
+        "sidecar/src/adapters/zalo-personal/",
+        "docs/risks/ZALO.md"
+      ],
+      "acceptance": [
+        "Feature flag default OFF",
+        "No session logging",
+        "Only authorized groups",
+        "If TOS/security not acceptable, block release"
+      ],
+      "tests": [
+        "Manual one controlled test",
+        "Restart/disconnect test"
+      ],
+      "phase": "P04",
+      "priority": "P1",
+      "status": "TODO",
+      "notes": "Unofficial API; can cause account suspension. Do not automate bypass of enforcement or capchas."
+    },
+    {
+      "id": "P04-T09",
+      "title": "Zalo OA GMF adapter feasibility",
+      "deps": [
+        "P04-T01"
+      ],
+      "goal": "Investigate official API eligibility, webhook, auth, supported group constraints and event mapping; prototype only if access granted.",
+      "files": [
+        "docs/research/ZALO_GMF.md",
+        "sidecar/src/adapters/zalo-gmf/"
+      ],
+      "acceptance": [
+        "Document differences from personal groups",
+        "No fabricated endpoints/credentials",
+        "Adapter compile can be stubbed"
+      ],
+      "tests": [
+        "Mock webhook signature test if documented",
+        "Decision gate"
+      ],
+      "phase": "P04",
+      "priority": "P2",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P04-T10",
+      "title": "Telegram Bot API adapter",
+      "deps": [
+        "P04-T01",
+        "P04-T04"
+      ],
+      "goal": "grammY-based send/read with bot token stored securely; explicit group permission; optional after core.",
+      "files": [
+        "sidecar/src/adapters/telegram/"
+      ],
+      "acceptance": [
+        "No Telegram user session scraping",
+        "Connected group consent",
+        "Send ack/status mapped"
+      ],
+      "tests": [
+        "Mock grammY updates",
+        "Test chat sandbox"
+      ],
+      "phase": "P04",
+      "priority": "P2",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T01",
+      "title": "Message ingestion + durable inbox",
+      "deps": [
+        "P02-T01",
+        "P04-T02",
+        "P04-T04"
+      ],
+      "goal": "Normalize and store first, ACK after DB commit, unique(account,group,messageId), ignoring bot/self messages.",
+      "files": [
+        "src-tauri/src/pipeline/ingest.rs"
+      ],
+      "acceptance": [
+        "Duplicates ignored",
+        "No lost messages after app restart",
+        "Quarantine unsupported content"
+      ],
+      "tests": [
+        "Replay 1000 events",
+        "Restart at insert boundary"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T02",
+      "title": "Source allowlist/consent enforcement",
+      "deps": [
+        "P05-T01",
+        "P04-T07"
+      ],
+      "goal": "Only read/store/process allowed groups; source consent status per group/route; retention guard.",
+      "files": [
+        "src-tauri/src/pipeline/permissions.rs"
+      ],
+      "acceptance": [
+        "Disallowed source dropped before persistence of content",
+        "Expired consent pauses rules",
+        "UI shows why ignored"
+      ],
+      "tests": [
+        "Permission integration tests",
+        "Revocation test"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T03",
+      "title": "Content extraction & URL processing",
+      "deps": [
+        "P05-T02",
+        "P03-T04"
+      ],
+      "goal": "Handle plain text, multiple links, URL shortener, nested/tracking links; attach product candidates + warnings.",
+      "files": [
+        "src-tauri/src/pipeline/processor.rs",
+        "packages/affiliate-core/src/"
+      ],
+      "acceptance": [
+        "Unsupported content yields diagnostic not crash",
+        "No raw affiliate URL substitution without origin",
+        "Variant issue marked NEEDS_REVIEW"
+      ],
+      "tests": [
+        "Fixture E2E 25 messages",
+        "Mixed-case/Unicode tests"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T04",
+      "title": "Duplicate detection & loop prevention",
+      "deps": [
+        "P05-T03"
+      ],
+      "goal": "Message hash + product/window checks; own-bot id suppression; origin tag/correlation to prevent cross-group cycles.",
+      "files": [
+        "src-tauri/src/pipeline/dedupe.rs"
+      ],
+      "acceptance": [
+        "No same source event processed twice",
+        "No forwarding group A->B->A",
+        "Time-window configurable"
+      ],
+      "tests": [
+        "Cycle A-B-A test",
+        "Repeated 10x event"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T05",
+      "title": "Routing rules engine",
+      "deps": [
+        "P05-T04",
+        "P02-T02"
+      ],
+      "goal": "Rules source→destinations mode REPLY/REPUBLISH, filters, cap, schedule, approval, permission; preview evaluation.",
+      "files": [
+        "src-tauri/src/rules/",
+        "packages/contracts/src/routes.ts"
+      ],
+      "acceptance": [
+        "Deterministic priority",
+        "No wildcard all groups default",
+        "Invalid source=dest republish denied"
+      ],
+      "tests": [
+        "Matrix rules table tests",
+        "Rule dry-run output"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T06",
+      "title": "Durable publish queue & state machine",
+      "deps": [
+        "P05-T05",
+        "P02-T01"
+      ],
+      "goal": "Enqueue per destination; states PENDING_REVIEW→APPROVED→QUEUED→SENDING→SENT/FAILED/UNKNOWN; transactions+leases.",
+      "files": [
+        "src-tauri/src/queue/",
+        "src-tauri/migrations/0002_queue.sql"
+      ],
+      "acceptance": [
+        "Retries never double-send uncertain status",
+        "Lease expiry enters UNKNOWN (manual reconcile)",
+        "Cancel pending only",
+        "Ids unique"
+      ],
+      "tests": [
+        "Crash at before/after ACK",
+        "Concurrent workers test"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T07",
+      "title": "Sender, rate limit & kill switch",
+      "deps": [
+        "P05-T06",
+        "P04-T04"
+      ],
+      "goal": "Per-account/group rate limits conservative configurable; randomized gap not a bypass tactic; cancel/pause all; stop on account warnings.",
+      "files": [
+        "src-tauri/src/queue/sender.rs",
+        "src-tauri/src/commands/automation.rs"
+      ],
+      "acceptance": [
+        "Per destination ACK logged",
+        "No retries on ambiguous send",
+        "All send disabled unless gate enabled"
+      ],
+      "tests": [
+        "Fault injection 429/reconnect",
+        "Kill switch under load"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T08",
+      "title": "In-group reply mode",
+      "deps": [
+        "P05-T07"
+      ],
+      "goal": "Only within owned/authorized group; format transparent affiliate disclosure; ignore self; optional approval.",
+      "files": [
+        "src-tauri/src/modes/reply.rs"
+      ],
+      "acceptance": [
+        "Reply references original message when platform supports",
+        "No echo loop",
+        "Default off until click validation"
+      ],
+      "tests": [
+        "Offline end-to-end",
+        "1 sandbox send"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T09",
+      "title": "Cross-group republish mode",
+      "deps": [
+        "P05-T07"
+      ],
+      "goal": "User-authorized source content only; generate original caption template, no copy others images/text; manual approve default.",
+      "files": [
+        "src-tauri/src/modes/republish.rs"
+      ],
+      "acceptance": [
+        "Source ownership check",
+        "Destination explicit opt-in",
+        "Metadata links source, route, publish job"
+      ],
+      "tests": [
+        "Offline group A→B E2E",
+        "Attempt unauthorized blocked"
+      ],
+      "phase": "P05",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P05-T10",
+      "title": "Schedule/quiet hours & job recovery",
+      "deps": [
+        "P05-T06"
+      ],
+      "goal": "Persist schedule UTC+timezone Asia/Ho_Chi_Minh; restart replay safe; quiet-hours.",
+      "files": [
+        "src-tauri/src/scheduler/"
+      ],
+      "acceptance": [
+        "No send outside allowed time",
+        "DST-safe generic timezone logic",
+        "Reboot no duplicate"
+      ],
+      "tests": [
+        "Clock injection tests",
+        "Offline missed job tests"
+      ],
+      "phase": "P05",
+      "priority": "P1",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T01",
+      "title": "Onboarding wizard UI",
+      "deps": [
+        "P01-T05",
+        "P03-T07",
+        "P04-T06"
+      ],
+      "goal": "Steps local setup → affiliate → mock/connector → groups → route → dry-run; progress persist.",
+      "files": [
+        "src/pages/onboarding/"
+      ],
+      "acceptance": [
+        "Exit/reopen resumes",
+        "Skip unavailable Zalo live until qualified",
+        "Clear risks, no deceptive \"ready\""
+      ],
+      "tests": [
+        "Wizard route tests",
+        "Empty/blocked tests"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T02",
+      "title": "Dashboard/health UI",
+      "deps": [
+        "P02-T05",
+        "P04-T05",
+        "P05-T06"
+      ],
+      "goal": "Cards configured/connected/listening/converting/sending distinct, last heartbeat, recent activity, quick test.",
+      "files": [
+        "src/pages/dashboard/",
+        "src/components/dashboard/"
+      ],
+      "acceptance": [
+        "Live health from local store",
+        "Charts label local counts vs Shopee metrics",
+        "All cards drill down"
+      ],
+      "tests": [
+        "Mock state tests",
+        "Snapshot 1280/1440"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T03",
+      "title": "Groups UI & details drawer",
+      "deps": [
+        "P04-T07",
+        "P01-T05"
+      ],
+      "goal": "DataTable searchable; source/destination roles; consent badge with explanation; sync/test.",
+      "files": [
+        "src/pages/groups/"
+      ],
+      "acceptance": [
+        "Group permission can be edited/revoked",
+        "No hidden implicit permission",
+        "Loading/empty/error states"
+      ],
+      "tests": [
+        "Filter tests",
+        "Role assignment tests"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T04",
+      "title": "Routing rules editor UI",
+      "deps": [
+        "P05-T05",
+        "P06-T03"
+      ],
+      "goal": "Rule list + wizard with filters/destinations/review; dry-run route evaluation.",
+      "files": [
+        "src/pages/routes/"
+      ],
+      "acceptance": [
+        "Cannot save invalid route",
+        "Dry-run result explains include/exclude",
+        "Source/dest required"
+      ],
+      "tests": [
+        "Form tests",
+        "Mode A/B fixtures"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T05",
+      "title": "Deal review queue UI",
+      "deps": [
+        "P05-T06",
+        "P03-T07"
+      ],
+      "goal": "Two-column list+preview, edit caption, variant warning, approval/skip/schedule, destination preview.",
+      "files": [
+        "src/pages/queue/"
+      ],
+      "acceptance": [
+        "No publish without explicit allow on test defaults",
+        "Duplicate warning",
+        "Button state matches queue transitions"
+      ],
+      "tests": [
+        "Approve then send mock",
+        "Undo edit/skip tests"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T06",
+      "title": "History & event timeline UI",
+      "deps": [
+        "P02-T05",
+        "P05-T07"
+      ],
+      "goal": "Filters by source/dest/status/sub_id/date, detail drawer showing timeline and redacted error, export.",
+      "files": [
+        "src/pages/history/"
+      ],
+      "acceptance": [
+        "Explain failures with actionable labels",
+        "No raw sensitive data",
+        "Paginated view"
+      ],
+      "tests": [
+        "Filter/export tests",
+        "Error trace snapshot"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T07",
+      "title": "Settings UX & operations",
+      "deps": [
+        "P02-T03",
+        "P02-T06",
+        "P05-T07"
+      ],
+      "goal": "Profiles, theme, retention, backups, auto-start, safe disconnect, global pause, data delete.",
+      "files": [
+        "src/pages/settings/"
+      ],
+      "acceptance": [
+        "Dangerous actions require confirmation",
+        "No ability to leak stored secrets via copy",
+        "Restart preserves settings"
+      ],
+      "tests": [
+        "Settings mutation tests",
+        "Danger dialog keyboard"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T08",
+      "title": "Broadcast composer UI",
+      "deps": [
+        "P05-T07",
+        "P06-T03"
+      ],
+      "goal": "Manual broadcast text/link to selected authorized groups, schedule, preview, confirmation per target.",
+      "files": [
+        "src/pages/broadcast/"
+      ],
+      "acceptance": [
+        "Unselected groups never receive",
+        "Preview destinations counted",
+        "Can cancel pending",
+        "No unrestricted spam blast"
+      ],
+      "tests": [
+        "Mock send group matrix",
+        "Cancel race test"
+      ],
+      "phase": "P06",
+      "priority": "P1",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T09",
+      "title": "Analytics UI & attribution import",
+      "deps": [
+        "P03-T06",
+        "P06-T06"
+      ],
+      "goal": "Local events dashboard plus CSV/API import Shopee reports when authorized, provenance badge and time range.",
+      "files": [
+        "src/pages/analytics/"
+      ],
+      "acceptance": [
+        "Clicks not inferred from request logs",
+        "Source dates/timezone explicit",
+        "Reports export reproducible"
+      ],
+      "tests": [
+        "Import invalid CSV test",
+        "KPI provenance test"
+      ],
+      "phase": "P06",
+      "priority": "P2",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P06-T10",
+      "title": "Polish UI design system/accessibility",
+      "deps": [
+        "P06-T01",
+        "P06-T02",
+        "P06-T03",
+        "P06-T04",
+        "P06-T05",
+        "P06-T06"
+      ],
+      "goal": "Global empty/loading/error states, keyboard, hover, font scaling, light/dark, minimum width.",
+      "files": [
+        "src/components/ui/",
+        "docs/design/SCREENSHOTS.md"
+      ],
+      "acceptance": [
+        "No inaccessible critical actions",
+        "No content cutoff at min width",
+        "Consistent b0 tokens"
+      ],
+      "tests": [
+        "axe audit all P0 screens",
+        "Visual regression"
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T01",
+      "title": "Test harness & fixtures",
+      "deps": [
+        "P01-T03",
+        "P00-T05"
+      ],
+      "goal": "Khởi tạo smoke tests cho parser, contracts, queue, sidecar, UI với test data, không dùng tài khoản thật",
+      "files": [
+        "tests/fixtures/",
+        "tests/README.md"
+      ],
+      "acceptance": [
+        "Deterministic tests offline",
+        "No hard-coded login data",
+        "CI executes"
+      ],
+      "tests": [
+        "pnpm test",
+        "cargo test"
+      ],
+      "phase": "P07",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T02",
+      "title": "End-to-end mock flows",
+      "deps": [
+        "P05-T08",
+        "P05-T09",
+        "P06-T05"
+      ],
+      "goal": "Demo A: group bot reply; B: cross-group review; C: message converter; D: error retry",
+      "files": [
+        "tests/e2e/",
+        "docs/demo/"
+      ],
+      "acceptance": [
+        "Four flows pass with screenshots/logs",
+        "No real messages sent by test",
+        "Unhappy paths included"
+      ],
+      "tests": [
+        "pnpm test:e2e",
+        "Manual acceptance video/screenshots"
+      ],
+      "phase": "P07",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T03",
+      "title": "Recovery & idempotency stress",
+      "deps": [
+        "P05-T06",
+        "P07-T02"
+      ],
+      "goal": "Crash/reboot at every queue state; 1000 duplicated inbox events; sidecar killed and restarted",
+      "files": [
+        "tests/stress/",
+        "docs/test-reports/"
+      ],
+      "acceptance": [
+        "No duplicate sends from known states",
+        "UNKNOWN manual review",
+        "No lost jobs"
+      ],
+      "tests": [
+        "Crash inject tests",
+        "Lease/ACK reconciliation"
+      ],
+      "phase": "P07",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T04",
+      "title": "Security & privacy QA",
+      "deps": [
+        "P02-T03",
+        "P03-T02",
+        "P07-T02"
+      ],
+      "goal": "CSP, capabilities least privilege, SSRF, log redaction, CSV escaping, secret leak, export retention",
+      "files": [
+        "docs/security/QA.md",
+        "tests/security/"
+      ],
+      "acceptance": [
+        "No secret exposure",
+        "SSRF private IP blocked",
+        "Least privilege checked"
+      ],
+      "tests": [
+        "Security checklist + audit",
+        "Secret search"
+      ],
+      "phase": "P07",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T05",
+      "title": "Live sandbox GO/NO-GO",
+      "deps": [
+        "P04-T08",
+        "P07-T04",
+        "P07-T03"
+      ],
+      "goal": "Chỉ nhóm test thuộc quyền quản lý, user approves, validate click/commission separately; connector flag OFF default",
+      "files": [
+        "docs/go-no-go/ZALO_SHOPEE.md"
+      ],
+      "acceptance": [
+        "All consents documented",
+        "Manual real test limited and auditable",
+        "Fail gate disables connector"
+      ],
+      "tests": [
+        "One approved sandbox sample",
+        "Dashboard manual reconciliation"
+      ],
+      "phase": "P07",
+      "priority": "P1",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T06",
+      "title": "Packaging Windows/macOS",
+      "deps": [
+        "P04-T03",
+        "P07-T03",
+        "P06-T10"
+      ],
+      "goal": "Build per target triple, pack sidecar, app icons, installer, verify no Node global required",
+      "files": [
+        "scripts/package/",
+        "docs/release/INSTALL.md"
+      ],
+      "acceptance": [
+        "Installer opens and app persists data",
+        "Sidecar launched bundled",
+        "Clean uninstall policy"
+      ],
+      "tests": [
+        "Installer smoke on target OS",
+        "Code signing status"
+      ],
+      "phase": "P07",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T07",
+      "title": "Release docs & troubleshooting",
+      "deps": [
+        "P07-T06",
+        "P06-T07"
+      ],
+      "goal": "README, manual, FAQ QR expired/session, affiliate unverified, app restart, queue UNKNOWN",
+      "files": [
+        "README.md",
+        "docs/USER_GUIDE.md",
+        "docs/TROUBLESHOOTING.md"
+      ],
+      "acceptance": [
+        "Steps reproducible from fresh clone",
+        "User guidance for security and no commission guarantee",
+        "Troubleshooting by error code"
+      ],
+      "tests": [
+        "Fresh-machine runbook replay",
+        "Link checks"
+      ],
+      "phase": "P07",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P07-T08",
+      "title": "Final QA signoff",
+      "deps": [
+        "P07-T02",
+        "P07-T03",
+        "P07-T04",
+        "P07-T06",
+        "P07-T07"
+      ],
+      "goal": "Trace each AC with evidence, no open P0 blockers, release checklist signed",
+      "files": [
+        "docs/release/SIGNOFF.md"
+      ],
+      "acceptance": [
+        "All P0 AC evidence present",
+        "Tasks statuses synchronized",
+        "Tagged release notes"
+      ],
+      "tests": [
+        "Release check all CI green",
+        "Manual signoff"
+      ],
+      "phase": "P07",
+      "priority": "P0",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P08-T01",
+      "title": "Import Shopee conversionReport",
+      "deps": [
+        "P03-T05",
+        "P06-T09"
+      ],
+      "goal": "Use authorized API credentials only, pull conversion/validated reports; apply rate limits and reconcile by provenance.",
+      "files": [
+        "src-tauri/src/reports/",
+        "packages/affiliate-core/src/shopee-api/"
+      ],
+      "acceptance": [
+        "Must not show commission without source and time",
+        "Idempotent sync",
+        "Permission required"
+      ],
+      "tests": [
+        "Mock GraphQL tests",
+        "Reconcile duplicates"
+      ],
+      "phase": "P08",
+      "priority": "P2",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P08-T02",
+      "title": "Domain/shortlink service discovery",
+      "deps": [
+        "P03-T04"
+      ],
+      "goal": "Determine need for hosted redirect; desktop offline cannot offer public link host; document optional service architecture.",
+      "files": [
+        "docs/decisions/ADR-004-short-domain.md"
+      ],
+      "acceptance": [
+        "No fake local publicly reachable URLs",
+        "Threat model hosting/analytics",
+        "Can defer without breaking app"
+      ],
+      "tests": [
+        "Link redirect design review"
+      ],
+      "phase": "P08",
+      "priority": "P2",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P08-T03",
+      "title": "Additional marketplace connector interface",
+      "deps": [
+        "P03-T04"
+      ],
+      "goal": "Define capability flags for TikTok Shop/Lazada/BHX, no speculative implementation of unsupported platforms.",
+      "files": [
+        "packages/contracts/src/marketplaces.ts"
+      ],
+      "acceptance": [
+        "Disabled if no approved integration",
+        "UI labels supported vs planned",
+        "No fake commissions"
+      ],
+      "tests": [
+        "Mock capability test"
+      ],
+      "phase": "P08",
+      "priority": "P3",
+      "status": "TODO",
+      "notes": ""
+    },
+    {
+      "id": "P08-T04",
+      "title": "Multi-account and profiles",
+      "deps": [
+        "P04-T05",
+        "P07-T08"
+      ],
+      "goal": "Support more than one account per channel with session isolation, watcher constraints, adapter licensing/permission.",
+      "files": [
+        "src-tauri/src/accounts/",
+        "sidecar/src/"
+      ],
+      "acceptance": [
+        "Zalo single web listener per account",
+        "No account cross-contamination",
+        "Private secrets separately scoped"
+      ],
+      "tests": [
+        "Session isolation test"
+      ],
+      "phase": "P08",
+      "priority": "P3",
+      "status": "TODO",
+      "notes": ""
+    }
+  ]
+}

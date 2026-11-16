@@ -1,0 +1,4 @@
+Task count: 69
+DAG: VALID
+{'P00': 6, 'P01': 7, 'P02': 6, 'P03': 8, 'P04': 10, 'P05': 10, 'P06': 10, 'P07': 8, 'P08': 4}
+All statuses: TODO
