@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-16T20:42:50+07:00",
+  "last_updated": "2026-11-16T22:27:10+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -98,12 +98,27 @@
       "blocker": null
     },
     "P01-T01": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-16T22:20:01+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "pnpm dlx shadcn@latest info --json; pnpm dlx shadcn@latest preset resolve --json -> PASS (Vite, base-nova, preset b0, Tailwind v4)",
+        "pnpm build -> PASS (tsc -b; Vite 8.3.8, 51 modules)",
+        "pnpm typecheck -> PASS (tsc -b --pretty false)",
+        "pnpm lint -> PASS (eslint src vite.config.ts)",
+        "pnpm run dev --host 127.0.0.1; curl -I http://127.0.0.1:5173/; Ctrl-C -> PASS (HTTP 200; exit 0; listener stopped)"
+      ],
+      "evidence": [
+        "components.json",
+        "src/index.css",
+        "src/main.tsx",
+        "vite.config.ts",
+        "tsconfig.app.json",
+        "tsconfig.node.json",
+        "eslint.config.js",
+        ".openbot/reports/P01-T01.md"
+      ],
       "blocker": null
     },
     "P01-T02": {

@@ -13,7 +13,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P01 — UI+Tauri Foundation
 
-- [ ] `P01-T01` **Khởi tạo shadcn b0 Vite React** (P0); deps: P00-T03, P00-T05; status: `TODO`
+- [ ] `P01-T01` **Khởi tạo shadcn b0 Vite React** (P0); deps: P00-T03, P00-T05; status: `IN_PROGRESS`
 - [ ] `P01-T02` **Thêm Tauri v2 vào Vite** (P0); deps: P01-T01; status: `TODO`
 - [ ] `P01-T03` **Thiết lập workspace, scripts và CI** (P0); deps: P01-T02; status: `TODO`
 - [ ] `P01-T04` **Thiết lập routing và app shell** (P0); deps: P01-T01, P00-T05; status: `TODO`
