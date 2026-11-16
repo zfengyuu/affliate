@@ -54,12 +54,21 @@
       "blocker": null
     },
     "P00-T04": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-16T20:53:00+07:00",
+      "finished_at": "2026-11-16T21:00:00+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "python3 .openbot/reports/check_p00_t04.py -> 25/25 checks passed (100%)",
+        "Architecture review -> 4 Trust Zones, 4 Trust Boundaries, Single DB owner (Rust sqlx) verified",
+        "Threat model -> 12 concrete scenarios with STRIDE, mitigation and evidence verified"
+      ],
+      "evidence": [
+        "docs/architecture/ADR-002-architecture.md",
+        "docs/security/THREAT_MODEL.md",
+        ".openbot/reports/check_p00_t04.py",
+        ".openbot/reports/P00-T04.md"
+      ],
       "blocker": null
     },
     "P00-T05": {

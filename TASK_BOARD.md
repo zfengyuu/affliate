@@ -7,7 +7,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P00-T01` **Đóng băng scope và thuật ngữ** (P0); deps: —; status: `DONE`
 - [x] `P00-T02` **Lập evidence matrix Affinex** (P0); deps: P00-T01; status: `DONE`
 - [x] `P00-T03` **Xác minh toolchain/preset b0** (P0); deps: P00-T01; status: `DONE`
-- [ ] `P00-T04` **ADR kiến trúc & threat model** (P0); deps: P00-T01, P00-T03; status: `TODO`
+- [x] `P00-T04` **ADR kiến trúc & threat model** (P0); deps: P00-T01, P00-T03; status: `DONE`
 - [ ] `P00-T05` **Thiết kế schema data + IPC v1** (P0); deps: P00-T04; status: `TODO`
 - [ ] `P00-T06` **Nguyên tắc status sau mỗi task** (P0); deps: P00-T01; status: `IN_PROGRESS`
 
