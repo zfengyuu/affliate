@@ -1,55 +1,64 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P03-T01",
+  "task_id": "P03-T02",
   "status": "DONE",
-  "started_at": "2026-11-17T05:43:00+07:00",
-  "finished_at": "2026-11-17T06:04:36+07:00",
+  "started_at": "2026-11-17T06:12:37+07:00",
+  "finished_at": "2026-11-17T06:32:49+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Pure TypeScript parser with no network or redirect resolution",
+      "criterion": "Every request is HTTPS and every hop is exact-host allowlisted before following",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/src/parser.ts"
+        "packages/affiliate-core/src/resolver.ts",
+        "packages/affiliate-core/test/resolver.test.ts"
       ]
     },
     {
-      "criterion": "At least 25 valid fixtures cover Shopee formats, URL decoding, and query noise; IDs do not come from slugs",
+      "criterion": "All DNS answers are checked; forbidden/mixed addresses fail closed and the selected public IP is pinned for TLS request",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/test/parser.test.ts"
+        "packages/affiliate-core/src/resolver.ts",
+        "packages/affiliate-core/test/resolver.test.ts"
       ]
     },
     {
-      "criterion": "Malformed URLs, unsupported and lookalike domains, and invalid affiliate origins are rejected",
+      "criterion": "No credentials or cookies are forwarded",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/test/parser.test.ts"
+        "packages/affiliate-core/src/resolver.ts",
+        "packages/affiliate-core/test/resolver.test.ts"
       ]
     },
     {
-      "criterion": "Affiliate links are identified without claiming attribution or commission verification",
+      "criterion": "One 5-second total deadline, maximum 3 redirect responses, loop detection, and bounded response size are enforced",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/src/parser.ts",
-        "packages/affiliate-core/test/parser.test.ts"
+        "packages/affiliate-core/src/resolver.ts",
+        "packages/affiliate-core/test/resolver.test.ts"
       ]
     },
     {
-      "criterion": "Independent review of domain validation and URL decoding/parser edge cases",
+      "criterion": "HEAD uses bounded GET fallback only when unsupported",
       "status": "PASS",
       "evidence": [
-        "Alan Security Reviewer review -> PASS (exact-host allowlisting, URL decoding/parser edge cases, affiliate detection, zero network; message 6c10cd4e-5c25-445a-ba8b-dc08980caf7a)",
-        "Alan Security Reviewer follow-up -> PASS (default ports :443 HTTPS/:80 HTTP accepted; non-default ports rejected; message d0c080e4-ff7b-473e-843d-7235e39a908b)",
-        "Alan Security Reviewer follow-up -> PASS (default ports accepted by WHATWG URL normalization; non-default ports rejected; canonical origin remains exact-host allowlisted; message ecc140fa-1279-4fb7-8c70-fcd2977ce568)"
+        "packages/affiliate-core/src/resolver.ts",
+        "packages/affiliate-core/test/resolver.test.ts"
+      ]
+    },
+    {
+      "criterion": "Independent security review passes",
+      "status": "PASS",
+      "evidence": [
+        "Alan Security Reviewer PASS: message 0058a714-87ac-482c-9b4e-7e2a91f5aa3f"
       ]
     }
   ],
   "tests": [
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
-      "result": "PASS: 5/5 test cases; 47 valid URL fixtures, including default HTTP/HTTPS ports, and 512 deterministic malformed inputs"
+      "result": "PASS: 16/16 test groups; 47 valid parser fixtures, 512 malformed-input corpus cases, and 11 resolver safety groups"
     },
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck",
@@ -65,10 +74,10 @@
     }
   ],
   "evidence": [
-    "packages/affiliate-core/src/parser.ts",
-    "packages/affiliate-core/test/parser.test.ts",
-    ".openbot/reports/P03-T01.md"
+    "packages/affiliate-core/src/resolver.ts",
+    "packages/affiliate-core/test/resolver.test.ts",
+    ".openbot/reports/P03-T02.md"
   ],
-  "next_task": "P03-T02",
+  "next_task": "P03-T03",
   "blocker": null
 }

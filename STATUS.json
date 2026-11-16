@@ -400,12 +400,23 @@
       "blocker": null
     },
     "P03-T02": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T06:12:37+07:00",
+      "finished_at": "2026-11-17T06:32:49+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (16/16 groups; 47 valid parser fixtures, 512 malformed corpus cases, 11 resolver safety groups)",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck -> PASS",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint -> PASS",
+        "git diff --check -> PASS"
+      ],
+      "evidence": [
+        "packages/affiliate-core/src/resolver.ts",
+        "packages/affiliate-core/test/resolver.test.ts",
+        ".openbot/reports/P03-T02.md",
+        "Alan Security Reviewer PASS -> message 0058a714-87ac-482c-9b4e-7e2a91f5aa3f",
+        "IANA IPv4/IPv6 special-purpose registries reviewed"
+      ],
       "blocker": null
     },
     "P03-T03": {
