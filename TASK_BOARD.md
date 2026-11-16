@@ -32,7 +32,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P03 — Shopee Affiliate Engine
 
-- [ ] `P03-T01` **Shopee URL parser unit engine** (P0); deps: P01-T03, P00-T05; status: `TODO`
+- [x] `P03-T01` **Shopee URL parser unit engine** (P0); deps: P01-T03, P00-T05; status: `DONE`
 - [ ] `P03-T02` **Short-link resolver an toàn** (P0); deps: P03-T01; status: `TODO`
 - [ ] `P03-T03` **Canonicalization + variant warnings** (P0); deps: P03-T01; status: `TODO`
 - [ ] `P03-T04` **Affiliate converter strategy interface** (P0); deps: P03-T03, P00-T05; status: `TODO`

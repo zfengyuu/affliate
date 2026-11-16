@@ -367,12 +367,36 @@
       "blocker": null
     },
     "P03-T01": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T05:43:00+07:00",
+      "finished_at": "2026-11-17T06:04:36+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        {
+          "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
+          "result": "PASS: 5/5 test cases; 47 valid URL fixtures, including default HTTP/HTTPS ports, and 512 deterministic malformed inputs"
+        },
+        {
+          "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck",
+          "result": "PASS: TypeScript compiler exited 0"
+        },
+        {
+          "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint",
+          "result": "PASS: ESLint exited 0"
+        },
+        {
+          "command": "git diff --check",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        "packages/affiliate-core/src/parser.ts",
+        "packages/affiliate-core/test/parser.test.ts",
+        ".openbot/reports/P03-T01.md",
+        "Alan Security Reviewer review -> PASS (exact-host allowlisting, URL decoding/parser edge cases, affiliate detection, zero network; message 6c10cd4e-5c25-445a-ba8b-dc08980caf7a)",
+        "Alan Security Reviewer follow-up -> PASS (default ports :443 HTTPS/:80 HTTP accepted; non-default ports rejected; message d0c080e4-ff7b-473e-843d-7235e39a908b)",
+        "Alan Security Reviewer follow-up -> PASS (default ports accepted by WHATWG URL normalization; non-default ports rejected; canonical origin remains exact-host allowlisted; message ecc140fa-1279-4fb7-8c70-fcd2977ce568)"
+      ],
       "blocker": null
     },
     "P03-T02": {

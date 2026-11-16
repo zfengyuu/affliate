@@ -1,74 +1,74 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P02-T06",
+  "task_id": "P03-T01",
   "status": "DONE",
-  "started_at": "2026-11-17T05:13:29+07:00",
-  "finished_at": "2026-11-17T05:42:05+07:00",
+  "started_at": "2026-11-17T05:43:00+07:00",
+  "finished_at": "2026-11-17T06:04:36+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Consistent SQLite backup; secrets and credential-store payloads excluded",
+      "criterion": "Pure TypeScript parser with no network or redirect resolution",
       "status": "PASS",
-      "evidence": ["src-tauri/src/backup/store.rs", "src-tauri/src/backup/tests.rs"]
+      "evidence": [
+        "packages/affiliate-core/src/parser.ts"
+      ]
     },
     {
-      "criterion": "Validated restore atomically replaces data and restored accounts are disconnected",
+      "criterion": "At least 25 valid fixtures cover Shopee formats, URL decoding, and query noise; IDs do not come from slugs",
       "status": "PASS",
-      "evidence": ["src-tauri/src/backup/store.rs", "src-tauri/src/backup/tests.rs"]
+      "evidence": [
+        "packages/affiliate-core/test/parser.test.ts"
+      ]
     },
     {
-      "criterion": "Retention defaults and cleanup cadence are configurable; automatic cleanup is default-off and due-only with bounded deletion",
+      "criterion": "Malformed URLs, unsupported and lookalike domains, and invalid affiliate origins are rejected",
       "status": "PASS",
-      "evidence": ["src-tauri/src/backup/retention.rs", "src-tauri/src/backup/tests.rs", "src/pages/settings/index.tsx"]
+      "evidence": [
+        "packages/affiliate-core/test/parser.test.ts"
+      ]
     },
     {
-      "criterion": "CSV export redacts sensitive values and guards spreadsheet formulas",
+      "criterion": "Affiliate links are identified without claiming attribution or commission verification",
       "status": "PASS",
-      "evidence": ["src-tauri/src/backup/store.rs", "src-tauri/src/backup/tests.rs"]
+      "evidence": [
+        "packages/affiliate-core/src/parser.ts",
+        "packages/affiliate-core/test/parser.test.ts"
+      ]
     },
     {
-      "criterion": "Independent security review of backup/restore, retention schedule timing/deletion boundaries, and CSV sanitization",
+      "criterion": "Independent review of domain validation and URL decoding/parser edge cases",
       "status": "PASS",
-      "evidence": ["Alan final review message 40532cd0-8730-4c5e-b4b1-b8925af5ab3e"]
+      "evidence": [
+        "Alan Security Reviewer review -> PASS (exact-host allowlisting, URL decoding/parser edge cases, affiliate detection, zero network; message 6c10cd4e-5c25-445a-ba8b-dc08980caf7a)",
+        "Alan Security Reviewer follow-up -> PASS (default ports :443 HTTPS/:80 HTTP accepted; non-default ports rejected; message d0c080e4-ff7b-473e-843d-7235e39a908b)",
+        "Alan Security Reviewer follow-up -> PASS (default ports accepted by WHATWG URL normalization; non-default ports rejected; canonical origin remains exact-host allowlisted; message ecc140fa-1279-4fb7-8c70-fcd2977ce568)"
+      ]
     }
   ],
   "tests": [
     {
-      "name": "Backup and schedule service tests",
-      "command": "cargo test --locked backup::tests -- --nocapture (src-tauri/)",
-      "result": "PASS (8 tests, 0 failures; manual off, daily/weekly due boundaries, not-due retention)"
+      "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
+      "result": "PASS: 5/5 test cases; 47 valid URL fixtures, including default HTTP/HTTPS ports, and 512 deterministic malformed inputs"
     },
     {
-      "name": "Rust full suite and compile check",
-      "command": "cargo check --locked && cargo test --locked (src-tauri/)",
-      "result": "PASS (36 unit tests; binary/doc tests pass)"
+      "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck",
+      "result": "PASS: TypeScript compiler exited 0"
     },
     {
-      "name": "Frontend checks",
-      "command": "corepack pnpm@11.1.2 test / lint / typecheck / build",
-      "result": "PASS (37 tests across 8 files; lint/typecheck/build pass)"
+      "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint",
+      "result": "PASS: ESLint exited 0"
     },
     {
-      "name": "Frozen dependency install",
-      "command": "corepack pnpm@11.1.2 install --frozen-lockfile",
-      "result": "PASS (4 workspace projects; pnpm 11.1.2)"
-    },
-    {
-      "name": "Final security review including opt-in schedule and due-only deletion",
-      "command": "Alan Security Reviewer review",
-      "result": "PASS (backup/restore, schedule/due checks, deletion boundaries, CSV sanitization; message 40532cd0-8730-4c5e-b4b1-b8925af5ab3e)"
+      "command": "git diff --check",
+      "result": "PASS"
     }
   ],
   "evidence": [
-    "src-tauri/src/backup/",
-    "src-tauri/src/commands.rs",
-    "src-tauri/src/lib.rs",
-    "packages/contracts/src/ipc.ts",
-    "src/lib/tauri-client.ts",
-    "src/pages/settings/",
-    ".openbot/reports/P02-T06.md"
+    "packages/affiliate-core/src/parser.ts",
+    "packages/affiliate-core/test/parser.test.ts",
+    ".openbot/reports/P03-T01.md"
   ],
-  "next_task": "P03-T01",
+  "next_task": "P03-T02",
   "blocker": null
 }
