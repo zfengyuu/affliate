@@ -19,6 +19,14 @@ Valid states are `TODO`, `IN_PROGRESS`, `DONE`, `BLOCKED`, and `FAILED`.
 6. Never invent a hash, test result, screenshot, or evidence. If there is no Git repository, use `commit: null`; when a real hash is required, the task cannot be DONE.
 7. After final status changes, update `STATUS.json`, `TASK_BOARD.md`, `.openbot/status.json`, and the task report consistently. Do not start another task before sending the required status report.
 
+## Git scope and commit hygiene
+
+- Make one commit for each task. Stage only files assigned to that task. Do not use `git add .` or `git add -A` in a shared handoff tree.
+- Review `git status --short`, `git diff --cached --name-only`, and `git diff --cached` before committing. If a shared file contains unrelated hunks, stage only the task's hunks and leave the rest unstaged.
+- Do not amend, rebase, or rewrite an existing baseline or another task's commit. Keep post-commit changes outside the task's commit visible and report them explicitly.
+- A report that must include its own commit hash is self-referential. Commit the substantive task files once, then write the resulting full hash into status/report metadata. Leave those metadata updates unstaged rather than creating a second task commit; state this clearly in the report.
+- If Git is absent and a task requires a commit, do not initialize Git on your own. Keep the task BLOCKED, record `commit: null`, include the exact Git diagnostic, and identify who must provide or authorize the repository.
+
 ## Completion report format
 
 Every report includes the task ID, status, concrete result, files, exact commands and outputs, acceptance count, evidence, limitations/blocker, and next task. The `commit/hash`, `evidence`, and `next task` fields are required for all three report types. For a task without Git, write `commit/hash: null` and explain whether that blocks completion.

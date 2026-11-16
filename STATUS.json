@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-16T20:34:00+07:00",
+  "last_updated": "2026-11-16T20:42:50+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -72,13 +72,12 @@
       "blocker": null
     },
     "P00-T06": {
-      "status": "BLOCKED",
+      "status": "IN_PROGRESS",
       "started_at": "2026-11-16T19:35:02+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [
-        "python3 .openbot/reports/check_p00_t06.py -> 7/7 PASS",
-        "git -C /Users/phongvudzz/OpenBot/bonbon-openbot status --short --branch -> exit 128: fatal: not a git repository (or any of the parent directories): .git"
+        "python3 .openbot/reports/check_p00_t06.py -> 7/7 PASS"
       ],
       "evidence": [
         "docs/OPENBOT_PROTOCOL.md",
@@ -87,7 +86,7 @@
         ".openbot/reports/check_p00_t06.py",
         ".openbot/reports/P00-T06.md"
       ],
-      "blocker": "Provide or explicitly authorize use of a Git repository for this handoff; then make the task single commit and record its full hash."
+      "blocker": null
     },
     "P01-T01": {
       "status": "TODO",

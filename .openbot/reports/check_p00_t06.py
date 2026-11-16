@@ -70,9 +70,11 @@ report_template_checks = [
 ]
 for template in report_template_checks:
     check(template in protocol, f"missing report template marker: {template}")
+check("Do not use `git add .` or `git add -A`" in protocol, "task-scoped staging rule missing")
+check("Do not amend, rebase, or rewrite" in protocol, "baseline-preservation rule missing")
 check("Set `DONE` only after every acceptance criterion and required test passes" in protocol, "DONE gate is not documented")
 check("commit/hash" in protocol and "Next task:" in protocol and "Evidence:" in protocol, "report template misses commit/hash, evidence, or next task")
-print("[PASS] AC1: DONE/BLOCKED/FAILED report templates are present")
+print("[PASS] AC1: status templates and task-scoped Git rules are present")
 print("[PASS] AC2: DONE gate requires all acceptance criteria and tests to pass")
 report_text = REPORT_FILE.read_text(encoding="utf-8")
 for field in ("Commit/hash:", "Evidence:", "Next task:"):
@@ -94,7 +96,7 @@ check(isinstance(task["test_results"], list) and isinstance(task["evidence"], li
 print("[PASS] TEST3: P00-T06 entry in STATUS.json has valid status/evidence fields")
 
 task_index = TASKS_MD.read_text(encoding="utf-8")
-check("P00-T06" in task_index and "P00-T03" in task_index, "TASKS.md handoff entries missing")
+check("P00-T06" in task_index and "STATUS.json" in task_index, "TASKS.md handoff index missing")
 print("[PASS] AC4: TASKS.md contains the handoff index")
 
 with tempfile.TemporaryDirectory(prefix="p00-t06-dry-run-") as temp_dir:

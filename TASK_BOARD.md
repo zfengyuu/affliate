@@ -9,7 +9,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P00-T03` **Xác minh toolchain/preset b0** (P0); deps: P00-T01; status: `DONE`
 - [ ] `P00-T04` **ADR kiến trúc & threat model** (P0); deps: P00-T01, P00-T03; status: `TODO`
 - [ ] `P00-T05` **Thiết kế schema data + IPC v1** (P0); deps: P00-T04; status: `TODO`
-- [ ] `P00-T06` **Nguyên tắc status sau mỗi task** (P0); deps: P00-T01; status: `BLOCKED`
+- [ ] `P00-T06` **Nguyên tắc status sau mỗi task** (P0); deps: P00-T01; status: `IN_PROGRESS`
 
 ## P01 — UI+Tauri Foundation
 

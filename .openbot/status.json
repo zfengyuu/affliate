@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P00-T06",
-  "status": "BLOCKED",
+  "status": "IN_PROGRESS",
   "started_at": "2026-11-16T19:35:02+07:00",
   "finished_at": null,
   "commit": null,
@@ -25,7 +25,7 @@
       "criterion": "Report gồm commit/hash, evidence, next task",
       "status": "PENDING",
       "evidence": [
-        ".openbot/reports/P00-T06.md; hash unavailable without Git"
+        ".openbot/reports/P00-T06.md; commit hash will be added after commit"
       ]
     }
   ],
@@ -34,11 +34,6 @@
       "name": "P00-T06 protocol checklist",
       "command": "python3 .openbot/reports/check_p00_t06.py",
       "result": "PASS"
-    },
-    {
-      "name": "Git repository availability",
-      "command": "git -C /Users/phongvudzz/OpenBot/bonbon-openbot status --short --branch",
-      "result": "SKIP"
     }
   ],
   "evidence": [
@@ -49,5 +44,5 @@
     ".openbot/reports/P00-T06.md"
   ],
   "next_task": null,
-  "blocker": "Provide or explicitly authorize use of a Git repository for this handoff; then make the task single commit and record its full hash."
+  "blocker": null
 }
