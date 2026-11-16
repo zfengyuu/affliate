@@ -420,12 +420,21 @@
       "blocker": null
     },
     "P03-T03": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T06:39:10+07:00",
+      "finished_at": "2026-11-17T06:43:01+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (24/24 groups; 8 canonicalization groups, 16 parser/resolver groups)",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck -> PASS",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint -> PASS",
+        "git diff --check -> PASS"
+      ],
+      "evidence": [
+        "packages/affiliate-core/src/canonicalize.ts",
+        "packages/affiliate-core/test/canonicalize.test.ts",
+        ".openbot/reports/P03-T03.md"
+      ],
       "blocker": null
     },
     "P03-T04": {
