@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-16T22:39:00+07:00",
+  "last_updated": "2026-11-17T00:11:52+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -170,12 +170,30 @@
       "blocker": null
     },
     "P01-T06": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-17T00:02:25+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS (all 4 workspace projects; lockfile current)",
+        "corepack pnpm@11.1.2 test -> PASS (5 files, 23 tests)",
+        "corepack pnpm@11.1.2 lint -> PASS",
+        "corepack pnpm@11.1.2 typecheck -> PASS",
+        "corepack pnpm@11.1.2 -r test -> PASS (contracts 6/6; affiliate-core and sidecar 0 tests)",
+        "corepack pnpm@11.1.2 -r lint -> PASS (3 workspace packages)",
+        "corepack pnpm@11.1.2 -r typecheck -> PASS (3 workspace packages)",
+        "corepack pnpm@11.1.2 build -> PASS (Vite 8.3.8; 2,433 modules)",
+        "Production dist marker scan -> PASS (10 files; no mock fixture IDs, sample records, synthetic fixture strings, or mock module path)",
+        "Prettier changed-file check -> PASS; git diff --check -> PASS"
+      ],
+      "evidence": [
+        "src/lib/repositories/",
+        "src/mocks/",
+        "src/pages/page-placeholder.tsx",
+        "src/pages/page-placeholder.test.tsx",
+        ".openbot/reports/P01-T06.md",
+        "Production dist scan: no fixture markers or mock module path"
+      ],
       "blocker": null
     },
     "P01-T07": {

@@ -1,65 +1,59 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P01-T02",
+  "task_id": "P01-T06",
   "status": "IN_PROGRESS",
-  "started_at": "2026-11-16T22:32:56+07:00",
+  "started_at": "2026-11-17T00:09:11+07:00",
   "finished_at": null,
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Tauri dev opens the app with actual Vite content, no white screen",
-      "status": "PASS",
-      "evidence": [
-        "corepack pnpm tauri dev; window capture showed Project ready! and Button"
-      ]
+      "criterion": "Mock provider loads only in development/test and the production build omits all mock fixture data",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Stable application identifier and placeholder icon",
-      "status": "PASS",
-      "evidence": [
-        "src-tauri/tauri.conf.json: com.bonbon.automation",
-        "src-tauri/icons: generated PNG/ICNS/ICO"
-      ]
+      "criterion": "All 11 declared screens render appropriate realistic synthetic states without claiming real activity or attribution",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Cargo check passes",
-      "status": "PASS",
-      "evidence": [
-        "cargo check in src-tauri/; finished dev profile in 25.32s"
-      ]
+      "criterion": "Unit tests cover provider selection and deterministic loading/empty/error/success scenarios",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
   "tests": [
     {
-      "name": "Tauri v2 init",
-      "command": "corepack pnpm tauri init --ci --app-name bonbon-automation --window-title 'Bòn Bon Automation' --frontend-dist ../dist --dev-url http://localhost:5173 --before-dev-command 'corepack pnpm dev' --before-build-command 'corepack pnpm build'",
-      "result": "PASS (generated config, Rust sources, capability, icons)"
+      "name": "Root unit and screen tests",
+      "command": "corepack pnpm@11.1.2 test",
+      "result": "PASS"
     },
     {
-      "name": "Frozen pnpm install",
-      "command": "corepack pnpm install --frozen-lockfile",
-      "result": "PASS (pnpm 11.1.2; already up to date)"
+      "name": "Workspace contract tests",
+      "command": "corepack pnpm@11.1.2 -r test",
+      "result": "PASS"
     },
     {
-      "name": "Cargo check",
-      "command": "cargo check",
-      "result": "PASS (Tauri 2.12.6 dependency graph; finished in 25.32s)"
+      "name": "Root and workspace lint/typecheck",
+      "command": "corepack pnpm@11.1.2 lint; typecheck; pnpm -r lint; pnpm -r typecheck",
+      "result": "PASS"
     },
     {
-      "name": "Tauri dev webview",
-      "command": "corepack pnpm tauri dev",
-      "result": "PASS (Vite 8.3.8; window showed Project ready! and Button; stopped via Ctrl-C; no listener remained)"
+      "name": "Frozen install and production build",
+      "command": "corepack pnpm@11.1.2 install --frozen-lockfile; corepack pnpm@11.1.2 build",
+      "result": "PASS"
+    },
+    {
+      "name": "Production mock exclusion",
+      "command": "scan dist output for fixture identifiers and mock module path",
+      "result": "PASS"
     }
   ],
   "evidence": [
-    "src-tauri/tauri.conf.json",
-    "src-tauri/src/lib.rs",
-    "src-tauri/capabilities/default.json",
-    "src-tauri/icons/icon.png",
-    "src-tauri/Cargo.lock",
-    ".openbot/reports/P01-T02.md"
+    "23 root tests pass, including all 11 route success states and four deterministic repository scenarios",
+    "Production build scan covered 10 output files and found no mock fixture markers"
   ],
-  "next_task": "P01-T03",
+  "next_task": "P01-T07",
   "blocker": null
 }

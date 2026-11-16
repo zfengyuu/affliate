@@ -11,6 +11,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@bonbon/contracts':
+        specifier: workspace:*
+        version: link:packages/contracts
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0

@@ -21,7 +21,7 @@ export type AppPage = {
   icon: LucideIcon;
 };
 
-export const appPages: AppPage[] = [
+export const appPages = [
   {
     path: "/onboarding",
     label: "Thiết lập",
@@ -99,7 +99,9 @@ export const appPages: AppPage[] = [
     description: "Chuẩn bị tin nhắn cho các nhóm đã được cho phép.",
     icon: Radio,
   },
-];
+] satisfies AppPage[];
+
+export type DeclaredAppPage = (typeof appPages)[number];
 
 export const navigationGroups = [
   { label: "Khởi động", paths: ["/onboarding"] },

@@ -18,7 +18,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [ ] `P01-T03` **Thiết lập workspace, scripts và CI** (P0); deps: P01-T02; status: `TODO`
 - [ ] `P01-T04` **Thiết lập routing và app shell** (P0); deps: P01-T01, P00-T05; status: `TODO`
 - [ ] `P01-T05` **Áp dụng b0 design tokens và component library** (P0); deps: P01-T04; status: `TODO`
-- [ ] `P01-T06` **Mock repositories và seed UI** (P0); deps: P01-T04, P00-T05; status: `TODO`
+- [ ] `P01-T06` **Mock repositories và seed UI** (P0); deps: P01-T04, P00-T05; status: `IN_PROGRESS`
 - [ ] `P01-T07` **Desktop UX: app state, tray, single instance** (P0); deps: P01-T02, P01-T04; status: `TODO`
 
 ## P02 — Local Data & Security

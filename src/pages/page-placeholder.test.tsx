@@ -1,0 +1,64 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RouterProvider } from "react-router/dom";
+
+import { appPages } from "@/app/navigation";
+import { createTestRouter } from "@/app/router";
+import { ThemeProvider } from "@/components/theme-provider";
+
+function renderPage(path: string) {
+  const router = createTestRouter(path);
+  return render(
+    <ThemeProvider defaultTheme="light">
+      <RouterProvider router={router} />
+    </ThemeProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
+
+describe("mock-backed placeholder screens", () => {
+  it("shows a labelled synthetic state on every declared screen", async () => {
+    vi.stubEnv("DEV", true);
+
+    for (const page of appPages) {
+      const { unmount } = renderPage(page.path);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: page.title }),
+      ).toBeTruthy();
+      expect(
+        await screen.findByText("MẪU · KHÔNG PHẢI DỮ LIỆU THỰC"),
+      ).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it.each([
+    ["loading", "Đang tải dữ liệu mẫu"],
+    ["empty", "Chưa có dữ liệu"],
+    ["error", "Không thể đọc dữ liệu"],
+    ["success", "Hoạt động cục bộ"],
+  ])("renders the %s scenario from the route query", async (scenario, text) => {
+    vi.stubEnv("DEV", true);
+    renderPage(`/dashboard?mock=${scenario}`);
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it("shows a safe unavailable message when development mocks are disabled", async () => {
+    vi.stubEnv("DEV", false);
+    renderPage("/dashboard?mock=success");
+
+    expect(await screen.findByText("Không thể đọc dữ liệu")).toBeTruthy();
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Kho dữ liệu cục bộ chưa được kết nối trong bản dựng này.",
+        ),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByText("MẪU · KHÔNG PHẢI DỮ LIỆU THỰC")).toBeNull();
+  });
+});
