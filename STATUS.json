@@ -543,12 +543,29 @@
       "blocker": null
     },
     "P03-T08": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-17T12:50:49+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "commit": "1e4c915db14a247555364f86a5cda22250a476d6",
+      "test_results": [
+        "corepack pnpm test -> PASS (12/12 files; 111/111 tests)",
+        "corepack pnpm --filter @bonbon/affiliate-core test -> PASS (50/50 tests)",
+        "corepack pnpm --filter @bonbon/contracts test -> PASS (6/6 tests)",
+        "corepack pnpm typecheck; corepack pnpm --filter @bonbon/affiliate-core typecheck -> PASS",
+        "corepack pnpm lint; corepack pnpm --filter @bonbon/affiliate-core lint -> PASS",
+        "corepack pnpm build -> PASS (2,608 modules; Vite chunk-size advisory)",
+        "git show --check; git diff --check; git diff --cached --check -> PASS"
+      ],
+      "evidence": [
+        "packages/affiliate-core/src/message-rewriter.ts",
+        "packages/affiliate-core/src/message-rewriter.test.ts",
+        "src/pages/message-converter/index.tsx",
+        "src/pages/message-converter/message-converter.test.tsx",
+        "src/app/router.tsx",
+        "src/app/router.test.tsx",
+        ".openbot/reports/P03-T08.md",
+        "Linus Developer review pending; Vera QA held until review passes"
+      ],
       "blocker": null
     },
     "P04-T01": {
