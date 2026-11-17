@@ -48,7 +48,11 @@ export function BatchActionsBar({
           onClick={onCopyAll}
           disabled={isActionDisabled}
           data-testid="copy-all-btn"
-          aria-label="Sao chép tất cả liên kết hợp lệ"
+          aria-label={
+            copiedAll
+              ? "Đã sao chép tất cả liên kết hợp lệ"
+              : `Sao chép tất cả (${validCount}) liên kết hợp lệ`
+          }
           className="text-xs font-medium"
         >
           {copiedAll ? (
@@ -71,7 +75,7 @@ export function BatchActionsBar({
           onClick={onExportCsv}
           disabled={isActionDisabled}
           data-testid="export-csv-btn"
-          aria-label="Xuất danh sách hợp lệ sang CSV"
+          aria-label="Xuất CSV danh sách liên kết hợp lệ"
           className="text-xs"
         >
           <FileSpreadsheet className="size-3.5 mr-1 text-muted-foreground" />
@@ -85,7 +89,7 @@ export function BatchActionsBar({
           onClick={onExportJson}
           disabled={isActionDisabled}
           data-testid="export-json-btn"
-          aria-label="Xuất danh sách hợp lệ sang JSON"
+          aria-label="Xuất JSON danh sách liên kết hợp lệ"
           className="text-xs"
         >
           <FileJson className="size-3.5 mr-1 text-muted-foreground" />

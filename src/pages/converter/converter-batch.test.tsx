@@ -1,7 +1,9 @@
+import axe from "axe-core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConverterPage } from "./index";
+import { BatchActionsBar } from "@/components/converter/batch-actions-bar";
 import {
   parseAndConvertShopeeLink,
   parseBatchInput,
@@ -344,5 +346,39 @@ https://shopee.vn/product-i.33.44`;
     expect(screen.getByTestId("row-attribution-badge-1").textContent).toContain("Chưa xác minh");
     expect(screen.getByTestId("header-attribution-badge").textContent).toContain("Chưa xác minh");
     expect(screen.getByTestId("unverified-warning")).toBeTruthy();
+  });
+
+  it("satisfies WCAG 2.5.3 (Label in Name) on batch action buttons across default and copied states", async () => {
+    const { container, rerender } = render(
+      <BatchActionsBar
+        validCount={3}
+        totalCount={5}
+        onCopyAll={() => {}}
+        onExportCsv={() => {}}
+        onExportJson={() => {}}
+        copiedAll={false}
+      />,
+    );
+
+    const normalResult = await axe.run(container, {
+      rules: { "label-content-name-mismatch": { enabled: true } },
+    });
+    expect(normalResult.violations).toEqual([]);
+
+    rerender(
+      <BatchActionsBar
+        validCount={3}
+        totalCount={5}
+        onCopyAll={() => {}}
+        onExportCsv={() => {}}
+        onExportJson={() => {}}
+        copiedAll={true}
+      />,
+    );
+
+    const copiedResult = await axe.run(container, {
+      rules: { "label-content-name-mismatch": { enabled: true } },
+    });
+    expect(copiedResult.violations).toEqual([]);
   });
 });
