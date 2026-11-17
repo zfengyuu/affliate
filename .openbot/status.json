@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P03-T08",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-17T12:50:49+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-17T13:27:05+07:00",
   "commit": "b8863d7e6e0f8a86e08703f3420739d1c1458035",
   "acceptance": [
     {
@@ -72,11 +72,11 @@
     },
     {
       "command": "Linus Developer code review",
-      "result": "Initial PASS (message c368177c-7df7-4c87-b41d-fa941d006830; no findings); follow-up review pending after b8863d7"
+      "result": "Initial PASS (message c368177c-7df7-4c87-b41d-fa941d006830); follow-up PASS for b8863d7 (message 26c8d863-1671-43c6-ba25-99a72f566b6b)"
     },
     {
       "command": "Vera QA acceptance verification",
-      "result": "Initial PASS (message 4c36960c-c436-4384-ab2a-d66afdb7e86e); follow-up retest pending"
+      "result": "Initial PASS (message 4c36960c-c436-4384-ab2a-d66afdb7e86e); follow-up retest PASS (message c19fc564-3d19-4f8b-9b47-e8a29e9eb01f); axe 0 violations, 42 passes, 0 incomplete"
     }
   ],
   "evidence": [
@@ -89,8 +89,8 @@
     ".openbot/reports/P03-T08.md",
     "docs/audits/P03-T08-message-rewriter-qa-acceptance.md",
     "commit 1e4c915db14a247555364f86a5cda22250a476d6",
-    "commit b8863d7e6e0f8a86e08703f3420739d1c1458035; Linus review and Vera retest pending"
+    "commit b8863d7e6e0f8a86e08703f3420739d1c1458035; Linus follow-up review PASS and Vera QA retest PASS"
   ],
-  "next_task": "P03-T08 follow-up review and QA retest",
+  "next_task": "P04-T01 (eligible; not started)",
   "blocker": null
 }

@@ -543,9 +543,9 @@
       "blocker": null
     },
     "P03-T08": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-17T12:50:49+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-17T13:27:05+07:00",
       "commit": "b8863d7e6e0f8a86e08703f3420739d1c1458035",
       "test_results": [
         "corepack pnpm test -> PASS (12/12 files; 111/111 tests)",
@@ -557,8 +557,9 @@
         "Post-badge cleanup: corepack pnpm test/typecheck/lint/build -> PASS (111/111 workspace tests)",
         "git show --check; git diff --check; git diff --cached --check -> PASS",
         "Linus Developer initial review -> PASS (message c368177c-7df7-4c87-b41d-fa941d006830; no findings)",
-        "Vera QA initial acceptance -> PASS (message 4c36960c-c436-4384-ab2a-d66afdb7e86e; follow-up retest pending after badge aria-label cleanup)",
-        "Linus follow-up review pending for b8863d7e6e0f8a86e08703f3420739d1c1458035"
+        "Vera QA initial acceptance -> PASS (message 4c36960c-c436-4384-ab2a-d66afdb7e86e)",
+        "Linus follow-up review -> PASS for b8863d7e6e0f8a86e08703f3420739d1c1458035 (message 26c8d863-1671-43c6-ba25-99a72f566b6b)",
+        "Vera QA follow-up retest -> PASS (message c19fc564-3d19-4f8b-9b47-e8a29e9eb01f; axe 0 violations, 42 passes, 0 incomplete)"
       ],
       "evidence": [
         "packages/affiliate-core/src/message-rewriter.ts",
@@ -570,7 +571,7 @@
         ".openbot/reports/P03-T08.md",
         "Linus review PASS; P03-T08_REVIEW_2026-11-17.md",
         "docs/audits/P03-T08-message-rewriter-qa-acceptance.md",
-        "Vera initial PASS; follow-up retest pending"
+        "Vera QA follow-up PASS; docs/audits/P03-T08-message-rewriter-qa-acceptance.md"
       ],
       "blocker": null
     },
