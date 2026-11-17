@@ -10,6 +10,7 @@ import { AppErrorBoundary } from "@/components/shell/app-error-boundary";
 import { AppShell } from "@/components/shell/app-shell";
 import { PagePlaceholder } from "@/pages/page-placeholder";
 import { SettingsPage } from "@/pages/settings";
+import { ConverterPage } from "@/pages/converter";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -20,7 +21,14 @@ export const appRoutes: RouteObject[] = [
       { index: true, element: <Navigate replace to="/dashboard" /> },
       ...appPages.map((page) => ({
         path: page.path.slice(1),
-        element: page.path === "/settings" ? <SettingsPage /> : <PagePlaceholder page={page} />,
+        element:
+          page.path === "/settings" ? (
+            <SettingsPage />
+          ) : page.path === "/converter" ? (
+            <ConverterPage />
+          ) : (
+            <PagePlaceholder page={page} />
+          ),
       })),
     ],
   },

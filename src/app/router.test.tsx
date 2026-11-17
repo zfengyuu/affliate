@@ -125,4 +125,17 @@ describe("P01-T04 app shell", () => {
     await user.click(themeSwitch);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
+
+  it("P03-T07: renders the real ConverterPage on /converter instead of a placeholder", async () => {
+    const { router } = renderApp("/converter");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/converter");
+      expect(screen.getByTestId("converter-page")).toBeTruthy();
+      expect(screen.getByTestId("batch-input-panel")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Chuyển đổi liên kết" }),
+      ).toBeTruthy();
+    });
+  });
 });

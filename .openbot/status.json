@@ -1,62 +1,61 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P03-T06",
-  "status": "DONE",
-  "started_at": "2026-11-17T07:14:02+07:00",
-  "finished_at": "2026-11-17T08:02:00+07:00",
-  "commit": "86dc99153211e4e533f355612eaee8e84fb214a4",
+  "task_id": "P03-T07",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-17T08:16:37+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Có 4 nhãn không đánh đồng: redirect tested, Shopee dashboard click verified, order verified, commission approved",
+      "criterion": "Converter page is reachable from its declared application route",
       "status": "PASS",
       "evidence": [
-        "packages/contracts/src/affiliate.ts",
-        "src/pages/converter/attribution-badge.tsx",
-        "src/pages/converter/attribution-state.test.ts",
-        "src/pages/converter/attribution-ui.test.tsx"
+        "src/app/router.tsx",
+        "src/app/router.test.tsx",
+        "src/pages/converter/index.tsx"
       ]
     },
     {
-      "criterion": "Audit source/time mỗi xác minh: yêu cầu non-empty source và ISO 8601 UTC timestamp, append order nhất quán",
+      "criterion": "User preview thấy đầy đủ redirects, IDs, sub_id",
       "status": "PASS",
       "evidence": [
-        "packages/contracts/src/affiliate.ts",
-        "src/pages/converter/attribution-evidence-card.tsx",
-        "src/pages/converter/attribution-state.test.ts",
-        "src/pages/converter/attribution-ui.test.tsx"
+        "src/components/converter/batch-row-table.tsx",
+        "src/components/converter/converter-engine.ts",
+        "src/pages/converter/converter-batch.test.tsx"
       ]
     },
     {
-      "criterion": "No fake dashboard click KPI & no fake demo buttons: UI khởi tạo UNVERIFIED, không có nút tự tạo bằng chứng giả",
+      "criterion": "Bấm copy một link chính xác",
       "status": "PASS",
       "evidence": [
-        "packages/contracts/src/affiliate.ts",
-        "src/pages/converter/index.tsx",
-        "src/pages/converter/attribution-evidence-card.tsx",
-        "src/pages/converter/attribution-state.test.ts",
-        "src/pages/converter/attribution-ui.test.tsx"
+        "src/components/converter/batch-row-table.tsx",
+        "src/components/converter/batch-actions-bar.tsx",
+        "src/pages/converter/converter-batch.test.tsx"
       ]
     },
     {
-      "criterion": "Unit state transitions và UI snapshot/status test suites (kèm regression test & hardened consistency)",
+      "criterion": "Disabled action khi failed validation",
       "status": "PASS",
       "evidence": [
-        "corepack pnpm@11.1.2 test (10/10 test files, 79 passed)",
-        "src/pages/converter/attribution-state.test.ts (26 tests passed)",
-        "src/pages/converter/attribution-ui.test.tsx (16 tests passed)",
-        "corepack pnpm@11.1.2 --filter @bonbon/contracts test (6/6 passed)",
-        "corepack pnpm@11.1.2 typecheck (PASS)",
-        "corepack pnpm@11.1.2 lint (PASS)",
-        "corepack pnpm@11.1.2 build (PASS)",
-        "git diff --check (PASS)"
+        "src/components/converter/batch-row-table.tsx",
+        "src/components/converter/batch-actions-bar.tsx",
+        "src/pages/converter/converter-batch.test.tsx"
       ]
     }
   ],
   "tests": [
     {
       "command": "corepack pnpm@11.1.2 test",
-      "result": "PASS: 10/10 test files, 79/79 tests passed (26 state tests, 16 UI tests)"
+      "result": "PASS: 11/11 test files, 97/97 tests passed"
+    },
+    {
+      "command": "src/pages/converter/converter-batch.test.tsx",
+      "result": "PASS: 17/17 tests passed"
+    },
+    {
+      "command": "src/app/router.test.tsx",
+      "result": "PASS: 7/7 tests passed (including converter route smoke and axe audit)"
     },
     {
       "command": "corepack pnpm@11.1.2 typecheck",
@@ -68,47 +67,33 @@
     },
     {
       "command": "corepack pnpm@11.1.2 build",
-      "result": "PASS: vite v8.3.8 client build exited 0 (2,594 modules)"
+      "result": "PASS: vite v8.3.8 client build exited 0 (2,602 modules)"
     },
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts test",
       "result": "PASS: 6/6 tests"
     },
     {
-      "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts typecheck",
-      "result": "PASS: tsc --noEmit exited 0"
-    },
-    {
-      "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts lint",
-      "result": "PASS: eslint exited 0"
+      "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
+      "result": "PASS: 44/44 tests"
     },
     {
       "command": "git diff --check",
       "result": "PASS"
-    },
-    {
-      "command": "Vera QA independent adversarial probe",
-      "result": "PASS: 20/20 checks passed"
-    },
-    {
-      "command": "Linus Developer code review series",
-      "result": "PASS"
-    },
-    {
-      "command": "Vera QA acceptance verification",
-      "result": "PASS (docs/audits/P03-T06-attribution-qa-acceptance.md)"
     }
   ],
   "evidence": [
-    "packages/contracts/src/affiliate.ts",
-    "src/pages/converter/attribution-badge.tsx",
-    "src/pages/converter/attribution-evidence-card.tsx",
+    "src/app/router.tsx",
+    "src/app/router.test.tsx",
+    "src/components/converter/types.ts",
+    "src/components/converter/converter-engine.ts",
+    "src/components/converter/batch-input-panel.tsx",
+    "src/components/converter/batch-actions-bar.tsx",
+    "src/components/converter/batch-row-table.tsx",
     "src/pages/converter/index.tsx",
-    "src/pages/converter/attribution-state.test.ts",
-    "src/pages/converter/attribution-ui.test.tsx",
-    ".openbot/reports/P03-T06.md",
-    "docs/audits/P03-T06-attribution-qa-acceptance.md"
+    "src/pages/converter/converter-batch.test.tsx",
+    ".openbot/reports/P03-T07.md"
   ],
-  "next_task": "P03-T07",
+  "next_task": "P03-T08",
   "blocker": null
 }
