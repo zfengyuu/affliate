@@ -172,6 +172,14 @@ export function recordAttributionEvidence(
 ): AppResult<AttributionRecord, AttributionError> {
   const { status, source, details } = evidenceInput;
 
+  // Validate current record is well-formed and internally consistent
+  if (!isValidAttributionRecord(current)) {
+    return err({
+      code: 'INVALID_STATUS',
+      message: 'Bản ghi attribution hiện tại không hợp lệ hoặc không nhất quán.',
+    });
+  }
+
   // Validate status is one of the four verified states
   if (
     status !== VerifiedAttributionStatus.REDIRECT_TESTED &&
@@ -264,8 +272,11 @@ export function isValidAttributionEvidence(value: unknown): value is Attribution
 }
 
 /**
- * Validates whether an object is a well-formed AttributionRecord.
- * Fail-closed on malformed runtime or deserialized JSON objects.
+ * Validates whether an object is a well-formed AttributionRecord with internal consistency:
+ * - Fail-closed on null/malformed runtime objects.
+ * - An UNVERIFIED record must NEVER carry evidence in evidenceTrail, nor lastSource / lastVerifiedAt.
+ * - A verified record must have non-empty evidenceTrail with append-order progression.
+ * - For a verified record, status, lastSource, and lastVerifiedAt must strictly agree with the final evidence entry.
  */
 export function isValidAttributionRecord(value: unknown): value is AttributionRecord {
   if (value === null || typeof value !== 'object') return false;
@@ -290,30 +301,29 @@ export function isValidAttributionRecord(value: unknown): value is AttributionRe
     if (!isValidAttributionEvidence(item)) return false;
   }
 
-  // If status is verified, evidenceTrail must not be empty and must support the status
-  if (rec.status !== AttributionStatus.UNVERIFIED) {
-    if (rec.evidenceTrail.length === 0) return false;
-
-    const recLevel = ATTRIBUTION_LEVELS[rec.status as AttributionStatus] ?? 0;
-    const maxLevel = Math.max(
-      ...rec.evidenceTrail.map(
-        (e: AttributionEvidence) => ATTRIBUTION_LEVELS[e.status] ?? 0,
-      ),
-    );
-    if (maxLevel < recLevel) return false;
+  // UNVERIFIED records must strictly carry zero evidence and no summary provenance
+  if (rec.status === AttributionStatus.UNVERIFIED) {
+    if (rec.evidenceTrail.length !== 0) return false;
+    if (rec.lastVerifiedAt !== undefined) return false;
+    if (rec.lastSource !== undefined) return false;
+    return true;
   }
 
-  if (rec.lastVerifiedAt !== undefined) {
-    if (typeof rec.lastVerifiedAt !== 'string' || !isValidIsoUtcTimestamp(rec.lastVerifiedAt)) {
-      return false;
-    }
+  // Verified records must have at least one evidence entry
+  if (rec.evidenceTrail.length === 0) return false;
+
+  // Validate append-order progression (levels cannot regress)
+  for (let i = 0; i < rec.evidenceTrail.length - 1; i++) {
+    const currentLvl = ATTRIBUTION_LEVELS[rec.evidenceTrail[i].status as AttributionStatus] ?? 0;
+    const nextLvl = ATTRIBUTION_LEVELS[rec.evidenceTrail[i + 1].status as AttributionStatus] ?? 0;
+    if (nextLvl < currentLvl) return false;
   }
 
-  if (rec.lastSource !== undefined) {
-    if (typeof rec.lastSource !== 'string' || rec.lastSource.trim().length === 0) {
-      return false;
-    }
-  }
+  // Final evidence entry must strictly agree with current status and summary audit fields
+  const finalEvidence = rec.evidenceTrail[rec.evidenceTrail.length - 1];
+  if (rec.status !== finalEvidence.status) return false;
+  if (rec.lastSource !== finalEvidence.source) return false;
+  if (rec.lastVerifiedAt !== finalEvidence.verifiedAt) return false;
 
   return true;
 }

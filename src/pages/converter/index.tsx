@@ -2,6 +2,7 @@ import {
   type AttributionRecord,
   ATTRIBUTION_STATUS_METADATA,
   createUnverifiedAttribution,
+  isValidAttributionRecord,
   VerifiedAttributionStatus as StatusEnum,
 } from "@bonbon/contracts";
 import {
@@ -25,8 +26,8 @@ export interface ConverterPageProps {
 }
 
 export function ConverterPage({ record }: ConverterPageProps) {
-  // Production UI strictly begins as UNVERIFIED unless backed by concrete external provenance.
-  const activeRecord = record ?? createUnverifiedAttribution();
+  // Fail-closed runtime validation: if record is absent or inconsistent, strictly default to UNVERIFIED.
+  const activeRecord = record && isValidAttributionRecord(record) ? record : createUnverifiedAttribution();
 
   return (
     <div className="space-y-6" data-testid="converter-page">

@@ -250,5 +250,42 @@ describe("P03-T06 Attribution UI Snapshot & Status Coverage", () => {
       );
       expect(screen.getByTestId("evidence-row-0")).toBeTruthy();
     });
+
+    it("UI FAIL-CLOSED: falls back to UNVERIFIED when malformed or inconsistent record is supplied", () => {
+      // 1. Linus case: malformed evidence item
+      const malformedData = {
+        status: AttributionStatus.COMMISSION_APPROVED,
+        evidenceTrail: [{}],
+      } as unknown as AttributionRecord;
+
+      render(<ConverterPage record={malformedData} />);
+
+      expect(screen.getByTestId("header-attribution-badge").textContent).toContain(
+        "Chưa xác minh",
+      );
+      expect(screen.getByTestId("unverified-warning")).toBeTruthy();
+      expect(screen.getByTestId("empty-evidence-trail")).toBeTruthy();
+    });
+
+    it("UI FAIL-CLOSED: falls back to UNVERIFIED when UNVERIFIED record has corrupted evidenceTrail", () => {
+      const corruptedUnverified = {
+        status: AttributionStatus.UNVERIFIED,
+        evidenceTrail: [
+          {
+            status: VerifiedAttributionStatus.REDIRECT_TESTED,
+            source: "probe://test",
+            verifiedAt: "2026-11-17T07:00:00Z",
+          },
+        ],
+      } as unknown as AttributionRecord;
+
+      render(<ConverterPage record={corruptedUnverified} />);
+
+      expect(screen.getByTestId("header-attribution-badge").textContent).toContain(
+        "Chưa xác minh",
+      );
+      expect(screen.getByTestId("unverified-warning")).toBeTruthy();
+      expect(screen.getByTestId("empty-evidence-trail")).toBeTruthy();
+    });
   });
 });

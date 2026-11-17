@@ -1,7 +1,9 @@
 import {
   type AttributionRecord,
   ATTRIBUTION_STATUS_METADATA,
+  createUnverifiedAttribution,
   isAttributionVerified,
+  isValidAttributionRecord,
 } from "@bonbon/contracts";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -32,8 +34,12 @@ export function AttributionEvidenceCard({
   record,
   className,
 }: AttributionEvidenceCardProps) {
-  const meta = ATTRIBUTION_STATUS_METADATA[record.status];
-  const hasEvidence = isAttributionVerified(record);
+  // Fail-closed validation: if record is malformed or inconsistent, treat as unverified
+  const safeRecord = isValidAttributionRecord(record)
+    ? record
+    : createUnverifiedAttribution();
+  const meta = ATTRIBUTION_STATUS_METADATA[safeRecord.status];
+  const hasEvidence = isAttributionVerified(safeRecord);
 
   return (
     <Card className={cn("space-y-4", className)} data-testid="attribution-evidence-card">
@@ -44,8 +50,8 @@ export function AttributionEvidenceCard({
           </CardTitle>
           <AttributionBadge
             data-testid="header-attribution-badge"
-            record={record}
-            status={record.status}
+            record={safeRecord}
+            status={safeRecord.status}
           />
         </div>
         <CardDescription className="text-sm">
@@ -64,7 +70,7 @@ export function AttributionEvidenceCard({
               className="mt-0.5 text-sm font-semibold font-mono"
               data-testid="last-source"
             >
-              {record.lastSource ?? "Chưa có nguồn xác minh"}
+              {safeRecord.lastSource ?? "Chưa có nguồn xác minh"}
             </div>
           </div>
           <div>
@@ -75,7 +81,7 @@ export function AttributionEvidenceCard({
               className="mt-0.5 text-sm font-semibold font-mono"
               data-testid="last-verified-at"
             >
-              {record.lastVerifiedAt ?? "Chưa ghi nhận thời gian"}
+              {safeRecord.lastVerifiedAt ?? "Chưa ghi nhận thời gian"}
             </div>
           </div>
         </div>
@@ -97,7 +103,7 @@ export function AttributionEvidenceCard({
           </Alert>
         )}
 
-        {record.status === "DASHBOARD_CLICK_VERIFIED" && (
+        {safeRecord.status === "DASHBOARD_CLICK_VERIFIED" && (
           <Alert
             data-testid="dashboard-click-notice"
             variant="default"
@@ -112,7 +118,7 @@ export function AttributionEvidenceCard({
           </Alert>
         )}
 
-        {record.status === "REDIRECT_TESTED" && (
+        {safeRecord.status === "REDIRECT_TESTED" && (
           <Alert
             data-testid="redirect-tested-notice"
             variant="default"
@@ -129,10 +135,10 @@ export function AttributionEvidenceCard({
         {/* Audit Trail Table */}
         <div className="space-y-2">
           <div className="text-xs font-medium text-muted-foreground">
-            Lịch sử đối soát bằng chứng ({record.evidenceTrail.length})
+            Lịch sử đối soát bằng chứng ({safeRecord.evidenceTrail.length})
           </div>
 
-          {record.evidenceTrail.length === 0 ? (
+          {safeRecord.evidenceTrail.length === 0 ? (
             <div
               className="rounded-md border border-dashed border-border/80 p-4 text-center text-xs text-muted-foreground"
               data-testid="empty-evidence-trail"
@@ -151,7 +157,7 @@ export function AttributionEvidenceCard({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {record.evidenceTrail.map((ev, idx) => {
+                {safeRecord.evidenceTrail.map((ev, idx) => {
                   return (
                     <TableRow
                       key={`${ev.status}-${ev.verifiedAt}-${idx}`}

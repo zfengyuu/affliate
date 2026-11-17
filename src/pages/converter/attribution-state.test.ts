@@ -334,9 +334,115 @@ describe("P03-T06 Attribution Validation States — Unit State Transitions", () 
             verifiedAt: "2026-11-17T07:00:00Z",
           },
         ],
+        lastSource: "probe://test",
+        lastVerifiedAt: "2026-11-17T07:00:00Z",
       };
       expect(isAttributionVerified(mismatchedLevel)).toBe(false);
       expect(isValidAttributionRecord(mismatchedLevel)).toBe(false);
+    });
+
+    it("Ada Regression: rejects UNVERIFIED record carrying evidence in evidenceTrail", () => {
+      const unverifiedWithEvidence = {
+        status: "UNVERIFIED",
+        evidenceTrail: [
+          {
+            status: "REDIRECT_TESTED",
+            source: "probe://test",
+            verifiedAt: "2026-11-17T07:00:00Z",
+          },
+        ],
+      };
+      expect(isValidAttributionRecord(unverifiedWithEvidence)).toBe(false);
+      expect(isAttributionVerified(unverifiedWithEvidence)).toBe(false);
+    });
+
+    it("Ada Regression: rejects UNVERIFIED record with lastSource or lastVerifiedAt defined", () => {
+      const unverifiedWithSource = {
+        status: "UNVERIFIED",
+        evidenceTrail: [],
+        lastSource: "probe://ghost",
+      };
+      expect(isValidAttributionRecord(unverifiedWithSource)).toBe(false);
+
+      const unverifiedWithTime = {
+        status: "UNVERIFIED",
+        evidenceTrail: [],
+        lastVerifiedAt: "2026-11-17T07:00:00Z",
+      };
+      expect(isValidAttributionRecord(unverifiedWithTime)).toBe(false);
+    });
+
+    it("Ada Regression: rejects verified record when lastSource disagrees with final evidence entry", () => {
+      const mismatchedSource = {
+        status: "REDIRECT_TESTED",
+        evidenceTrail: [
+          {
+            status: "REDIRECT_TESTED",
+            source: "probe://actual-source",
+            verifiedAt: "2026-11-17T07:00:00Z",
+          },
+        ],
+        lastSource: "probe://tampered-source",
+        lastVerifiedAt: "2026-11-17T07:00:00Z",
+      };
+      expect(isValidAttributionRecord(mismatchedSource)).toBe(false);
+      expect(isAttributionVerified(mismatchedSource)).toBe(false);
+    });
+
+    it("Ada Regression: rejects verified record when lastVerifiedAt disagrees with final evidence entry", () => {
+      const mismatchedTime = {
+        status: "REDIRECT_TESTED",
+        evidenceTrail: [
+          {
+            status: "REDIRECT_TESTED",
+            source: "probe://test",
+            verifiedAt: "2026-11-17T07:00:00Z",
+          },
+        ],
+        lastSource: "probe://test",
+        lastVerifiedAt: "2026-11-17T07:05:00Z", // differs from entry
+      };
+      expect(isValidAttributionRecord(mismatchedTime)).toBe(false);
+      expect(isAttributionVerified(mismatchedTime)).toBe(false);
+    });
+
+    it("Ada Regression: rejects verified record when current status disagrees with final evidence entry", () => {
+      const mismatchedStatus = {
+        status: "COMMISSION_APPROVED",
+        evidenceTrail: [
+          {
+            status: "ORDER_VERIFIED",
+            source: "order://sync",
+            verifiedAt: "2026-11-17T07:00:00Z",
+          },
+        ],
+        lastSource: "order://sync",
+        lastVerifiedAt: "2026-11-17T07:00:00Z",
+      };
+      expect(isValidAttributionRecord(mismatchedStatus)).toBe(false);
+      expect(isAttributionVerified(mismatchedStatus)).toBe(false);
+    });
+
+    it("Ada Regression: rejects verified record when evidence entries violate append-order progression", () => {
+      const regressingTrail = {
+        status: "REDIRECT_TESTED",
+        evidenceTrail: [
+          {
+            status: "ORDER_VERIFIED", // Level 3
+            source: "order://sync",
+            verifiedAt: "2026-11-17T07:00:00Z",
+          },
+          {
+            status: "REDIRECT_TESTED", // Regressed to Level 1
+            source: "probe://late",
+            verifiedAt: "2026-11-17T07:05:00Z",
+          },
+        ],
+        lastSource: "probe://late",
+        lastVerifiedAt: "2026-11-17T07:05:00Z",
+      };
+      expect(isValidAttributionRecord(regressingTrail)).toBe(false);
+      expect(isAttributionVerified(regressingTrail)).toBe(false);
     });
 
     it("validates well-formed serialized and deserialized records accurately", () => {

@@ -487,7 +487,7 @@
       "finished_at": null,
       "commit": null,
       "test_results": [
-        "corepack pnpm@11.1.2 test -> PASS (10/10 test files, 66/66 tests passed; includes regression test for zero fake UI actions)",
+        "corepack pnpm@11.1.2 test -> PASS (10/10 test files, 79/79 tests passed; 26 state tests, 16 UI tests; includes regression tests for zero fake UI actions and fail-closed handling)",
         "corepack pnpm@11.1.2 --filter @bonbon/contracts test -> PASS (6/6 tests)",
         "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (44/44 tests)",
         "corepack pnpm@11.1.2 typecheck -> PASS (tsc -b --pretty false exited 0)",

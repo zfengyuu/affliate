@@ -18,7 +18,7 @@
       ]
     },
     {
-      "criterion": "Audit source/time mỗi xác minh: yêu cầu non-empty source và ISO 8601 UTC timestamp",
+      "criterion": "Audit source/time mỗi xác minh: yêu cầu non-empty source và ISO 8601 UTC timestamp, append order nhất quán",
       "status": "PASS",
       "evidence": [
         "packages/contracts/src/affiliate.ts",
@@ -39,12 +39,12 @@
       ]
     },
     {
-      "criterion": "Unit state transitions và UI snapshot/status test suites (kèm regression test)",
+      "criterion": "Unit state transitions và UI snapshot/status test suites (kèm regression test & hardened consistency)",
       "status": "PASS",
       "evidence": [
-        "corepack pnpm@11.1.2 test (10/10 test files, 66 passed)",
-        "src/pages/converter/attribution-state.test.ts (15 tests passed)",
-        "src/pages/converter/attribution-ui.test.tsx (14 tests passed)",
+        "corepack pnpm@11.1.2 test (10/10 test files, 79 passed)",
+        "src/pages/converter/attribution-state.test.ts (26 tests passed)",
+        "src/pages/converter/attribution-ui.test.tsx (16 tests passed)",
         "corepack pnpm@11.1.2 --filter @bonbon/contracts test (6/6 passed)",
         "corepack pnpm@11.1.2 typecheck (PASS)",
         "corepack pnpm@11.1.2 lint (PASS)",
@@ -56,7 +56,7 @@
   "tests": [
     {
       "command": "corepack pnpm@11.1.2 test",
-      "result": "PASS: 10/10 test files, 66/66 tests passed"
+      "result": "PASS: 10/10 test files, 79/79 tests passed (26 state tests, 16 UI tests)"
     },
     {
       "command": "corepack pnpm@11.1.2 typecheck",
