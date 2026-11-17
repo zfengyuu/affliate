@@ -482,12 +482,28 @@
       "blocker": null
     },
     "P03-T06": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T07:14:02+07:00",
+      "finished_at": "2026-11-17T07:26:00+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 test -> PASS (10/10 test files, 64/64 tests passed)",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts test -> PASS (6/6 tests)",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (44/44 tests)",
+        "corepack pnpm@11.1.2 typecheck -> PASS (tsc -b --pretty false exited 0)",
+        "corepack pnpm@11.1.2 lint -> PASS (eslint exited 0)",
+        "corepack pnpm@11.1.2 build -> PASS (vite v8.3.8 build exited 0)",
+        "git diff --check -> PASS"
+      ],
+      "evidence": [
+        "packages/contracts/src/affiliate.ts",
+        "src/pages/converter/attribution-badge.tsx",
+        "src/pages/converter/attribution-evidence-card.tsx",
+        "src/pages/converter/index.tsx",
+        "src/pages/converter/attribution-state.test.ts",
+        "src/pages/converter/attribution-ui.test.tsx",
+        ".openbot/reports/P03-T06.md"
+      ],
       "blocker": null
     },
     "P03-T07": {

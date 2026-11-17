@@ -1,81 +1,85 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P03-T04",
+  "task_id": "P03-T06",
   "status": "DONE",
-  "started_at": "2026-11-17T06:53:39+07:00",
-  "finished_at": "2026-11-17T06:58:03+07:00",
+  "started_at": "2026-11-17T07:14:02+07:00",
+  "finished_at": "2026-11-17T07:26:00+07:00",
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Build exact canonical DRAFT_AN_REDIR URL with query encoding exactly once",
-      "status": "PASS",
-      "evidence": [
-        "packages/affiliate-core/src/converters/index.ts",
-        "packages/affiliate-core/test/converters.test.ts"
-      ]
-    },
-    {
-      "criterion": "Validate bounded local affiliate ID and sub-ID policies and reject nested redirect/query injection",
-      "status": "PASS",
-      "evidence": [
-        "packages/affiliate-core/src/converters/index.ts",
-        "packages/affiliate-core/test/converters.test.ts"
-      ]
-    },
-    {
-      "criterion": "Keep draft attribution UNVERIFIED; OFFICIAL_API unavailable and DISABLED emits no URL",
+      "criterion": "Có 4 nhãn không đánh đồng: redirect tested, Shopee dashboard click verified, order verified, commission approved",
       "status": "PASS",
       "evidence": [
         "packages/contracts/src/affiliate.ts",
-        "packages/affiliate-core/test/converters.test.ts"
+        "src/pages/converter/attribution-badge.tsx",
+        "src/pages/converter/attribution-state.test.ts",
+        "src/pages/converter/attribution-ui.test.tsx"
       ]
     },
     {
-      "criterion": "Affiliate-core tests, typecheck, lint, and diff checks",
+      "criterion": "Audit source/time mỗi xác minh: yêu cầu non-empty source và ISO 8601 UTC timestamp",
       "status": "PASS",
       "evidence": [
-        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
-        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck",
-        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint",
-        "corepack pnpm@11.1.2 --filter @bonbon/contracts test",
-        "corepack pnpm@11.1.2 --filter @bonbon/contracts typecheck",
-        "corepack pnpm@11.1.2 --filter @bonbon/contracts lint",
-        "git diff --check"
+        "packages/contracts/src/affiliate.ts",
+        "src/pages/converter/attribution-evidence-card.tsx",
+        "src/pages/converter/attribution-state.test.ts",
+        "src/pages/converter/attribution-ui.test.tsx"
       ]
     },
     {
-      "criterion": "Independent Alan security review",
+      "criterion": "No fake dashboard click KPI: không sinh số liệu click giả định, trạng thái mặc định UNVERIFIED",
       "status": "PASS",
       "evidence": [
-        "Alan Security Reviewer PASS -> message 5beddbec-d7ab-437a-b8a7-5bb250fc4320"
+        "packages/contracts/src/affiliate.ts",
+        "src/pages/converter/attribution-evidence-card.tsx",
+        "src/pages/converter/attribution-state.test.ts",
+        "src/pages/converter/attribution-ui.test.tsx"
+      ]
+    },
+    {
+      "criterion": "Unit state transitions và UI snapshot/status test suites",
+      "status": "PASS",
+      "evidence": [
+        "corepack pnpm@11.1.2 test (10/10 test files, 64 passed)",
+        "src/pages/converter/attribution-state.test.ts (15 tests passed)",
+        "src/pages/converter/attribution-ui.test.tsx (12 tests passed)",
+        "corepack pnpm@11.1.2 --filter @bonbon/contracts test (6/6 passed)",
+        "corepack pnpm@11.1.2 typecheck (PASS)",
+        "corepack pnpm@11.1.2 lint (PASS)",
+        "corepack pnpm@11.1.2 build (PASS)",
+        "git diff --check (PASS)"
       ]
     }
   ],
   "tests": [
     {
-      "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test",
-      "result": "PASS: 33/33 test groups; 9 converter tests"
+      "command": "corepack pnpm@11.1.2 test",
+      "result": "PASS: 10/10 test files, 64/64 tests passed"
     },
     {
-      "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck",
-      "result": "PASS"
+      "command": "corepack pnpm@11.1.2 typecheck",
+      "result": "PASS: tsc -b --pretty false exited 0"
     },
     {
-      "command": "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint",
-      "result": "PASS"
+      "command": "corepack pnpm@11.1.2 lint",
+      "result": "PASS: eslint src vite.config.ts exited 0"
+    },
+    {
+      "command": "corepack pnpm@11.1.2 build",
+      "result": "PASS: vite v8.3.8 client build exited 0 (2,594 modules)"
     },
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts test",
-      "result": "PASS: 6/6"
+      "result": "PASS: 6/6 tests"
     },
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts typecheck",
-      "result": "PASS"
+      "result": "PASS: tsc --noEmit exited 0"
     },
     {
       "command": "corepack pnpm@11.1.2 --filter @bonbon/contracts lint",
-      "result": "PASS"
+      "result": "PASS: eslint exited 0"
     },
     {
       "command": "git diff --check",
@@ -83,12 +87,14 @@
     }
   ],
   "evidence": [
-    "packages/affiliate-core/src/converters/index.ts",
-    "packages/affiliate-core/test/converters.test.ts",
     "packages/contracts/src/affiliate.ts",
-    ".openbot/reports/P03-T04.md",
-    "Alan Security Reviewer PASS -> message 5beddbec-d7ab-437a-b8a7-5bb250fc4320"
+    "src/pages/converter/attribution-badge.tsx",
+    "src/pages/converter/attribution-evidence-card.tsx",
+    "src/pages/converter/index.tsx",
+    "src/pages/converter/attribution-state.test.ts",
+    "src/pages/converter/attribution-ui.test.tsx",
+    ".openbot/reports/P03-T06.md"
   ],
-  "next_task": "P03-T05",
+  "next_task": "P03-T07",
   "blocker": null
 }
