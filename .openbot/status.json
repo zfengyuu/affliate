@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-17T12:50:49+07:00",
   "finished_at": null,
-  "commit": "1e4c915db14a247555364f86a5cda22250a476d6",
+  "commit": "b8863d7e6e0f8a86e08703f3420739d1c1458035",
   "acceptance": [
     {
       "criterion": "Non-Shopee URLs remain byte-for-byte unchanged",
@@ -60,7 +60,11 @@
     },
     {
       "command": "corepack pnpm build",
-      "result": "PASS: Vite transformed 2,608 modules; emitted a 648.85 kB chunk-size advisory"
+      "result": "PASS after badge cleanup: Vite transformed 2,608 modules; emitted a 648.80 kB chunk-size advisory"
+    },
+    {
+      "command": "post-badge cleanup: corepack pnpm test, typecheck, lint, build",
+      "result": "PASS: workspace 111/111; typecheck/lint/build exited 0"
     },
     {
       "command": "git show --check --oneline --stat HEAD; git diff --check; git diff --cached --check",
@@ -68,11 +72,11 @@
     },
     {
       "command": "Linus Developer code review",
-      "result": "PASS (message c368177c-7df7-4c87-b41d-fa941d006830; P03-T08_REVIEW_2026-11-17.md; no findings)"
+      "result": "Initial PASS (message c368177c-7df7-4c87-b41d-fa941d006830; no findings); follow-up review pending after b8863d7"
     },
     {
       "command": "Vera QA acceptance verification",
-      "result": "PENDING (Linus review PASS)"
+      "result": "Initial PASS (message 4c36960c-c436-4384-ab2a-d66afdb7e86e); follow-up retest pending"
     }
   ],
   "evidence": [
@@ -83,8 +87,10 @@
     "src/app/router.tsx",
     "src/app/router.test.tsx",
     ".openbot/reports/P03-T08.md",
-    "commit 1e4c915db14a247555364f86a5cda22250a476d6"
+    "docs/audits/P03-T08-message-rewriter-qa-acceptance.md",
+    "commit 1e4c915db14a247555364f86a5cda22250a476d6",
+    "commit b8863d7e6e0f8a86e08703f3420739d1c1458035; Linus review and Vera retest pending"
   ],
-  "next_task": "P03-T08 Vera QA acceptance",
+  "next_task": "P03-T08 follow-up review and QA retest",
   "blocker": null
 }
