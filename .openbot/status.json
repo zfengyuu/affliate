@@ -68,11 +68,11 @@
     },
     {
       "command": "Linus Developer code review",
-      "result": "PENDING"
+      "result": "PASS (message c368177c-7df7-4c87-b41d-fa941d006830; P03-T08_REVIEW_2026-11-17.md; no findings)"
     },
     {
       "command": "Vera QA acceptance verification",
-      "result": "PENDING Linus review"
+      "result": "PENDING (Linus review PASS)"
     }
   ],
   "evidence": [
@@ -85,6 +85,6 @@
     ".openbot/reports/P03-T08.md",
     "commit 1e4c915db14a247555364f86a5cda22250a476d6"
   ],
-  "next_task": "P03-T08 review and QA gates",
+  "next_task": "P03-T08 Vera QA acceptance",
   "blocker": null
 }

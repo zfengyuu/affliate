@@ -554,7 +554,8 @@
         "corepack pnpm typecheck; corepack pnpm --filter @bonbon/affiliate-core typecheck -> PASS",
         "corepack pnpm lint; corepack pnpm --filter @bonbon/affiliate-core lint -> PASS",
         "corepack pnpm build -> PASS (2,608 modules; Vite chunk-size advisory)",
-        "git show --check; git diff --check; git diff --cached --check -> PASS"
+        "git show --check; git diff --check; git diff --cached --check -> PASS",
+        "Linus Developer review -> PASS (message c368177c-7df7-4c87-b41d-fa941d006830; no findings)"
       ],
       "evidence": [
         "packages/affiliate-core/src/message-rewriter.ts",
@@ -564,7 +565,8 @@
         "src/app/router.tsx",
         "src/app/router.test.tsx",
         ".openbot/reports/P03-T08.md",
-        "Linus Developer review pending; Vera QA held until review passes"
+        "Linus review PASS; P03-T08_REVIEW_2026-11-17.md",
+        "Vera QA pending"
       ],
       "blocker": null
     },
