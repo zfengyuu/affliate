@@ -651,14 +651,18 @@
       "goal": "Dán link/text, preview raw+clean+affiliate, variant warning, batch rows, copy/export; lỗi inline.",
       "files": [
         "src/pages/converter/",
-        "src/components/converter/"
+        "src/components/converter/",
+        "src/app/router.tsx",
+        "src/app/router.test.tsx"
       ],
       "acceptance": [
+        "Converter page is reachable from its declared application route",
         "User preview thấy đầy đủ redirects, IDs, sub_id",
         "Bấm copy một link chính xác",
         "Disabled action khi failed validation"
       ],
       "tests": [
+        "Router smoke verifies converter route renders the real page",
         "RTL/playwright test copy",
         "Bad input/variant tests"
       ],
