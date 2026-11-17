@@ -68,44 +68,231 @@ function decodeInputUrl(input: unknown): { ok: true; url: URL } | { ok: false; e
   return { ok: true, url };
 }
 
-function extractModelIdFromExtraParams(url: URL): string | null {
-  for (const [key, val] of url.searchParams.entries()) {
-    if (key.toLowerCase() === "extraparams") {
-      let decoded = val;
-      if (/^%7b/iu.test(decoded) || /^%257b/iu.test(decoded)) {
-        try {
-          decoded = decodeURIComponent(decoded);
-        } catch {
-          // ignore
-        }
-      }
-      try {
-        const obj = JSON.parse(decoded) as Record<string, unknown>;
-        if (obj && typeof obj === "object" && !Array.isArray(obj) && "display_model_id" in obj) {
-          if (typeof obj.display_model_id === "string") {
-            const str = obj.display_model_id.trim();
-            if (/^\d{1,20}$/u.test(str)) {
-              return str;
-            }
-          }
-          // Preserve exact digits token from the raw JSON text for numbers to prevent IEEE 754 precision loss
-          if (typeof obj.display_model_id === "number") {
-            const match = /"display_model_id"\s*:\s*(\d{1,20})/u.exec(decoded);
-            if (match?.[1]) {
-              return match[1];
-            }
-          }
-        }
-      } catch {
-        // try finding pattern display_model_id":"123"
-        const match = /"display_model_id"\s*:\s*"?(\d{1,20})"?/u.exec(decoded);
-        if (match?.[1]) {
-          return match[1];
-        }
-      }
+const MAX_EXTRA_PARAMS_LENGTH = 4_096;
+const MAX_MODEL_ID_LENGTH = 20;
+
+type ModelIdResult =
+  | { ok: true; modelId: string | null }
+  | { ok: false; error: string };
+
+type JsonObjectScan = {
+  duplicateKey: boolean;
+  nestedModelId: boolean;
+  rootProperties: Map<string, string>;
+};
+
+function isJsonWhitespace(code: number): boolean {
+  return code === 0x09 || code === 0x0a || code === 0x0d || code === 0x20;
+}
+
+function skipWhitespace(source: string, cursor: { value: number }): void {
+  while (cursor.value < source.length && isJsonWhitespace(source.charCodeAt(cursor.value))) {
+    cursor.value += 1;
+  }
+}
+
+function readJsonString(source: string, cursor: { value: number }): string {
+  const start = cursor.value;
+  if (source[cursor.value] !== '"') throw new Error("Invalid JSON string");
+  cursor.value += 1;
+  while (cursor.value < source.length) {
+    const character = source[cursor.value];
+    if (character === "\\") {
+      cursor.value += 2;
+      continue;
+    }
+    cursor.value += 1;
+    if (character === '"') {
+      return JSON.parse(source.slice(start, cursor.value)) as string;
     }
   }
-  return null;
+  throw new Error("Unterminated JSON string");
+}
+
+function scanJsonObject(source: string): JsonObjectScan {
+  const cursor = { value: 0 };
+  const result: JsonObjectScan = {
+    duplicateKey: false,
+    nestedModelId: false,
+    rootProperties: new Map(),
+  };
+
+  const expect = (character: string): void => {
+    skipWhitespace(source, cursor);
+    if (source[cursor.value] !== character) throw new Error("Invalid JSON structure");
+    cursor.value += 1;
+  };
+
+  const parseValue = (depth: number): void => {
+    skipWhitespace(source, cursor);
+    const character = source[cursor.value];
+    if (character === '"') {
+      readJsonString(source, cursor);
+      return;
+    }
+    if (character === "{") {
+      parseObject(depth);
+      return;
+    }
+    if (character === "[") {
+      parseArray(depth);
+      return;
+    }
+    const start = cursor.value;
+    while (cursor.value < source.length) {
+      const char = source[cursor.value];
+      const code = source.charCodeAt(cursor.value);
+      if (char === "," || char === "]" || char === "}" || isJsonWhitespace(code)) break;
+      cursor.value += 1;
+    }
+    if (cursor.value === start) throw new Error("Invalid JSON value");
+  };
+
+  const parseArray = (depth: number): void => {
+    expect("[");
+    skipWhitespace(source, cursor);
+    if (source[cursor.value] === "]") {
+      cursor.value += 1;
+      return;
+    }
+    for (;;) {
+      parseValue(depth + 1);
+      skipWhitespace(source, cursor);
+      if (source[cursor.value] === "]") {
+        cursor.value += 1;
+        return;
+      }
+      expect(",");
+    }
+  };
+
+  const parseObject = (depth: number): void => {
+    expect("{");
+    skipWhitespace(source, cursor);
+    if (source[cursor.value] === "}") {
+      cursor.value += 1;
+      return;
+    }
+
+    const keys = new Set<string>();
+    for (;;) {
+      skipWhitespace(source, cursor);
+      const key = readJsonString(source, cursor);
+      if (keys.has(key)) result.duplicateKey = true;
+      keys.add(key);
+      expect(":");
+      skipWhitespace(source, cursor);
+      const valueStart = cursor.value;
+      parseValue(depth + 1);
+      if (depth === 0) result.rootProperties.set(key, source.slice(valueStart, cursor.value));
+      else if (key === "display_model_id") result.nestedModelId = true;
+      skipWhitespace(source, cursor);
+      if (source[cursor.value] === "}") {
+        cursor.value += 1;
+        return;
+      }
+      expect(",");
+    }
+  };
+
+  parseObject(0);
+  skipWhitespace(source, cursor);
+  if (cursor.value !== source.length) throw new Error("Trailing JSON content");
+  return result;
+}
+
+function decodeExtraParams(value: string): string | null {
+  if (value.length > MAX_EXTRA_PARAMS_LENGTH) return null;
+  const trimmed = value.trim();
+  if (/^%7b/iu.test(trimmed) || /^%257b/iu.test(trimmed)) {
+    try {
+      const decoded = decodeURIComponent(trimmed);
+      return decoded.length <= MAX_EXTRA_PARAMS_LENGTH ? decoded : null;
+    } catch {
+      return null;
+    }
+  }
+  return trimmed;
+}
+
+function extractModelIdFromExtraParams(url: URL): ModelIdResult {
+  const entries = [...url.searchParams.entries()];
+  const extraParamsEntries = entries.filter(([key]) => key.toLowerCase() === "extraparams");
+  const directModelEntries = entries.filter(([key]) => key.toLowerCase() === "display_model_id");
+
+  if (directModelEntries.length > 1 || extraParamsEntries.length > 1) {
+    return { ok: false, error: "Tham số extraParams hoặc display_model_id bị trùng lặp." };
+  }
+  if (directModelEntries.length === 1) {
+    return { ok: false, error: "display_model_id trực tiếp trên URL không được hỗ trợ (phải nằm trong extraParams)." };
+  }
+  if (extraParamsEntries.length === 0) {
+    return { ok: true, modelId: null };
+  }
+  // Case sensitive key check: must be exactly "extraParams"
+  if (extraParamsEntries[0][0] !== "extraParams") {
+    return { ok: false, error: "Tên tham số phải chính xác là 'extraParams'." };
+  }
+
+  const jsonText = decodeExtraParams(extraParamsEntries[0][1]);
+  if (jsonText === null || jsonText.length === 0) {
+    return { ok: false, error: "Tham số extraParams không hợp lệ hoặc quá dài." };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return { ok: false, error: "Tham số extraParams không phải là chuỗi JSON hợp lệ." };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "Tham số extraParams phải là một JSON object." };
+  }
+
+  let scanned: JsonObjectScan;
+  try {
+    scanned = scanJsonObject(jsonText);
+  } catch {
+    return { ok: false, error: "Cấu trúc JSON trong extraParams không hợp lệ." };
+  }
+
+  if (scanned.duplicateKey) {
+    return { ok: false, error: "Tham số extraParams chứa các khóa bị trùng lặp." };
+  }
+
+  const rawModel = scanned.rootProperties.get("display_model_id");
+  if (rawModel === undefined) {
+    return scanned.nestedModelId
+      ? { ok: false, error: "display_model_id không được nằm trong object lồng nhau." }
+      : { ok: true, modelId: null };
+  }
+  if (scanned.nestedModelId) {
+    return { ok: false, error: "display_model_id bị trùng lặp ở cấp lồng nhau." };
+  }
+
+  let selectedModelId: string;
+  if (rawModel.startsWith('"')) {
+    try {
+      const value: unknown = JSON.parse(rawModel);
+      if (typeof value !== "string") {
+        return { ok: false, error: "Giá trị display_model_id phải là chuỗi chữ số hợp lệ." };
+      }
+      selectedModelId = value;
+    } catch {
+      return { ok: false, error: "Chuỗi display_model_id trong JSON không hợp lệ." };
+    }
+  } else if (/^\d+$/u.test(rawModel)) {
+    selectedModelId = rawModel;
+  } else {
+    // Malformed numeric token: e.g. float (1.5), scientific notation (1e3), negative (-10)
+    return { ok: false, error: `Mã biến thể '${rawModel}' không hợp lệ (phải là các chữ số nguyên dương).` };
+  }
+
+  if (selectedModelId.length === 0 || selectedModelId.length > MAX_MODEL_ID_LENGTH || !/^\d+$/u.test(selectedModelId)) {
+    return { ok: false, error: `Mã biến thể '${selectedModelId}' không hợp lệ (tối đa ${MAX_MODEL_ID_LENGTH} chữ số nguyên).` };
+  }
+
+  return { ok: true, modelId: selectedModelId };
 }
 
 export function parseAndConvertShopeeLink(
@@ -251,8 +438,19 @@ export function parseAndConvertShopeeLink(
   // Canonical URL
   const canonicalUrl = `https://shopee.vn/product-i.${shopId}.${itemId}`;
 
-  // Variant Model ID extraction
-  const selectedModelId = extractModelIdFromExtraParams(url);
+  // Variant Model ID extraction and validation
+  const modelResult = extractModelIdFromExtraParams(url);
+  if (!modelResult.ok) {
+    return {
+      id,
+      rawInput: trimmed,
+      isValid: false,
+      error: modelResult.error,
+      attribution: AttributionStatus.UNVERIFIED,
+    };
+  }
+
+  const selectedModelId = modelResult.modelId;
   const variantWarning = selectedModelId
     ? "URL chuẩn hoá không giữ lựa chọn mẫu/SKU; biến thể đã chọn có thể không được bảo toàn."
     : undefined;

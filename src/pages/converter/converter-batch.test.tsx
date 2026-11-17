@@ -138,6 +138,38 @@ describe("P03-T07 Converter Engine Pure Unit Tests", () => {
     expect(row.variantWarning).toContain("URL chuẩn hoá không giữ lựa chọn mẫu/SKU");
   });
 
+  it("fails closed on malformed or out-of-policy extraParams model IDs (oversized, float, scientific notation)", () => {
+    // 21-digit token (exceeds max 20 digits)
+    const oversizedUrl = `https://shopee.vn/product/101/202?extraParams=${encodeURIComponent('{"display_model_id":123456789012345678901}')}`;
+    const rowOversized = parseAndConvertShopeeLink(oversizedUrl, defaultOptions, "9");
+    expect(rowOversized.isValid).toBe(false);
+    expect(rowOversized.error).toContain("Mã biến thể");
+
+    // Float token (1.5)
+    const floatUrl = `https://shopee.vn/product/101/202?extraParams=${encodeURIComponent('{"display_model_id":1.5}')}`;
+    const rowFloat = parseAndConvertShopeeLink(floatUrl, defaultOptions, "10");
+    expect(rowFloat.isValid).toBe(false);
+    expect(rowFloat.error).toContain("Mã biến thể");
+
+    // Scientific notation (1e3)
+    const expUrl = `https://shopee.vn/product/101/202?extraParams=${encodeURIComponent('{"display_model_id":1e3}')}`;
+    const rowExp = parseAndConvertShopeeLink(expUrl, defaultOptions, "11");
+    expect(rowExp.isValid).toBe(false);
+    expect(rowExp.error).toContain("Mã biến thể");
+
+    // Direct display_model_id query on URL (not in extraParams)
+    const directUrl = "https://shopee.vn/product/101/202?display_model_id=7";
+    const rowDirect = parseAndConvertShopeeLink(directUrl, defaultOptions, "12");
+    expect(rowDirect.isValid).toBe(false);
+    expect(rowDirect.error).toContain("display_model_id trực tiếp");
+
+    // Nested display_model_id
+    const nestedUrl = `https://shopee.vn/product/101/202?extraParams=${encodeURIComponent('{"nested":{"display_model_id":"7"}}')}`;
+    const rowNested = parseAndConvertShopeeLink(nestedUrl, defaultOptions, "13");
+    expect(rowNested.isValid).toBe(false);
+    expect(rowNested.error).toContain("lồng nhau");
+  });
+
   it("strips trailing punctuation from prose URLs in parseBatchInput", () => {
     const prose = `
       Xem sản phẩm: https://shopee.vn/product-i.1.2.

@@ -47,11 +47,11 @@
   "tests": [
     {
       "command": "corepack pnpm@11.1.2 test",
-      "result": "PASS: 11/11 test files, 100/100 tests passed"
+      "result": "PASS: 11/11 test files, 101/101 tests passed"
     },
     {
       "command": "src/pages/converter/converter-batch.test.tsx",
-      "result": "PASS: 20/20 tests passed"
+      "result": "PASS: 21/21 tests passed"
     },
     {
       "command": "src/app/router.test.tsx",
