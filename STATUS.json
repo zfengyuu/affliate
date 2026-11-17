@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-17T07:11:12+07:00",
+  "last_updated": "2026-11-17T07:11:48+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -465,7 +465,7 @@
       "status": "DONE",
       "started_at": "2026-11-17T07:03:53+07:00",
       "finished_at": "2026-11-17T07:11:12+07:00",
-      "commit": null,
+      "commit": "419900375b326121fb96afacf8d574ba697e8d24",
       "test_results": [
         "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (44/44; 11 adapter and 33 existing groups)",
         "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck -> PASS",
