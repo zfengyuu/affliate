@@ -155,6 +155,9 @@ describe("P03-T08 message converter", () => {
     const { container } = renderPage();
     await enterMessageAndPreview();
 
+    const unverifiedBadge = screen.getByText("UNVERIFIED · Chưa xác minh");
+    expect(unverifiedBadge.hasAttribute("aria-label")).toBe(false);
+
     const results = await axe.run(container, {
       rules: { "color-contrast": { enabled: true } },
     });

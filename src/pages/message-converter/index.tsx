@@ -194,7 +194,7 @@ export function MessageConverterPage() {
                 {conversionErrors > 0 && ` ${conversionErrors} link chưa chuyển đổi được; hãy kiểm tra ID.`}
               </p>
             </div>
-            <Badge variant="outline" aria-label="Trạng thái ghi nhận: UNVERIFIED">
+            <Badge variant="outline">
               UNVERIFIED · Chưa xác minh
             </Badge>
           </div>
