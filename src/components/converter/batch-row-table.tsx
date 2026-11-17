@@ -217,7 +217,11 @@ export function BatchRowTable({
                     disabled={!row.isValid}
                     onClick={() => onCopyRow(row)}
                     data-testid={`copy-row-btn-${row.id}`}
-                    aria-label={`Sao chép liên kết hàng ${index + 1}`}
+                    aria-label={
+                      isCopied
+                        ? `Đã chép liên kết hàng ${index + 1}`
+                        : `Sao chép liên kết hàng ${index + 1}`
+                    }
                     className="text-xs font-medium w-full sm:w-auto"
                   >
                     {isCopied ? (

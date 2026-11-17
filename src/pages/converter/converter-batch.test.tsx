@@ -381,4 +381,27 @@ https://shopee.vn/product-i.33.44`;
     });
     expect(copiedResult.violations).toEqual([]);
   });
+
+  it("satisfies WCAG 2.5.3 (Label in Name) on row copy buttons across default and copied states", async () => {
+    const { container } = render(<ConverterPage initialInput="https://shopee.vn/product-i.1.2" />);
+
+    // Default state
+    const normalResult = await axe.run(container, {
+      rules: { "label-content-name-mismatch": { enabled: true } },
+    });
+    expect(normalResult.violations).toEqual([]);
+
+    // Click row copy button -> enters copied state
+    const copyBtn = screen.getByTestId("copy-row-btn-1");
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(copyBtn.textContent).toContain("Đã chép");
+    });
+
+    const copiedResult = await axe.run(container, {
+      rules: { "label-content-name-mismatch": { enabled: true } },
+    });
+    expect(copiedResult.violations).toEqual([]);
+  });
 });
