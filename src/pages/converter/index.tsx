@@ -110,7 +110,8 @@ export function ConverterPage({ record, initialInput = "" }: ConverterPageProps)
 
   const handleCopyRow = async (row: ConvertedRow) => {
     if (!row.isValid || !row.affiliateUrl) return;
-    await copyToClipboard(row.affiliateUrl);
+    const ok = await copyToClipboard(row.affiliateUrl);
+    if (!ok) return;
     setCopiedRowId(row.id);
     setTimeout(() => {
       setCopiedRowId((current) => (current === row.id ? null : current));
@@ -120,7 +121,8 @@ export function ConverterPage({ record, initialInput = "" }: ConverterPageProps)
   const handleCopyAll = async () => {
     const validLinks = rows.filter((r) => r.isValid && r.affiliateUrl).map((r) => r.affiliateUrl);
     if (validLinks.length === 0) return;
-    await copyToClipboard(validLinks.join("\n"));
+    const ok = await copyToClipboard(validLinks.join("\n"));
+    if (!ok) return;
     setCopiedAll(true);
     setTimeout(() => {
       setCopiedAll(false);

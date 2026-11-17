@@ -126,6 +126,35 @@ describe("P03-T07 Converter Engine Pure Unit Tests", () => {
     expect(json[0].shopId).toBe("1");
     expect(json[0].itemId).toBe("2");
   });
+
+  it("preserves large numeric variant ID tokens from extraParams without precision loss", () => {
+    const largeModelId = "12345678901234567890";
+    const rawJson = `{"display_model_id":${largeModelId}}`;
+    const url = `https://shopee.vn/product/101/202?extraParams=${encodeURIComponent(rawJson)}`;
+    const row = parseAndConvertShopeeLink(url, defaultOptions, "8");
+
+    expect(row.isValid).toBe(true);
+    expect(row.selectedModelId).toBe(largeModelId);
+    expect(row.variantWarning).toContain("URL chuẩn hoá không giữ lựa chọn mẫu/SKU");
+  });
+
+  it("strips trailing punctuation from prose URLs in parseBatchInput", () => {
+    const prose = `
+      Xem sản phẩm: https://shopee.vn/product-i.1.2.
+      Xem tại https://shopee.vn/product-i.1.2, giảm giá!
+      Kiểm tra (https://shopee.vn/product-i.1.2) ngay!
+      Link: "https://shopee.vn/product-i.1.2"
+      https://shopee.vn/product-i.1.2;
+    `;
+    const rows = parseBatchInput(prose, defaultOptions);
+    expect(rows).toHaveLength(5);
+    for (const r of rows) {
+      expect(r.isValid).toBe(true);
+      expect(r.shopId).toBe("1");
+      expect(r.itemId).toBe("2");
+      expect(r.canonicalUrl).toBe("https://shopee.vn/product-i.1.2");
+    }
+  });
 });
 
 describe("P03-T07 Converter Page Integration and Acceptance Tests", () => {
@@ -184,6 +213,20 @@ describe("P03-T07 Converter Page Integration and Acceptance Tests", () => {
     await waitFor(() => {
       expect(copyBtn.textContent).toContain("Đã chép");
     });
+  });
+
+  it("does not show 'Đã chép' when clipboard write fails or rejects", async () => {
+    writeTextMock.mockRejectedValueOnce(new Error("Clipboard permission denied"));
+
+    render(<ConverterPage initialInput="https://shopee.vn/product-i.1.2" />);
+
+    const copyBtn = screen.getByTestId("copy-row-btn-1");
+    fireEvent.click(copyBtn);
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    // Button text should remain 'Sao chép' and not flip to 'Đã chép'
+    expect(copyBtn.textContent).toContain("Sao chép");
+    expect(copyBtn.textContent).not.toContain("Đã chép");
   });
 
   it("AC 2 (Batch): Batch copy all copies exactly all valid links separated by newline", async () => {

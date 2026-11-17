@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-17T08:16:37+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "767cf1d3e2abc6cbb3a2c507c4f7e024a6731021",
   "acceptance": [
     {
       "criterion": "Converter page is reachable from its declared application route",
@@ -47,11 +47,11 @@
   "tests": [
     {
       "command": "corepack pnpm@11.1.2 test",
-      "result": "PASS: 11/11 test files, 97/97 tests passed"
+      "result": "PASS: 11/11 test files, 100/100 tests passed"
     },
     {
       "command": "src/pages/converter/converter-batch.test.tsx",
-      "result": "PASS: 17/17 tests passed"
+      "result": "PASS: 20/20 tests passed"
     },
     {
       "command": "src/app/router.test.tsx",

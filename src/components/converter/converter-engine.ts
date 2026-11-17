@@ -81,12 +81,18 @@ function extractModelIdFromExtraParams(url: URL): string | null {
       }
       try {
         const obj = JSON.parse(decoded) as Record<string, unknown>;
-        if (obj && typeof obj === "object" && "display_model_id" in obj) {
-          const raw = obj.display_model_id;
-          if (typeof raw === "string" || typeof raw === "number") {
-            const str = String(raw).trim();
+        if (obj && typeof obj === "object" && !Array.isArray(obj) && "display_model_id" in obj) {
+          if (typeof obj.display_model_id === "string") {
+            const str = obj.display_model_id.trim();
             if (/^\d{1,20}$/u.test(str)) {
               return str;
+            }
+          }
+          // Preserve exact digits token from the raw JSON text for numbers to prevent IEEE 754 precision loss
+          if (typeof obj.display_model_id === "number") {
+            const match = /"display_model_id"\s*:\s*(\d{1,20})/u.exec(decoded);
+            if (match?.[1]) {
+              return match[1];
             }
           }
         }
@@ -275,6 +281,23 @@ export function parseAndConvertShopeeLink(
   };
 }
 
+function stripTrailingPunctuation(rawUrl: string): string {
+  let cleaned = rawUrl;
+  // Strip trailing punctuation common in prose: . , ; : ! ? " ' ) ] > »
+  cleaned = cleaned.replace(/[.,;:!?'"”’»\]>]+$/u, "");
+  // If there is an unmatched trailing ')', strip it
+  while (cleaned.endsWith(")")) {
+    const openCount = (cleaned.match(/\(/g) || []).length;
+    const closeCount = (cleaned.match(/\)/g) || []).length;
+    if (closeCount > openCount) {
+      cleaned = cleaned.slice(0, -1);
+    } else {
+      break;
+    }
+  }
+  return cleaned;
+}
+
 export function parseBatchInput(text: string, options: ConvertOptions): ConvertedRow[] {
   const lines = text.split(/\r?\n/);
   const rows: ConvertedRow[] = [];
@@ -288,7 +311,8 @@ export function parseBatchInput(text: string, options: ConvertOptions): Converte
     const urlMatches = trimmed.match(/https?:\/\/[^\s]+/gu);
     if (urlMatches && urlMatches.length > 0) {
       for (const urlStr of urlMatches) {
-        rows.push(parseAndConvertShopeeLink(urlStr, options, String(counter++)));
+        const cleanedUrl = stripTrailingPunctuation(urlStr);
+        rows.push(parseAndConvertShopeeLink(cleanedUrl, options, String(counter++)));
       }
     } else {
       // Line without http(s) URL -> report inline error

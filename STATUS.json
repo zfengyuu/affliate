@@ -513,10 +513,10 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-17T08:16:37+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "767cf1d3e2abc6cbb3a2c507c4f7e024a6731021",
       "test_results": [
-        "corepack pnpm@11.1.2 test -> PASS (11/11 test files, 97/97 tests passed)",
-        "src/pages/converter/converter-batch.test.tsx -> PASS (17/17 tests)",
+        "corepack pnpm@11.1.2 test -> PASS (11/11 test files, 100/100 tests passed)",
+        "src/pages/converter/converter-batch.test.tsx -> PASS (20/20 tests)",
         "src/app/router.test.tsx -> PASS (7/7 tests; includes converter route smoke and axe audit)",
         "corepack pnpm@11.1.2 --filter @bonbon/contracts test -> PASS (6/6 tests)",
         "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (44/44 tests)",
