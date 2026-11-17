@@ -1,4 +1,3 @@
-// @ts-expect-error Node's source test runner loads .ts directly; NodeNext resolves this source import with the documented suffix rule.
 import { parseShopeeUrl, type ShopeeParseError } from "./parser.ts";
 
 const MAX_URL_LENGTH = 8_192;

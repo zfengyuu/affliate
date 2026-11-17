@@ -1,7 +1,5 @@
 import type { AffiliateConverterErrorCode, AffiliateConverterMode, AffiliateConverterRequest, AffiliateConverterResponse, DraftAnRedirParams, GeneratedAffiliateLink } from "../../../contracts/src/affiliate.ts";
-// @ts-expect-error Node's source test runner loads workspace .ts sources directly; package NodeNext config requires explicit extensions.
 import { AttributionStatus } from "../../../contracts/src/enums.ts";
-// @ts-expect-error Node's source test runner loads workspace .ts sources directly; package NodeNext config requires explicit extensions.
 import { canonicalizeShopeeUrl } from "../canonicalize.ts";
 import type { CanonicalizeResult } from "../canonicalize.ts";
 

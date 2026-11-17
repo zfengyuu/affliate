@@ -138,4 +138,17 @@ describe("P01-T04 app shell", () => {
       ).toBeTruthy();
     });
   });
+
+  it("P03-T08: renders the message rewriter at its declared route", async () => {
+    const { router } = renderApp("/message-converter");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/message-converter");
+      expect(screen.getByTestId("message-converter-page")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Chuyển đổi tin nhắn" }),
+      ).toBeTruthy();
+      expect(screen.getByRole("textbox", { name: "Tin nhắn của bạn" })).toBeTruthy();
+    });
+  });
 });

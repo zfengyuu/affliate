@@ -1,4 +1,3 @@
-// @ts-expect-error Node's source runner loads workspace TypeScript directly; the affiliate-core NodeNext config requires explicit import extensions.
 import { canonicalizeShopeeUrl } from "../canonicalize.ts";
 
 export const SHOPEE_AFFILIATE_GRAPHQL_ENDPOINT = "https://open-api.affiliate.shopee.vn/graphql";

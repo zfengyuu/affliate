@@ -11,6 +11,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { PagePlaceholder } from "@/pages/page-placeholder";
 import { SettingsPage } from "@/pages/settings";
 import { ConverterPage } from "@/pages/converter";
+import { MessageConverterPage } from "@/pages/message-converter";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -26,6 +27,8 @@ export const appRoutes: RouteObject[] = [
             <SettingsPage />
           ) : page.path === "/converter" ? (
             <ConverterPage />
+          ) : page.path === "/message-converter" ? (
+            <MessageConverterPage />
           ) : (
             <PagePlaceholder page={page} />
           ),

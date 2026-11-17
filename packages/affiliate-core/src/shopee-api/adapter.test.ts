@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-// @ts-expect-error Node's source runner loads workspace TypeScript directly; the affiliate-core NodeNext config requires explicit import extensions.
 import { createShopeeOpenApiAdapter, SHOPEE_AFFILIATE_GRAPHQL_ENDPOINT, type ShopeeFetch } from "./index.ts";
 
 const FIXTURE_URL = "https://shopee.vn/redmi-note-i.123.456?utm_source=fixture";

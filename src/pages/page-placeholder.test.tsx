@@ -34,6 +34,11 @@ describe("mock-backed placeholder screens", () => {
         unmount();
         continue;
       }
+      if (page.path === "/message-converter") {
+        expect(screen.getByTestId("message-converter-page")).toBeTruthy();
+        unmount();
+        continue;
+      }
       expect(
         await screen.findByText("MẪU · KHÔNG PHẢI DỮ LIỆU THỰC"),
       ).toBeTruthy();
