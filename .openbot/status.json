@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-17T08:16:37+07:00",
   "finished_at": null,
-  "commit": "767cf1d3e2abc6cbb3a2c507c4f7e024a6731021",
+  "commit": "235e730cc4b9662457cf9e376e45886d69169d26",
   "acceptance": [
     {
       "criterion": "Converter page is reachable from its declared application route",
