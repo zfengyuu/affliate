@@ -7,6 +7,8 @@ import {
   AttributionStatus as StatusEnum,
   createUnverifiedAttribution,
   isAttributionVerified,
+  isValidAttributionEvidence,
+  isValidAttributionRecord,
   isValidIsoUtcTimestamp,
   recordAttributionEvidence,
   VerifiedAttributionStatus as VerifiedEnum,
@@ -298,6 +300,90 @@ describe("P03-T06 Attribution Validation States — Unit State Transitions", () 
       if (!invalid.ok) {
         expect(invalid.error.code).toBe("INVALID_STATUS");
       }
+    });
+  });
+
+  describe("Runtime validation & hardened evidence verification (Linus Review finding)", () => {
+    it("Linus Reproduction: rejects malformed runtime data {status:'COMMISSION_APPROVED', evidenceTrail:[{}]}", () => {
+      const malformedData = {
+        status: "COMMISSION_APPROVED",
+        evidenceTrail: [{}],
+      };
+
+      // Must return false, not true
+      expect(isAttributionVerified(malformedData)).toBe(false);
+      expect(isValidAttributionRecord(malformedData)).toBe(false);
+    });
+
+    it("rejects verified status with empty evidenceTrail", () => {
+      const emptyTrail = {
+        status: "COMMISSION_APPROVED",
+        evidenceTrail: [],
+      };
+      expect(isAttributionVerified(emptyTrail)).toBe(false);
+      expect(isValidAttributionRecord(emptyTrail)).toBe(false);
+    });
+
+    it("rejects verified status when evidence trail level does not support current status", () => {
+      const mismatchedLevel = {
+        status: "COMMISSION_APPROVED", // Level 4
+        evidenceTrail: [
+          {
+            status: "REDIRECT_TESTED", // Level 1 only
+            source: "probe://test",
+            verifiedAt: "2026-11-17T07:00:00Z",
+          },
+        ],
+      };
+      expect(isAttributionVerified(mismatchedLevel)).toBe(false);
+      expect(isValidAttributionRecord(mismatchedLevel)).toBe(false);
+    });
+
+    it("validates well-formed serialized and deserialized records accurately", () => {
+      const initial = createUnverifiedAttribution();
+      expect(isValidAttributionRecord(initial)).toBe(true);
+      expect(isAttributionVerified(initial)).toBe(false);
+
+      const verified = recordAttributionEvidence(initial, {
+        status: VerifiedEnum.REDIRECT_TESTED,
+        source: "probe://test",
+        verifiedAt: "2026-11-17T07:00:00Z",
+      });
+      expect(verified.ok).toBe(true);
+      if (!verified.ok) return;
+
+      // Round-trip through JSON serialization
+      const json = JSON.stringify(verified.data);
+      const parsed = JSON.parse(json);
+
+      expect(isValidAttributionRecord(parsed)).toBe(true);
+      expect(isAttributionVerified(parsed)).toBe(true);
+    });
+
+    it("validates individual AttributionEvidence objects strictly", () => {
+      expect(isValidAttributionEvidence(null)).toBe(false);
+      expect(isValidAttributionEvidence({})).toBe(false);
+      expect(
+        isValidAttributionEvidence({
+          status: "REDIRECT_TESTED",
+          source: "",
+          verifiedAt: "2026-11-17T07:00:00Z",
+        }),
+      ).toBe(false);
+      expect(
+        isValidAttributionEvidence({
+          status: "REDIRECT_TESTED",
+          source: "probe",
+          verifiedAt: "invalid-date",
+        }),
+      ).toBe(false);
+      expect(
+        isValidAttributionEvidence({
+          status: "REDIRECT_TESTED",
+          source: "probe",
+          verifiedAt: "2026-11-17T07:00:00Z",
+        }),
+      ).toBe(true);
     });
   });
 

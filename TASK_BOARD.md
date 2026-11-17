@@ -37,7 +37,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P03-T03` **Canonicalization + variant warnings** (P0); deps: P03-T01; status: `DONE`
 - [x] `P03-T04` **Affiliate converter strategy interface** (P0); deps: P03-T03, P00-T05; status: `DONE`
 - [x] `P03-T05` **Shopee Open API adapter (credential-gated)** (P1); deps: P03-T04, P02-T03; status: `DONE`
-- [x] `P03-T06` **Attribution validation states** (P0); deps: P03-T04; status: `DONE`
+- [ ] `P03-T06` **Attribution validation states** (P0); deps: P03-T04; status: `IN_PROGRESS`
 - [ ] `P03-T07` **Converter UI & batch paste** (P0); deps: P03-T04, P01-T05, P02-T04; status: `TODO`
 - [ ] `P03-T08` **Manual message rewriter** (P1); deps: P03-T04, P03-T07; status: `TODO`
 

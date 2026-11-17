@@ -1,5 +1,4 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type AttributionRecord,
@@ -183,9 +182,15 @@ describe("P03-T06 Attribution UI Snapshot & Status Coverage", () => {
     });
   });
 
-  describe("ConverterPage UI component", () => {
-    it("renders all 4 distinct verified states in the overview without conflation", () => {
+  describe("ConverterPage UI component and Invariant Guarantees", () => {
+    it("renders all 4 distinct verified states in the overview with standard reference disclaimer", () => {
       render(<ConverterPage />);
+
+      // Disclaimer badge confirming reference status, not account data
+      const refBadge = screen.getByTestId("reference-data-badge");
+      expect(refBadge.textContent).toContain(
+        "Tài liệu tham chiếu · Không phải dữ liệu tài khoản",
+      );
 
       expect(
         screen.getByTestId("overview-REDIRECT_TESTED").textContent,
@@ -201,32 +206,49 @@ describe("P03-T06 Attribution UI Snapshot & Status Coverage", () => {
       ).toContain("Đã phê duyệt hoa hồng");
     });
 
-    it("allows stepping through verified states interactively and resetting", async () => {
-      const user = userEvent.setup();
+    it("defaults to UNVERIFIED state with zero audit entries on live page load", () => {
       render(<ConverterPage />);
 
       // Starts unverified
       expect(screen.getByTestId("unverified-warning")).toBeTruthy();
-
-      // Step 1: Redirect Tested
-      await user.click(screen.getByTestId("step-redirect-tested"));
-      expect(screen.queryByTestId("unverified-warning")).toBeNull();
-      expect(screen.getByTestId("redirect-tested-notice")).toBeTruthy();
-      expect(screen.getByTestId("last-source").textContent).toContain(
-        "probe://local-http-client",
-      );
-
-      // Step 2: Dashboard Click
-      await user.click(screen.getByTestId("step-dashboard-click"));
-      expect(screen.getByTestId("dashboard-click-notice")).toBeTruthy();
-      expect(screen.getByTestId("last-source").textContent).toContain(
-        "shopee_dashboard://report_export_csv",
-      );
-
-      // Reset back to UNVERIFIED
-      await user.click(screen.getByTestId("reset-button"));
-      expect(screen.getByTestId("unverified-warning")).toBeTruthy();
       expect(screen.getByTestId("empty-evidence-trail")).toBeTruthy();
+      expect(screen.getByTestId("last-source").textContent).toContain(
+        "Chưa có nguồn xác minh",
+      );
+    });
+
+    it("REGRESSION TEST: UI has no fake transition/demo buttons to fabricate verified states", () => {
+      render(<ConverterPage />);
+
+      // Ensure NO demo or fake transition buttons exist on the user-facing UI
+      expect(screen.queryByTestId("transition-control-panel")).toBeNull();
+      expect(screen.queryByTestId("step-redirect-tested")).toBeNull();
+      expect(screen.queryByTestId("step-dashboard-click")).toBeNull();
+      expect(screen.queryByTestId("step-order-verified")).toBeNull();
+      expect(screen.queryByTestId("step-commission-approved")).toBeNull();
+      expect(screen.queryByTestId("reset-button")).toBeNull();
+    });
+
+    it("renders verified status when genuinely provided via record prop from external provenance", () => {
+      const initial = createUnverifiedAttribution();
+      const verified = recordAttributionEvidence(initial, {
+        status: VerifiedAttributionStatus.ORDER_VERIFIED,
+        source: "backend://official_sync",
+        verifiedAt: "2026-11-17T07:30:00Z",
+        details: "Verified via authenticated sync",
+      });
+      expect(verified.ok).toBe(true);
+      if (!verified.ok) return;
+
+      render(<ConverterPage record={verified.data} />);
+
+      expect(screen.getByTestId("header-attribution-badge").textContent).toContain(
+        "Đã xác minh đơn hàng",
+      );
+      expect(screen.getByTestId("last-source").textContent).toContain(
+        "backend://official_sync",
+      );
+      expect(screen.getByTestId("evidence-row-0")).toBeTruthy();
     });
   });
 });

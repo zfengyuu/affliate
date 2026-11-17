@@ -232,10 +232,100 @@ export function recordAttributionEvidence(
 }
 
 /**
- * Checks whether an attribution record has genuine evidence backing it.
- * Strictly returns false for UNVERIFIED or empty evidence trails.
+ * Validates whether an object conforms to the AttributionEvidence schema
+ * with a valid verified status, non-empty source, and valid ISO UTC timestamp.
  */
-export function isAttributionVerified(record: AttributionRecord): boolean {
+export function isValidAttributionEvidence(value: unknown): value is AttributionEvidence {
+  if (value === null || typeof value !== 'object') return false;
+  const ev = value as Record<string, unknown>;
+
+  if (
+    ev.status !== VerifiedAttributionStatus.REDIRECT_TESTED &&
+    ev.status !== VerifiedAttributionStatus.DASHBOARD_CLICK_VERIFIED &&
+    ev.status !== VerifiedAttributionStatus.ORDER_VERIFIED &&
+    ev.status !== VerifiedAttributionStatus.COMMISSION_APPROVED
+  ) {
+    return false;
+  }
+
+  if (typeof ev.source !== 'string' || ev.source.trim().length === 0) {
+    return false;
+  }
+
+  if (typeof ev.verifiedAt !== 'string' || !isValidIsoUtcTimestamp(ev.verifiedAt)) {
+    return false;
+  }
+
+  if (ev.details !== undefined && typeof ev.details !== 'string') {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Validates whether an object is a well-formed AttributionRecord.
+ * Fail-closed on malformed runtime or deserialized JSON objects.
+ */
+export function isValidAttributionRecord(value: unknown): value is AttributionRecord {
+  if (value === null || typeof value !== 'object') return false;
+  const rec = value as Record<string, unknown>;
+
+  if (
+    rec.status !== AttributionStatus.UNVERIFIED &&
+    rec.status !== AttributionStatus.REDIRECT_TESTED &&
+    rec.status !== AttributionStatus.DASHBOARD_CLICK_VERIFIED &&
+    rec.status !== AttributionStatus.ORDER_VERIFIED &&
+    rec.status !== AttributionStatus.COMMISSION_APPROVED
+  ) {
+    return false;
+  }
+
+  if (!Array.isArray(rec.evidenceTrail)) {
+    return false;
+  }
+
+  // Every evidence entry in the trail must be valid
+  for (const item of rec.evidenceTrail) {
+    if (!isValidAttributionEvidence(item)) return false;
+  }
+
+  // If status is verified, evidenceTrail must not be empty and must support the status
+  if (rec.status !== AttributionStatus.UNVERIFIED) {
+    if (rec.evidenceTrail.length === 0) return false;
+
+    const recLevel = ATTRIBUTION_LEVELS[rec.status as AttributionStatus] ?? 0;
+    const maxLevel = Math.max(
+      ...rec.evidenceTrail.map(
+        (e: AttributionEvidence) => ATTRIBUTION_LEVELS[e.status] ?? 0,
+      ),
+    );
+    if (maxLevel < recLevel) return false;
+  }
+
+  if (rec.lastVerifiedAt !== undefined) {
+    if (typeof rec.lastVerifiedAt !== 'string' || !isValidIsoUtcTimestamp(rec.lastVerifiedAt)) {
+      return false;
+    }
+  }
+
+  if (rec.lastSource !== undefined) {
+    if (typeof rec.lastSource !== 'string' || rec.lastSource.trim().length === 0) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Checks whether an attribution record has genuine, valid evidence backing it.
+ * Strictly returns false for UNVERIFIED, empty evidence trails, or malformed runtime data.
+ */
+export function isAttributionVerified(
+  record: unknown,
+): record is AttributionRecord & { status: VerifiedAttributionStatus } {
+  if (!isValidAttributionRecord(record)) return false;
   return record.status !== AttributionStatus.UNVERIFIED && record.evidenceTrail.length > 0;
 }
 
