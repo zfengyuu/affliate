@@ -482,10 +482,10 @@
       "blocker": null
     },
     "P03-T06": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-17T07:14:02+07:00",
-      "finished_at": null,
-      "commit": null,
+      "finished_at": "2026-11-17T08:02:00+07:00",
+      "commit": "86dc99153211e4e533f355612eaee8e84fb214a4",
       "test_results": [
         "corepack pnpm@11.1.2 test -> PASS (10/10 test files, 79/79 tests passed; 26 state tests, 16 UI tests; includes regression tests for zero fake UI actions and fail-closed handling)",
         "corepack pnpm@11.1.2 --filter @bonbon/contracts test -> PASS (6/6 tests)",
@@ -502,7 +502,9 @@
         "src/pages/converter/index.tsx",
         "src/pages/converter/attribution-state.test.ts",
         "src/pages/converter/attribution-ui.test.tsx",
-        ".openbot/reports/P03-T06.md"
+        ".openbot/reports/P03-T06.md",
+        "docs/audits/P03-T06-attribution-qa-acceptance.md",
+        "Vera QA Acceptance PASS (message 472f4706-f152-407f-8fc4-538375aad98b)"
       ],
       "blocker": null
     },

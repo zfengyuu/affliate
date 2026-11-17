@@ -2,10 +2,10 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P03-T06",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-17T07:14:02+07:00",
-  "finished_at": null,
-  "commit": null,
+  "finished_at": "2026-11-17T08:02:00+07:00",
+  "commit": "86dc99153211e4e533f355612eaee8e84fb214a4",
   "acceptance": [
     {
       "criterion": "Có 4 nhãn không đánh đồng: redirect tested, Shopee dashboard click verified, order verified, commission approved",
@@ -94,7 +94,8 @@
     "src/pages/converter/index.tsx",
     "src/pages/converter/attribution-state.test.ts",
     "src/pages/converter/attribution-ui.test.tsx",
-    ".openbot/reports/P03-T06.md"
+    ".openbot/reports/P03-T06.md",
+    "docs/audits/P03-T06-attribution-qa-acceptance.md"
   ],
   "next_task": "P03-T07",
   "blocker": null
