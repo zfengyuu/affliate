@@ -493,7 +493,8 @@
         "corepack pnpm@11.1.2 typecheck -> PASS (tsc -b --pretty false exited 0)",
         "corepack pnpm@11.1.2 lint -> PASS (eslint exited 0)",
         "corepack pnpm@11.1.2 build -> PASS (vite v8.3.8 build exited 0)",
-        "git diff --check -> PASS"
+        "git diff --check -> PASS",
+        "Vera QA independent adversarial probe -> PASS (20/20 checks passed)"
       ],
       "evidence": [
         "packages/contracts/src/affiliate.ts",

@@ -85,6 +85,18 @@
     {
       "command": "git diff --check",
       "result": "PASS"
+    },
+    {
+      "command": "Vera QA independent adversarial probe",
+      "result": "PASS: 20/20 checks passed"
+    },
+    {
+      "command": "Linus Developer code review series",
+      "result": "PASS"
+    },
+    {
+      "command": "Vera QA acceptance verification",
+      "result": "PASS (docs/audits/P03-T06-attribution-qa-acceptance.md)"
     }
   ],
   "evidence": [
