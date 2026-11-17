@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-17T06:58:03+07:00",
+  "last_updated": "2026-11-17T07:11:12+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -462,12 +462,23 @@
       "blocker": null
     },
     "P03-T05": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
+      "status": "DONE",
+      "started_at": "2026-11-17T07:03:53+07:00",
+      "finished_at": "2026-11-17T07:11:12+07:00",
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core test -> PASS (44/44; 11 adapter and 33 existing groups)",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core typecheck -> PASS",
+        "corepack pnpm@11.1.2 --filter @bonbon/affiliate-core lint -> PASS",
+        "git diff --check -> PASS",
+        "Alan Security Reviewer independent review -> PASS; mocked requests only, no live API or credentials"
+      ],
+      "evidence": [
+        "packages/affiliate-core/src/shopee-api/index.ts",
+        "packages/affiliate-core/src/shopee-api/adapter.test.ts",
+        ".openbot/reports/P03-T05.md",
+        "Alan Security Reviewer PASS (message 02509e2d-bdd5-4e7c-a174-7ad282ce29af)"
+      ],
       "blocker": null
     },
     "P03-T06": {
