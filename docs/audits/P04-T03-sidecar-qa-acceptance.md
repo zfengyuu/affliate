@@ -1,8 +1,8 @@
 # P04-T03 — Sidecar Node Build Feasibility — QA Acceptance
 
-- Verdict: **PASS** (one non-blocking metadata finding, one stale test count)
+- Verdict: **PASS** (reconciled upon task closure a4c5252)
 - Implementation: `aefe9142bb95fbc874aa87329e98209cabc89056`
-- Metadata: `30047a85ddd4a36ce21e627083e6d2f9bd207448`
+- Metadata: `a4c52528c0cf88a0b29300b595f2fa6c1ecb883d` (closure: `56ab279` sync, `a4c5252` close)
 - Linus PASS: message `44344809-3151-4859-82fd-c0ddd62a8f7d`; review artifact `P04-T03_DIFFERENTIAL_REVIEW_2026-11-18.md`
 - QA request: `d4895d2c-c58e-4772-8998-80dda6fb9b54`
 - Date: 2026-11-18
@@ -36,8 +36,8 @@
 
 ## Findings (non-blocking)
 
-1. **Metadata does not record Linus PASS.** `30047a8` is a re-review *request* commit: the report still says "Linus review and Vera QA pending", and STATUS evidence says `760d8951… -> pending`. The PASS in `44344809…` and the review artifact are not referenced in repo metadata. Commit that when the task closes.
-2. **Stale sidecar test count.** Report and STATUS say sidecar **9/9** at `aefe914`; the suite at that commit already contains 11 tests (`5 + 3 + 1 + 2`, including the two P04-T09 signature tests added earlier that evening). Current rerun is 11/11 pass, so this is a bookkeeping error, not a failure.
+- **Metadata recording Linus PASS:** Resolved in task closure commit `a4c52528c0cf88a0b29300b595f2fa6c1ecb883d` (and `56ab279`). Linus PASS message `44344809-3151-4859-82fd-c0ddd62a8f7d` and review artifact `P04-T03_DIFFERENTIAL_REVIEW_2026-11-18.md` are fully recorded across `STATUS.json`, `TASK_BOARD.md`, `.openbot/status.json`, and `.openbot/reports/P04-T03.md`.
+- **Sidecar test count:** Resolved in task closure commit `a4c52528c0cf88a0b29300b595f2fa6c1ecb883d`. Bookkeeping corrected from 9/9 to verified 11/11 tests across `STATUS.json`, `.openbot/status.json`, and `.openbot/reports/P04-T03.md`.
 
 ## Limits
 
