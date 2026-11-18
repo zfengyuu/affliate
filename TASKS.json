@@ -786,7 +786,9 @@
       "goal": "JSONL stdin/stdout hoặc local socket riêng, request_id timeout, heartbeat, max payload, replay guarded; Rust launch/reap.",
       "files": [
         "src-tauri/src/sidecar/",
-        "sidecar/src/transport/"
+        "sidecar/src/transport/",
+        "src-tauri/src/lib.rs",
+        "scripts/build-sidecar.entry.ts"
       ],
       "acceptance": [
         "Không IPC qua HTTP public port",
@@ -800,7 +802,7 @@
       "phase": "P04",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "Narrow scope expansion for P04-T04 integration only: src-tauri/src/lib.rs registers and manages the Rust sidecar module; scripts/build-sidecar.entry.ts dispatches the packaged binary into JSONL IPC mode. Keep all other files outside the listed paths."
     },
     {
       "id": "P04-T05",
