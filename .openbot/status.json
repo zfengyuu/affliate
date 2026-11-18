@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P04-T03",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-18T20:48:30+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-18T21:44:00+07:00",
   "commit": "aefe9142bb95fbc874aa87329e98209cabc89056",
   "acceptance": [
     {
@@ -82,8 +82,9 @@
     "sidecar/package.json",
     "src-tauri/tauri.conf.json",
     ".openbot/reports/P04-T03.md",
+    "docs/audits/P04-T03-sidecar-qa-acceptance.md",
     "Linus code review -> PASS (reply 44344809-3151-4859-82fd-c0ddd62a8f7d; review artifact P04-T03_DIFFERENTIAL_REVIEW_2026-11-18.md)",
-    "Vera QA acceptance verification request message d4895d2c-c58e-4772-8998-80dda6fb9b54 -> pending"
+    "Vera QA acceptance verification -> PASS (reply 134cc0e5-fa69-43bf-885b-af72b1e2dfeb; audit docs/audits/P04-T03-sidecar-qa-acceptance.md)"
   ],
   "next_task": "P04-T04",
   "blocker": null

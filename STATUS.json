@@ -702,19 +702,21 @@
       "blocker": null
     },
     "P04-T03": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-18T20:48:30+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-18T21:44:00+07:00",
       "commit": "aefe9142bb95fbc874aa87329e98209cabc89056",
       "test_results": [
         "node scripts/build-sidecar.mjs -> PASS (arm64 108MB, x64 111MB dev binaries produced, dynamic path resolution, isolated PATH smoke test)",
         "node --test scripts/build-sidecar.test.mjs -> PASS: 6/6 tests (binary existence, isolated execution, CLI flags, x64 Mach-O & NODE_SEA check, Tauri externalBin and build hooks, live Tauri dev launch)",
-        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 9/9 tests",
-        "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 9/9, affiliate-core 50/50; 3 of 4 workspace projects",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 11/11 tests",
+        "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 11/11, affiliate-core 50/50; 3 of 4 workspace projects",
         "corepack pnpm -r typecheck -> PASS: all 3 package projects exited 0",
         "corepack pnpm -r lint -> PASS: all 3 package projects exited 0",
         "cargo check -> PASS",
-        "corepack pnpm tauri dev -> PASS (beforeDevCommand builds sidecar, Vite starts, desktop application launches)"
+        "corepack pnpm tauri dev -> PASS (beforeDevCommand builds sidecar, Vite starts, desktop application launches in 22.2s)",
+        "Linus code review -> PASS, no findings (reply 44344809-3151-4859-82fd-c0ddd62a8f7d; review artifact P04-T03_DIFFERENTIAL_REVIEW_2026-11-18.md)",
+        "Vera QA acceptance verification -> PASS, independent probe (reply 134cc0e5-fa69-43bf-885b-af72b1e2dfeb; audit docs/audits/P04-T03-sidecar-qa-acceptance.md)"
       ],
       "evidence": [
         "docs/decisions/ADR-003-sidecar.md",
@@ -724,8 +726,9 @@
         "sidecar/package.json",
         "src-tauri/tauri.conf.json",
         ".openbot/reports/P04-T03.md",
-        "Linus code review -> PASS (reply 44344809-3151-4859-82fd-c0ddd62a8f7d; review artifact P04-T03_DIFFERENTIAL_REVIEW_2026-11-18.md)",
-        "Vera QA acceptance verification request message d4895d2c-c58e-4772-8998-80dda6fb9b54 -> pending"
+        "docs/audits/P04-T03-sidecar-qa-acceptance.md",
+        "Linus code review PASS (reply 44344809-3151-4859-82fd-c0ddd62a8f7d)",
+        "Vera QA acceptance PASS (reply 134cc0e5-fa69-43bf-885b-af72b1e2dfeb)"
       ],
       "blocker": null
     },
