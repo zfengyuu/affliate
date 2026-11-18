@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-18T21:19:40+07:00",
+  "last_updated": "2026-11-18T21:23:05+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -777,7 +777,9 @@
         "src-tauri/src/groups/tests.rs",
         "src/pages/groups/index.test.tsx",
         "src/lib/tauri-client.test.ts",
-        "Linus review requests: a1935263-f078-4fc2-9191-7330fc5290a6, cc7c75c8-d1ba-4c72-9942-032fe15a70a6"
+        "Linus review requests: a1935263-f078-4fc2-9191-7330fc5290a6, cc7c75c8-d1ba-4c72-9942-032fe15a70a6",
+        "Linus PASS reply: f8130a5a-e773-4c1d-9d96-79983003d586",
+        "Vera QA request: 624683cc-171b-4124-8f02-f01c2a9a4fe8 (pending)"
       ],
       "blocker": null
     },
