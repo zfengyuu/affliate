@@ -51,7 +51,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [ ] `P04-T06` **Connections UI** (P0); deps: P04-T05, P01-T05; status: `TODO`
 - [x] `P04-T07` **Group sync & permission metadata** (P0); deps: P04-T01, P02-T02; status: `DONE`
 - [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `TODO`
-- [ ] `P04-T09` **Zalo OA GMF adapter feasibility** (P2); deps: P04-T01; status: `IN_PROGRESS`; Linus PASS (`483afa38`); Vera QA pending (`8d7bb890-e537-4cd4-9440-64912857ac82`)
+- [x] `P04-T09` **Zalo OA GMF adapter feasibility** (P2); deps: P04-T01; status: `DONE`; Linus PASS (`483afa38`); Vera QA PASS (`23116ecf-6430-4058-878c-5b9e0084001d`)
 - [ ] `P04-T10` **Telegram Bot API adapter** (P2); deps: P04-T01, P04-T04; status: `TODO`
 
 ## P05 — Automation Engine

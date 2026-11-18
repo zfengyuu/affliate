@@ -799,9 +799,9 @@
       "blocker": null
     },
     "P04-T09": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-18T21:24:07+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-18T21:41:08+07:00",
       "commit": "60b5cfff94026c5576632246e364de91b0d5abd5",
       "test_results": [
         "corepack pnpm@11.1.2 -r test -> PASS: contracts 8/8, sidecar 11/11, affiliate-core 50/50; 3 of 4 workspace projects",
@@ -810,7 +810,10 @@
         "corepack pnpm@11.1.2 -r typecheck -> PASS: all 3 package projects",
         "corepack pnpm@11.1.2 -r lint -> PASS: all 3 package projects",
         "P04-T09 source/status checklist -> PASS: 8 official source links; unknowns and decision gate present",
-        "git diff --check -> PASS"
+        "git diff --check -> PASS",
+        "Vera QA rerun: pnpm -r test -> PASS: contracts 8/8, sidecar 11/11, affiliate-core 50/50; pnpm -r typecheck and pnpm -r lint exit 0",
+        "node --test sidecar/src/adapters/zalo-gmf/webhook-signature.test.mjs -> PASS: 2/2; independent digest recomputation matched 9229f31b…a6360",
+        "Vera QA: git diff --check and git show --check 483afa3 -> PASS"
       ],
       "evidence": [
         "docs/research/ZALO_GMF.md",
@@ -824,7 +827,8 @@
         "Review-metadata follow-up commit 79fd928 (report and P04-T09 status evidence only)",
         "Linus re-review request 3f602da8-98d3-4b6d-9161-9611e693682e -> PASS, reply b3e09432-d359-48e6-9abe-4cb9f4e74f7d",
         "Final Linus review request e4720f18-1ee3-4920-aac4-f0f459c9d4e3 -> PASS for commit 483afa38d3c019486587e911ab31740f23549b92; reply d43fecfb-a261-493a-a01c-c08fff3941e3",
-        "Vera QA request 8d7bb890-e537-4cd4-9440-64912857ac82 -> pending"
+        "Vera QA request 8d7bb890-e537-4cd4-9440-64912857ac82 -> PASS; reply 23116ecf-6430-4058-878c-5b9e0084001d",
+        "Vera QA acceptance artifact: docs/audits/P04-T09-gmf-qa-acceptance.md"
       ],
       "blocker": null
     },
