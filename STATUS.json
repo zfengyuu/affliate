@@ -723,7 +723,8 @@
         "scripts/build-sidecar.test.mjs",
         "sidecar/package.json",
         "src-tauri/tauri.conf.json",
-        ".openbot/reports/P04-T03.md"
+        ".openbot/reports/P04-T03.md",
+        "Linus review re-request message 464ae430-7b2c-4b46-aee7-8517d990ee7c on commit 4bd03b0 -> pending"
       ],
       "blocker": null
     },
