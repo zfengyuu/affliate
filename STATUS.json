@@ -733,12 +733,23 @@
       "blocker": null
     },
     "P04-T04": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-18T21:48:02+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "commit": "fcad4f84f773db8308436686c874010747bfbf34",
+      "test_results": [
+        "sidecar transport tests 11/11; sidecar package tests 22/22",
+        "root Vitest 117/117; root and sidecar typecheck/lint passed",
+        "cargo test --lib --offline 47/47; cargo check --lib --offline passed",
+        "rustfmt, git diff --check, git show --check passed; bundled HEALTH JSONL smoke passed"
+      ],
+      "evidence": [
+        "P04-T02 dependency verified DONE",
+        "P04-T03 dependency verified DONE (closure commit a4c52528c0cf88a0b29300b595f2fa6c1ecb883d)",
+        "P02-T04 dependency verified DONE",
+        "Implementation commit fcad4f84f773db8308436686c874010747bfbf34",
+        "Linus review request dc021a66-d260-4bf7-9e04-2fd3fc49d696 pending; task remains IN_PROGRESS"
+      ],
       "blocker": null
     },
     "P04-T05": {

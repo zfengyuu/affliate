@@ -1,91 +1,49 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P04-T03",
-  "status": "DONE",
-  "started_at": "2026-11-18T20:48:30+07:00",
-  "finished_at": "2026-11-18T21:44:00+07:00",
-  "commit": "aefe9142bb95fbc874aa87329e98209cabc89056",
+  "task_id": "P04-T04",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-18T21:48:02+07:00",
+  "finished_at": null,
+  "commit": "fcad4f84f773db8308436686c874010747bfbf34",
   "acceptance": [
     {
-      "criterion": "Produce dev binaries for x64 and arm64",
-      "status": "PASS",
+      "criterion": "IPC does not use a public HTTP port",
+      "status": "PENDING",
       "evidence": [
-        "src-tauri/binaries/sidecar-aarch64-apple-darwin",
-        "src-tauri/binaries/sidecar-x86_64-apple-darwin"
+        "JSONL stdin/stdout transport only; no public HTTP listener; packaged entrypoint requires --ipc-jsonl"
       ]
     },
     {
-      "criterion": "Run without global Node",
-      "status": "PASS",
+      "criterion": "Bounded queue applies backpressure",
+      "status": "PENDING",
       "evidence": [
-        "env -i PATH='/usr/bin:/bin' src-tauri/binaries/sidecar-aarch64-apple-darwin --smoke",
-        "scripts/build-sidecar.test.mjs"
+        "Node queue is capped at 64 pending / 8 active by default; Rust pending and event queues are bounded; backpressure test passed"
       ]
     },
     {
-      "criterion": "Document bundler decision and trade-offs in ADR-003 and verify Tauri dev launch",
-      "status": "PASS",
+      "criterion": "Durable database queue survives sidecar restart",
+      "status": "PENDING",
       "evidence": [
-        "docs/decisions/ADR-003-sidecar.md",
-        "corepack pnpm tauri dev startup log in scripts/build-sidecar.test.mjs"
+        "47/47 Rust tests passed; queued SQLite job remains QUEUED after child crash and restart"
       ]
     }
   ],
   "tests": [
-    {
-      "name": "Sidecar build and packaging script",
-      "command": "node scripts/build-sidecar.mjs",
-      "result": "PASS"
-    },
-    {
-      "name": "Sidecar build, isolated execution, and Tauri dev launch tests",
-      "command": "node --test scripts/build-sidecar.test.mjs",
-      "result": "PASS"
-    },
-    {
-      "name": "Sidecar package tests",
-      "command": "corepack pnpm --filter @bonbon/sidecar test",
-      "result": "PASS"
-    },
-    {
-      "name": "Workspace tests",
-      "command": "corepack pnpm -r test",
-      "result": "PASS"
-    },
-    {
-      "name": "All-package typecheck",
-      "command": "corepack pnpm -r typecheck",
-      "result": "PASS"
-    },
-    {
-      "name": "Workspace lint",
-      "command": "corepack pnpm -r lint",
-      "result": "PASS"
-    },
-    {
-      "name": "Tauri cargo check",
-      "command": "cargo check",
-      "result": "PASS"
-    },
-    {
-      "name": "Tauri dev live launch",
-      "command": "corepack pnpm tauri dev",
-      "result": "PASS"
-    }
+    "node --test sidecar/src/transport/*.test.mjs -> 11/11 passed",
+    "corepack pnpm --filter @bonbon/sidecar test -> 22/22 passed",
+    "corepack pnpm test -> 117/117 passed",
+    "corepack pnpm typecheck; corepack pnpm lint; sidecar typecheck/lint -> passed",
+    "cd src-tauri && cargo test --lib --offline -> 47/47 passed",
+    "cd src-tauri && cargo check --lib --offline -> passed",
+    "rustfmt --check, git diff --check, git show --check -> passed",
+    "bundled entrypoint HEALTH JSONL smoke -> correlated stdout response"
   ],
   "evidence": [
-    "docs/decisions/ADR-003-sidecar.md",
-    "scripts/build-sidecar.mjs",
-    "scripts/build-sidecar.entry.ts",
-    "scripts/build-sidecar.test.mjs",
-    "sidecar/package.json",
-    "src-tauri/tauri.conf.json",
-    ".openbot/reports/P04-T03.md",
-    "docs/audits/P04-T03-sidecar-qa-acceptance.md",
-    "Linus code review -> PASS (reply 44344809-3151-4859-82fd-c0ddd62a8f7d; review artifact P04-T03_DIFFERENTIAL_REVIEW_2026-11-18.md)",
-    "Vera QA acceptance verification -> PASS (reply 134cc0e5-fa69-43bf-885b-af72b1e2dfeb; audit docs/audits/P04-T03-sidecar-qa-acceptance.md)"
+    "P04-T02 DONE; P04-T03 DONE; P02-T04 DONE",
+    "Linus review request dc021a66-d260-4bf7-9e04-2fd3fc49d696 pending; Vera QA follows Linus PASS",
+    "Narrow integration scope expansion for src-tauri/src/lib.rs and scripts/build-sidecar.entry.ts confirmed by Ada after recording in TASKS.json"
   ],
-  "next_task": "P04-T04",
+  "next_task": "P04-T05",
   "blocker": null
 }
