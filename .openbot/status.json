@@ -41,8 +41,8 @@
   ],
   "evidence": [
     "P04-T02 DONE; P04-T03 DONE; P02-T04 DONE",
-    "Linus review request dc021a66-d260-4bf7-9e04-2fd3fc49d696 pending; Vera QA follows Linus PASS",
-    "Narrow integration scope expansion for src-tauri/src/lib.rs and scripts/build-sidecar.entry.ts confirmed by Ada after recording in TASKS.json"
+    "Approved scope amendment commit cb5651668bc1c7c1fc432040c8ac8f03566c5580 records only src-tauri/src/lib.rs and scripts/build-sidecar.entry.ts integration additions",
+    "Linus review request 760e61fb-19c4-49f1-922f-6291fcdb545d pending for implementation fcad4f84, evidence d87579d, and scope amendment cb56516; earlier request dc021a66-d260-4bf7-9e04-2fd3fc49d696 superseded; Vera QA follows Linus PASS"
   ],
   "next_task": "P04-T05",
   "blocker": null

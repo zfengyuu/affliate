@@ -747,8 +747,9 @@
         "P04-T02 dependency verified DONE",
         "P04-T03 dependency verified DONE (closure commit a4c52528c0cf88a0b29300b595f2fa6c1ecb883d)",
         "P02-T04 dependency verified DONE",
-        "Implementation commit fcad4f84f773db8308436686c874010747bfbf34",
-        "Linus review request dc021a66-d260-4bf7-9e04-2fd3fc49d696 pending; task remains IN_PROGRESS"
+        "Implementation commit fcad4f84f773db8308436686c874010747bfbf34; evidence commit d87579d7d750d05ac57f10afdad4b017346bd9e2",
+        "Approved narrow scope amendment commit cb5651668bc1c7c1fc432040c8ac8f03566c5580 (TASKS.json only)",
+        "Linus review request 760e61fb-19c4-49f1-922f-6291fcdb545d pending for implementation, evidence, and scope amendment; earlier request dc021a66-d260-4bf7-9e04-2fd3fc49d696 superseded; task remains IN_PROGRESS"
       ],
       "blocker": null
     },
