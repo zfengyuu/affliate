@@ -158,6 +158,7 @@ export function GroupsPage() {
     setStatusMessage("");
     try {
       const updated = await tauriClient.setGroupPermission({
+        account_id: group.account_id,
         group_id: group.group_id,
         role: draft.role,
         enabled: draft.enabled,
@@ -384,7 +385,9 @@ export function GroupsPage() {
                         </div>
                         {group.authorized_at ? (
                           <p className="text-xs text-muted-foreground">
-                            Đã ghi nhận lý do cấp quyền: {group.authorized_at}
+                            Vai trò được cấp lúc: {new Date(
+                              group.authorized_at,
+                            ).toLocaleString("vi-VN")}
                           </p>
                         ) : null}
                       </div>

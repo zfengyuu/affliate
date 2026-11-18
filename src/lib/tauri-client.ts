@@ -49,7 +49,7 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
   [TAURI_COMMANDS.LOGOUT_ACCOUNT]: z.object({ account_id: id }),
   [TAURI_COMMANDS.SYNC_GROUPS]: z.object({ account_id: id }),
   [TAURI_COMMANDS.LIST_GROUPS]: z.object({ account_id: id.optional(), role: groupRole.optional() }),
-  [TAURI_COMMANDS.SET_GROUP_PERMISSION]: z.object({ group_id: id, role: groupRole, enabled: z.boolean(), notes: z.string().max(2000).optional() }),
+  [TAURI_COMMANDS.SET_GROUP_PERMISSION]: z.object({ account_id: id, group_id: id, role: groupRole, enabled: z.boolean(), notes: z.string().max(2000).optional() }),
   [TAURI_COMMANDS.LIST_ROUTES]: z.undefined(),
   [TAURI_COMMANDS.SAVE_ROUTE]: route.omit({ created_at: true, updated_at: true }).extend({ id: id.optional() }),
   [TAURI_COMMANDS.DELETE_ROUTE]: z.object({ id }),

@@ -29,6 +29,46 @@ describe('typed Tauri client', () => {
     expect(invoke).not.toHaveBeenCalled()
   })
 
+  it('requires account-scoped targeting when granting a group permission', async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      id: 'row-b',
+      channel: 'MOCK',
+      account_id: 'account-b',
+      group_id: 'shared-group-id',
+      group_name: 'Second account group',
+      role: 'SOURCE',
+      enabled: true,
+      authorized_at: '2026-11-18T10:05:00Z',
+      notes: 'The owner approved source intake',
+    })
+    const client = createTauriClient(invoke, () => true)
+
+    await expect(client.setGroupPermission({
+      account_id: 'account-b',
+      group_id: 'shared-group-id',
+      role: 'SOURCE',
+      enabled: true,
+      notes: 'The owner approved source intake',
+    })).resolves.toMatchObject({ account_id: 'account-b', group_id: 'shared-group-id' })
+    expect(invoke).toHaveBeenCalledWith(TAURI_COMMANDS.SET_GROUP_PERMISSION, {
+      request: {
+        account_id: 'account-b',
+        group_id: 'shared-group-id',
+        role: 'SOURCE',
+        enabled: true,
+        notes: 'The owner approved source intake',
+      },
+    })
+
+    await expect(client.setGroupPermission({
+      group_id: 'shared-group-id',
+      role: 'SOURCE',
+      enabled: true,
+      notes: 'The owner approved source intake',
+    } as never)).rejects.toThrow()
+    expect(invoke).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects malformed backend DTOs at runtime', async () => {
     const client = createTauriClient(vi.fn().mockResolvedValue({ schema_version: 1 }), () => true)
 

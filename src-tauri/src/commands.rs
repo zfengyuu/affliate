@@ -396,6 +396,7 @@ pub async fn list_groups(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetGroupPermissionRequest {
+    account_id: String,
     group_id: String,
     role: String,
     enabled: bool,
@@ -407,6 +408,14 @@ pub async fn set_group_permission(
     request: SetGroupPermissionRequest,
     db: State<'_, SqlitePool>,
 ) -> IpcResult<Value> {
+    set_group_permission_inner(&db, request).await
+}
+
+async fn set_group_permission_inner(
+    db: &SqlitePool,
+    request: SetGroupPermissionRequest,
+) -> IpcResult<Value> {
+    validate_id(&request.account_id)?;
     validate_id(&request.group_id)?;
     validate_enum(
         &request.role,
@@ -438,12 +447,15 @@ pub async fn set_group_permission(
             "Không thể bật nhóm khi vai trò là chưa được cấp quyền.",
         ));
     }
-    let rows =
-        sqlx::query("SELECT id FROM group_permissions WHERE group_id = ? ORDER BY id LIMIT 2")
-            .bind(&request.group_id)
-            .fetch_all(&*db)
-            .await
-            .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể tìm nhóm.", false))?;
+    let rows = sqlx::query(
+        "SELECT id FROM group_permissions WHERE account_id = ? AND group_id = ? \
+         ORDER BY id LIMIT 2",
+    )
+    .bind(&request.account_id)
+    .bind(&request.group_id)
+    .fetch_all(db)
+    .await
+    .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể tìm nhóm.", false))?;
     if rows.len() != 1 {
         return Err(AppError::validation(if rows.is_empty() {
             "Không tìm thấy nhóm."
@@ -454,7 +466,7 @@ pub async fn set_group_permission(
     let id: String = rows[0]
         .try_get("id")
         .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc nhóm.", false))?;
-    let repo = GroupRepository::new((*db).clone());
+    let repo = GroupRepository::new(db.clone());
     let current = repo
         .get(&id)
         .await
@@ -1308,6 +1320,85 @@ mod tests {
             assert_eq!(
                 long.expect_err("oversized input must be rejected").code,
                 "VALIDATION_FAILED"
+            );
+        });
+    }
+
+    #[test]
+    fn group_permission_update_targets_the_account_scoped_group() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let accounts = AccountRepository::new(database.pool.clone());
+            for id in ["account-a", "account-b"] {
+                accounts
+                    .create(crate::db::repositories::NewAccount {
+                        id: id.to_owned(),
+                        channel: crate::db::repositories::ChannelType::Mock,
+                        external_account_id: None,
+                        display_name: "Mock test account".to_owned(),
+                        status: AccountStatus::Disconnected,
+                        is_test_account: true,
+                        secret_ref: None,
+                        last_heartbeat: None,
+                        last_error: None,
+                    })
+                    .await
+                    .expect("create isolated mock account");
+            }
+
+            let groups = GroupRepository::new(database.pool.clone());
+            for (id, account_id, name) in [
+                ("row-a", "account-a", "First account group"),
+                ("row-b", "account-b", "Second account group"),
+            ] {
+                groups
+                    .create(crate::db::repositories::NewGroupPermission {
+                        id: id.to_owned(),
+                        channel: crate::db::repositories::ChannelType::Mock,
+                        account_id: account_id.to_owned(),
+                        group_id: "shared-group-id".to_owned(),
+                        group_name: name.to_owned(),
+                        role: GroupRole::Unauthorized,
+                        enabled: false,
+                        authorized_at: None,
+                        notes: None,
+                    })
+                    .await
+                    .expect("create same provider group ID under separate accounts");
+            }
+
+            let response = set_group_permission_inner(
+                &database.pool,
+                SetGroupPermissionRequest {
+                    account_id: "account-b".to_owned(),
+                    group_id: "shared-group-id".to_owned(),
+                    role: "SOURCE".to_owned(),
+                    enabled: true,
+                    notes: Some("The owner approved source intake".to_owned()),
+                },
+            )
+            .await
+            .expect("update only the requested account's group");
+            assert_eq!(response["account_id"], "account-b");
+
+            let first = groups
+                .get("row-a")
+                .await
+                .expect("read first account group")
+                .expect("first group exists");
+            assert_eq!(first.role, GroupRole::Unauthorized);
+            assert!(!first.enabled);
+
+            let second = groups
+                .get("row-b")
+                .await
+                .expect("read second account group")
+                .expect("second group exists");
+            assert_eq!(second.role, GroupRole::Source);
+            assert!(second.enabled);
+            assert_eq!(
+                second.notes.as_deref(),
+                Some("The owner approved source intake")
             );
         });
     }

@@ -117,6 +117,7 @@ describe("GroupsPage", () => {
 
     await waitFor(() =>
       expect(tauriClient.setGroupPermission).toHaveBeenCalledWith({
+        account_id: account.id,
         group_id: "external-group-1",
         role: "SOURCE",
         enabled: true,
@@ -127,6 +128,7 @@ describe("GroupsPage", () => {
       await screen.findByText("Đã lưu quyền cho nhóm Community."),
     ).toBeTruthy();
     expect(screen.getByText("Đang được phép sử dụng")).toBeTruthy();
+    expect(screen.getByText(/Vai trò được cấp lúc:/)).toBeTruthy();
   });
 
   it("shows connector unavailability without replacing the saved group list", async () => {

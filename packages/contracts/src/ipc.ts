@@ -115,7 +115,13 @@ export interface IpcCommandSchema {
     response: GroupPermission[];
   };
   [TAURI_COMMANDS.SET_GROUP_PERMISSION]: {
-    request: { group_id: string; role: GroupRole; enabled: boolean; notes?: string };
+    request: {
+      account_id: string;
+      group_id: string;
+      role: GroupRole;
+      enabled: boolean;
+      notes?: string;
+    };
     response: GroupPermission;
   };
   [TAURI_COMMANDS.LIST_ROUTES]: {
