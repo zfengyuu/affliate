@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-18T21:28:13+07:00",
+  "last_updated": "2026-11-18T21:29:39+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -705,7 +705,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-18T20:48:30+07:00",
       "finished_at": null,
-      "commit": "faa898385cd0601f62388a1dbb51c8f2fda2d965",
+      "commit": "4bd03b0b9c52ef5ef417f797e2aafcbe8514ade4",
       "test_results": [
         "node scripts/build-sidecar.mjs -> PASS (arm64 108MB, x64 111MB dev binaries produced, dynamic path resolution, isolated PATH smoke test)",
         "node --test scripts/build-sidecar.test.mjs -> PASS: 6/6 tests (binary existence, isolated execution, CLI flags, x64 Mach-O & NODE_SEA check, Tauri externalBin and build hooks, live Tauri dev launch)",
@@ -796,7 +796,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-18T21:24:07+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "60b5cfff94026c5576632246e364de91b0d5abd5",
       "test_results": [
         "corepack pnpm@11.1.2 -r test -> PASS: contracts 8/8, sidecar 11/11, affiliate-core 50/50; 3 of 4 workspace projects",
         "corepack pnpm --filter @bonbon/contracts test -> PASS: 8/8",
@@ -812,7 +812,9 @@
         "sidecar/src/adapters/zalo-gmf/webhook-signature.test.mjs",
         ".openbot/reports/P04-T09.md",
         "P04-T01 dependency verified DONE",
-        "Official Zalo OA / developer source URLs and access notes recorded in ZALO_GMF.md"
+        "Official Zalo OA / developer source URLs and access notes recorded in ZALO_GMF.md",
+        "Commit 60b5cfff94026c5576632246e364de91b0d5abd5 (P04-T09 scoped)",
+        "Linus review request 192dc3cc-bf8f-4d56-b2cf-6b9e094f7a54 -> pending"
       ],
       "blocker": null
     },
