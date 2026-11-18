@@ -750,7 +750,8 @@
         "Implementation commit fcad4f84f773db8308436686c874010747bfbf34; evidence commit d87579d7d750d05ac57f10afdad4b017346bd9e2",
         "Approved narrow scope amendment commit cb5651668bc1c7c1fc432040c8ac8f03566c5580 (TASKS.json only)",
         "Linus initial review dc021a66-d260-4bf7-9e04-2fd3fc49d696 -> NOT PASS (reply 7c1343d1-5d26-402d-8490-614d86228dbc), expecting provider wiring outside P04-T04 scope",
-        "Expanded Linus review 760e61fb-19c4-49f1-922f-6291fcdb545d -> PASS (reply 90b62b80-b69f-4158-a6ec-a2432ce0e110) for implementation, evidence, and scope amendment; Vera QA pending; task remains IN_PROGRESS"
+        "Expanded Linus review 760e61fb-19c4-49f1-922f-6291fcdb545d -> PASS (reply 90b62b80-b69f-4158-a6ec-a2432ce0e110) for implementation, evidence, and scope amendment",
+        "Vera QA request 749555b4-331b-49c3-bc82-159a39819617 pending; task remains IN_PROGRESS"
       ],
       "blocker": null
     },
