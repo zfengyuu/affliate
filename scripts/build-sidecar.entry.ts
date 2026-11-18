@@ -1,6 +1,8 @@
 import { Zalo, ZaloApiError } from 'zca-js';
 import { WebSocket } from 'ws';
 import QRCode from 'qrcode';
+import { createRpcDispatcher } from '../sidecar/src/transport/dispatcher.js';
+import { runStdioTransport } from '../sidecar/src/transport/stdio.js';
 
 export interface SmokeResult {
   status: 'ok' | 'error';
@@ -56,15 +58,22 @@ async function main() {
   }
 
   if (args.includes('--help') || args.includes('-h')) {
-    console.log('BonBon Automation Sidecar (Feasibility Spike)');
+    console.log('BonBon Automation Sidecar');
     console.log('Usage: sidecar [options]');
     console.log('  --smoke     Run smoke check for zca-js, ws, qrcode');
+    console.log('  --ipc-jsonl Serve bounded JSONL IPC on stdin/stdout');
     console.log('  --version   Print sidecar version');
     console.log('  --help      Print this help message');
     process.exit(0);
   }
 
   try {
+    if (args.includes('--ipc-jsonl')) {
+      const dispatcher = createRpcDispatcher({ resolve: () => undefined });
+      await runStdioTransport(dispatcher);
+      return;
+    }
+
     const result = await runSmokeCheck();
     console.log(JSON.stringify(result));
     process.exit(0);

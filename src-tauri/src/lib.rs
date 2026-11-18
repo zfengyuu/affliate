@@ -11,6 +11,8 @@ pub mod groups;
 #[cfg(desktop)]
 pub mod security;
 #[cfg(desktop)]
+pub mod sidecar;
+#[cfg(desktop)]
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -84,6 +86,29 @@ pub fn run() {
                 backup::start_retention_scheduler(database.clone());
                 app.manage(database);
                 app.manage(security::SecretService::platform());
+
+                let executable = resolve_sidecar_executable(app.handle())?;
+                let mut config = sidecar::SidecarConfig::new(executable);
+                config.args.push("--ipc-jsonl".into());
+                let manager = std::sync::Arc::new(
+                    sidecar::SidecarManager::spawn(config).map_err(std::io::Error::other)?,
+                );
+                let shutdown_manager = manager.clone();
+                app.handle()
+                    .state::<desktop::DesktopState>()
+                    .shutdown
+                    .register_worker(move || {
+                        let manager = shutdown_manager.clone();
+                        async move {
+                            tauri::async_runtime::spawn_blocking(move || manager.stop())
+                                .await
+                                .map_err(|error| error.to_string())?
+                                .map_err(|error| error.to_string())
+                        }
+                    })
+                    .map_err(std::io::Error::other)?;
+                app.manage(sidecar::SidecarState(manager.handle()));
+                app.manage(manager);
             }
 
             #[cfg(desktop)]
@@ -117,4 +142,48 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(desktop)]
+fn resolve_sidecar_executable(
+    app: &tauri::AppHandle,
+) -> Result<std::path::PathBuf, std::io::Error> {
+    let target_suffix = match std::env::consts::OS {
+        "macos" => "apple-darwin",
+        "linux" => "unknown-linux-gnu",
+        "windows" => "pc-windows-msvc",
+        _ => "unknown",
+    };
+    let binary_name = format!("sidecar-{}-{target_suffix}", std::env::consts::ARCH);
+    let mut candidates = Vec::new();
+
+    if let Some(path) = std::env::var_os("BONBON_SIDECAR_PATH") {
+        candidates.push(std::path::PathBuf::from(path));
+    }
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(parent) = executable.parent() {
+            candidates.push(parent.join(&binary_name));
+            candidates.push(parent.join("sidecar"));
+        }
+    }
+    if let Ok(resources) = app.path().resource_dir() {
+        candidates.push(resources.join(&binary_name));
+        candidates.push(resources.join("binaries").join(&binary_name));
+        candidates.push(resources.join("sidecar"));
+    }
+    candidates.push(
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries")
+            .join(&binary_name),
+    );
+
+    candidates
+        .into_iter()
+        .find(|path| path.is_file())
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("bundled sidecar executable was not found ({binary_name})"),
+            )
+        })
 }

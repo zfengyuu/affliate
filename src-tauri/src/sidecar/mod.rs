@@ -1,0 +1,647 @@
+//! Bounded JSONL process transport for the Node sidecar.
+//!
+//! The host owns durable jobs in SQLite. The child process receives individual RPC frames only;
+//! a process restart never removes or retries a queued database job implicitly.
+
+mod protocol;
+
+use std::{
+    collections::{HashMap, HashSet},
+    ffi::OsString,
+    io::{self, BufRead, BufReader, Read, Write},
+    path::PathBuf,
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError},
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use protocol::{DEFAULT_MAX_FRAME_BYTES, RpcRequest, RpcResponse, SidecarMessage, decode_message};
+use serde_json::Value;
+
+pub use protocol::{
+    ProtocolError, RpcError, RpcRequest as SidecarRequest, RpcResponse as SidecarResponse,
+};
+
+const DEFAULT_MAX_PENDING: usize = 64;
+const DEFAULT_MAX_EVENTS: usize = 128;
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+const DEFAULT_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
+const DEFAULT_RESTART_DELAY: Duration = Duration::from_millis(250);
+const DEFAULT_STOP_TIMEOUT: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Clone)]
+pub enum SidecarError {
+    Io(String),
+    Unavailable,
+    Backpressure,
+    Timeout,
+    Stopped,
+    Protocol(ProtocolError),
+    Response(String),
+}
+
+impl std::fmt::Display for SidecarError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(message) => write!(formatter, "sidecar I/O failed: {message}"),
+            Self::Unavailable => formatter.write_str("sidecar is unavailable"),
+            Self::Backpressure => formatter.write_str("sidecar request queue is full"),
+            Self::Timeout => {
+                formatter.write_str("sidecar request timed out; outcome may be unknown")
+            }
+            Self::Stopped => formatter.write_str("sidecar manager has stopped"),
+            Self::Protocol(error) => write!(formatter, "sidecar protocol error: {error}"),
+            Self::Response(message) => write!(formatter, "sidecar returned an error: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for SidecarError {}
+
+#[derive(Debug, Clone)]
+pub struct SidecarConfig {
+    pub executable: PathBuf,
+    pub args: Vec<OsString>,
+    pub environment: Vec<(OsString, OsString)>,
+    pub max_frame_bytes: usize,
+    pub max_pending: usize,
+    pub max_events: usize,
+    pub request_timeout: Duration,
+    pub heartbeat_interval: Duration,
+    pub restart_delay: Duration,
+    pub stop_timeout: Duration,
+}
+
+impl SidecarConfig {
+    pub fn new(executable: impl Into<PathBuf>) -> Self {
+        Self {
+            executable: executable.into(),
+            args: Vec::new(),
+            environment: Vec::new(),
+            max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
+            max_pending: DEFAULT_MAX_PENDING,
+            max_events: DEFAULT_MAX_EVENTS,
+            request_timeout: DEFAULT_REQUEST_TIMEOUT,
+            heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL,
+            restart_delay: DEFAULT_RESTART_DELAY,
+            stop_timeout: DEFAULT_STOP_TIMEOUT,
+        }
+    }
+}
+
+struct PendingCall {
+    response: SyncSender<Result<RpcResponse, SidecarError>>,
+}
+
+enum WriterCommand {
+    Frame(Vec<u8>),
+    Stop,
+}
+
+struct Session {
+    generation: u64,
+    writer: SyncSender<WriterCommand>,
+    pending: Mutex<HashMap<String, PendingCall>>,
+    expired: Mutex<HashSet<String>>,
+    max_pending: usize,
+    max_frame_bytes: usize,
+    fatal: SyncSender<SidecarError>,
+}
+
+struct Shared {
+    current: Mutex<Option<Arc<Session>>>,
+    events_tx: SyncSender<Value>,
+    events_rx: Mutex<Receiver<Value>>,
+    stopping: AtomicBool,
+    last_heartbeat: Mutex<Option<Instant>>,
+    config: SidecarConfig,
+    generation: AtomicU64,
+}
+
+pub struct SidecarManager {
+    shared: Arc<Shared>,
+    supervisor: Mutex<Option<JoinHandle<()>>>,
+    heartbeat: Mutex<Option<JoinHandle<()>>>,
+}
+
+#[derive(Clone)]
+pub struct SidecarHandle {
+    shared: Arc<Shared>,
+}
+
+/// Request handle managed by the desktop app after the child process starts.
+pub struct SidecarState(pub SidecarHandle);
+
+struct Runtime {
+    child: Child,
+    session: Arc<Session>,
+    fatal: Receiver<SidecarError>,
+}
+
+impl SidecarManager {
+    /// Spawn the child and start its monitor. A child that exits unexpectedly is reaped and
+    /// relaunched; outstanding calls fail and are never replayed automatically.
+    pub fn spawn(config: SidecarConfig) -> Result<Self, SidecarError> {
+        if config.max_frame_bytes < 128 || config.max_pending < 2 || config.max_events == 0 {
+            return Err(SidecarError::Response("invalid sidecar limits".to_owned()));
+        }
+        let (events_tx, events_rx) = mpsc::sync_channel(config.max_events);
+        let shared = Arc::new(Shared {
+            current: Mutex::new(None),
+            events_tx,
+            events_rx: Mutex::new(events_rx),
+            stopping: AtomicBool::new(false),
+            last_heartbeat: Mutex::new(None),
+            config,
+            generation: AtomicU64::new(0),
+        });
+
+        let runtime = launch_child(&shared)?;
+        *shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)? = Some(runtime.session.clone());
+        let supervisor_shared = shared.clone();
+        let supervisor = thread::Builder::new()
+            .name("bonbon-sidecar-supervisor".to_owned())
+            .spawn(move || supervise(supervisor_shared, runtime))
+            .map_err(|error| SidecarError::Io(error.to_string()))?;
+        let heartbeat_shared = shared.clone();
+        let heartbeat = thread::Builder::new()
+            .name("bonbon-sidecar-heartbeat".to_owned())
+            .spawn(move || heartbeat_loop(heartbeat_shared))
+            .map_err(|error| SidecarError::Io(error.to_string()))?;
+
+        Ok(Self {
+            shared,
+            supervisor: Mutex::new(Some(supervisor)),
+            heartbeat: Mutex::new(Some(heartbeat)),
+        })
+    }
+
+    pub fn handle(&self) -> SidecarHandle {
+        SidecarHandle {
+            shared: self.shared.clone(),
+        }
+    }
+
+    pub fn stop(&self) -> Result<(), SidecarError> {
+        if !self.shared.stopping.swap(true, Ordering::AcqRel) {
+            if let Some(session) = self
+                .shared
+                .current
+                .lock()
+                .map_err(|_| SidecarError::Unavailable)?
+                .as_ref()
+            {
+                let _ = session.writer.try_send(WriterCommand::Stop);
+            }
+        }
+        if let Some(heartbeat) = self
+            .heartbeat
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?
+            .take()
+        {
+            heartbeat.join().map_err(|_| SidecarError::Unavailable)?;
+        }
+        if let Some(supervisor) = self
+            .supervisor
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?
+            .take()
+        {
+            supervisor.join().map_err(|_| SidecarError::Unavailable)?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for SidecarManager {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}
+
+impl SidecarHandle {
+    pub fn request(
+        &self,
+        operation: &str,
+        account_id: Option<&str>,
+        channel: Option<&str>,
+        payload: Value,
+        timeout: Option<Duration>,
+    ) -> Result<RpcResponse, SidecarError> {
+        if self.shared.stopping.load(Ordering::Acquire) {
+            return Err(SidecarError::Stopped);
+        }
+        let session = self
+            .shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?
+            .clone()
+            .ok_or(SidecarError::Unavailable)?;
+        let request = RpcRequest::new(operation, account_id, channel, payload);
+        let frame = request
+            .encode(session.max_frame_bytes)
+            .map_err(SidecarError::Protocol)?;
+        let (response_tx, response_rx) = mpsc::sync_channel(1);
+
+        {
+            let mut pending = session
+                .pending
+                .lock()
+                .map_err(|_| SidecarError::Unavailable)?;
+            let pending_limit = if operation == "HEALTH" {
+                session.max_pending
+            } else {
+                session.max_pending - 1 // Reserve one queue slot for a liveness probe.
+            };
+            if pending.len() >= pending_limit {
+                return Err(SidecarError::Backpressure);
+            }
+            pending.insert(
+                request.id.clone(),
+                PendingCall {
+                    response: response_tx,
+                },
+            );
+        }
+
+        match session.writer.try_send(WriterCommand::Frame(frame)) {
+            Ok(()) => {}
+            Err(TrySendError::Full(_)) => {
+                session
+                    .pending
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| map.remove(&request.id));
+                return Err(SidecarError::Backpressure);
+            }
+            Err(TrySendError::Disconnected(_)) => {
+                session
+                    .pending
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| map.remove(&request.id));
+                return Err(SidecarError::Unavailable);
+            }
+        }
+
+        let wait = timeout.unwrap_or(self.shared.config.request_timeout);
+        match response_rx.recv_timeout(wait) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => {
+                if let Ok(mut pending) = session.pending.lock() {
+                    pending.remove(&request.id);
+                }
+                if let Ok(mut expired) = session.expired.lock() {
+                    if expired.len() >= session.max_pending * 4 {
+                        expired.clear();
+                    }
+                    expired.insert(request.id);
+                }
+                Err(SidecarError::Timeout)
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(SidecarError::Unavailable),
+        }
+    }
+
+    /// Performs an explicit HEALTH RPC and records its successful monotonic timestamp.
+    pub fn heartbeat(&self) -> Result<RpcResponse, SidecarError> {
+        let response = self.request(
+            "HEALTH",
+            None,
+            None,
+            Value::Object(Default::default()),
+            None,
+        )?;
+        if response.ok {
+            if let Ok(mut last) = self.shared.last_heartbeat.lock() {
+                *last = Some(Instant::now());
+            }
+        }
+        Ok(response)
+    }
+
+    pub fn last_heartbeat(&self) -> Option<Instant> {
+        self.shared
+            .last_heartbeat
+            .lock()
+            .ok()
+            .and_then(|value| *value)
+    }
+
+    pub fn recv_event(&self, timeout: Duration) -> Result<Value, SidecarError> {
+        let receiver = self
+            .shared
+            .events_rx
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?;
+        receiver.recv_timeout(timeout).map_err(|error| match error {
+            RecvTimeoutError::Timeout => SidecarError::Timeout,
+            RecvTimeoutError::Disconnected => SidecarError::Unavailable,
+        })
+    }
+
+    pub fn heartbeat_interval(&self) -> Duration {
+        self.shared.config.heartbeat_interval
+    }
+}
+
+fn launch_child(shared: &Arc<Shared>) -> Result<Runtime, SidecarError> {
+    let mut command = Command::new(&shared.config.executable);
+    command
+        .args(&shared.config.args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (key, value) in &shared.config.environment {
+        command.env(key, value);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|error| SidecarError::Io(error.to_string()))?;
+    let stdin = child.stdin.take().ok_or(SidecarError::Unavailable)?;
+    let stdout = child.stdout.take().ok_or(SidecarError::Unavailable)?;
+    if let Some(stderr) = child.stderr.take() {
+        thread::Builder::new()
+            .name("bonbon-sidecar-stderr".to_owned())
+            .spawn(move || {
+                let mut sink = io::sink();
+                let mut reader = BufReader::new(stderr);
+                let _ = io::copy(&mut reader, &mut sink);
+            })
+            .map_err(|error| SidecarError::Io(error.to_string()))?;
+    }
+
+    let generation = shared.generation.fetch_add(1, Ordering::AcqRel) + 1;
+    let (writer_tx, writer_rx) = mpsc::sync_channel(shared.config.max_pending);
+    let (fatal_tx, fatal_rx) = mpsc::sync_channel(1);
+    let session = Arc::new(Session {
+        generation,
+        writer: writer_tx,
+        pending: Mutex::new(HashMap::new()),
+        expired: Mutex::new(HashSet::new()),
+        max_pending: shared.config.max_pending,
+        max_frame_bytes: shared.config.max_frame_bytes,
+        fatal: fatal_tx.clone(),
+    });
+
+    let writer_fatal = fatal_tx.clone();
+    thread::Builder::new()
+        .name(format!("bonbon-sidecar-stdin-{generation}"))
+        .spawn(move || writer_loop(stdin, writer_rx, writer_fatal))
+        .map_err(|error| SidecarError::Io(error.to_string()))?;
+
+    let reader_session = session.clone();
+    let reader_events = shared.events_tx.clone();
+    let reader_fatal = fatal_tx.clone();
+    let max_frame_bytes = shared.config.max_frame_bytes;
+    thread::Builder::new()
+        .name(format!("bonbon-sidecar-stdout-{generation}"))
+        .spawn(move || {
+            reader_loop(
+                stdout,
+                reader_session,
+                reader_events,
+                reader_fatal,
+                max_frame_bytes,
+            )
+        })
+        .map_err(|error| SidecarError::Io(error.to_string()))?;
+
+    Ok(Runtime {
+        child,
+        session,
+        fatal: fatal_rx,
+    })
+}
+
+fn writer_loop(
+    mut stdin: impl Write,
+    receiver: Receiver<WriterCommand>,
+    fatal: SyncSender<SidecarError>,
+) {
+    while let Ok(command) = receiver.recv() {
+        match command {
+            WriterCommand::Frame(frame) => {
+                if let Err(error) = stdin.write_all(&frame).and_then(|_| stdin.flush()) {
+                    let _ = fatal.try_send(SidecarError::Io(error.to_string()));
+                    break;
+                }
+            }
+            WriterCommand::Stop => break,
+        }
+    }
+}
+
+fn heartbeat_loop(shared: Arc<Shared>) {
+    let interval = shared
+        .config
+        .heartbeat_interval
+        .max(Duration::from_millis(50));
+    let handle = SidecarHandle {
+        shared: shared.clone(),
+    };
+    while !shared.stopping.load(Ordering::Acquire) {
+        let started = Instant::now();
+        while !shared.stopping.load(Ordering::Acquire) && started.elapsed() < interval {
+            thread::sleep(
+                Duration::from_millis(50).min(interval.saturating_sub(started.elapsed())),
+            );
+        }
+        if shared.stopping.load(Ordering::Acquire) {
+            break;
+        }
+        if let Err(error) = handle.heartbeat() {
+            if matches!(error, SidecarError::Timeout) {
+                if let Ok(current) = shared.current.lock() {
+                    if let Some(session) = current.as_ref() {
+                        let _ = session.fatal.try_send(SidecarError::Unavailable);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn reader_loop(
+    stdout: impl Read,
+    session: Arc<Session>,
+    events: SyncSender<Value>,
+    fatal: SyncSender<SidecarError>,
+    max_frame_bytes: usize,
+) {
+    let mut reader = BufReader::new(stdout);
+    loop {
+        let frame = match read_limited_line(&mut reader, max_frame_bytes) {
+            Ok(Some(frame)) => frame,
+            Ok(None) => {
+                let _ = fatal.try_send(SidecarError::Unavailable);
+                return;
+            }
+            Err(error) => {
+                let _ = fatal.try_send(SidecarError::Protocol(error));
+                return;
+            }
+        };
+        match decode_message(&frame) {
+            Ok(SidecarMessage::Response(response)) => {
+                let pending = session
+                    .pending
+                    .lock()
+                    .ok()
+                    .and_then(|mut pending| pending.remove(&response.request_id));
+                if let Some(pending) = pending {
+                    let _ = pending.response.send(Ok(response));
+                } else if session
+                    .expired
+                    .lock()
+                    .ok()
+                    .is_some_and(|expired| expired.contains(&response.request_id))
+                {
+                    // Timed-out calls can finish late; their unique IDs are never reused.
+                    continue;
+                } else {
+                    let _ =
+                        fatal.try_send(SidecarError::Protocol(ProtocolError::CorrelationMismatch));
+                    return;
+                }
+            }
+            Ok(SidecarMessage::Event(event)) => {
+                if events.send(event).is_err() {
+                    let _ = fatal.try_send(SidecarError::Unavailable);
+                    return;
+                }
+            }
+            Err(error) => {
+                let _ = fatal.try_send(SidecarError::Protocol(error));
+                return;
+            }
+        }
+    }
+}
+
+fn read_limited_line<R: BufRead>(
+    reader: &mut R,
+    max_frame_bytes: usize,
+) -> Result<Option<Vec<u8>>, ProtocolError> {
+    let mut line = Vec::with_capacity(1024);
+    loop {
+        let available = reader
+            .fill_buf()
+            .map_err(|_| ProtocolError::MalformedJson)?;
+        if available.is_empty() {
+            if line.is_empty() {
+                return Ok(None);
+            }
+            return Err(ProtocolError::MissingNewline);
+        }
+        let newline = available.iter().position(|byte| *byte == b'\n');
+        let take = newline.map_or(available.len(), |index| index + 1);
+        if line.len().saturating_add(take) > max_frame_bytes {
+            return Err(ProtocolError::FrameTooLarge);
+        }
+        line.extend_from_slice(&available[..take]);
+        reader.consume(take);
+        if newline.is_some() {
+            return Ok(Some(line));
+        }
+    }
+}
+
+fn supervise(shared: Arc<Shared>, mut runtime: Runtime) {
+    loop {
+        monitor_runtime(&shared, &mut runtime);
+        if shared.stopping.load(Ordering::Acquire) {
+            break;
+        }
+        thread::sleep(shared.config.restart_delay);
+        if shared.stopping.load(Ordering::Acquire) {
+            break;
+        }
+        match launch_child(&shared) {
+            Ok(restarted) => {
+                if let Ok(mut current) = shared.current.lock() {
+                    *current = Some(restarted.session.clone());
+                }
+                runtime = restarted;
+            }
+            Err(_) => continue,
+        }
+    }
+}
+
+fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) {
+    while !shared.stopping.load(Ordering::Acquire) {
+        if runtime.fatal.try_recv().is_ok() {
+            break;
+        }
+        if matches!(runtime.child.try_wait(), Ok(Some(_)) | Err(_)) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    let _ = runtime.session.writer.try_send(WriterCommand::Stop);
+    let deadline = Instant::now()
+        + if shared.stopping.load(Ordering::Acquire) {
+            shared.config.stop_timeout
+        } else {
+            Duration::ZERO
+        };
+    loop {
+        match runtime.child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
+            Ok(None) => {
+                let _ = runtime.child.kill();
+                let _ = runtime.child.wait();
+                break;
+            }
+            Err(_) => {
+                let _ = runtime.child.kill();
+                let _ = runtime.child.wait();
+                break;
+            }
+        }
+    }
+    clear_session(shared, runtime.session.generation, &runtime.session);
+    fail_pending(
+        &runtime.session,
+        if shared.stopping.load(Ordering::Acquire) {
+            SidecarError::Stopped
+        } else {
+            SidecarError::Unavailable
+        },
+    );
+}
+
+fn clear_session(shared: &Arc<Shared>, generation: u64, session: &Arc<Session>) {
+    if let Ok(mut current) = shared.current.lock() {
+        if current
+            .as_ref()
+            .is_some_and(|active| active.generation == generation)
+        {
+            *current = None;
+        }
+    }
+    fail_pending(session, SidecarError::Unavailable);
+}
+
+fn fail_pending(session: &Arc<Session>, error: SidecarError) {
+    if let Ok(mut pending) = session.pending.lock() {
+        for (_, call) in pending.drain() {
+            let _ = call.response.send(Err(error.clone()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,178 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use uuid::Uuid;
+
+pub const IPC_VERSION: u8 = 1;
+pub const DEFAULT_MAX_FRAME_BYTES: usize = 256 * 1024;
+
+const SECRET_FIELDS: &[&str] = &[
+    "auth",
+    "authorization",
+    "access_token",
+    "api_token",
+    "bot_token",
+    "cookie",
+    "cookies",
+    "password",
+    "qr_payload",
+    "qr_secret",
+    "qrcode",
+    "qrcode_text",
+    "secret",
+    "secret_key",
+    "session_key",
+    "telegram_token",
+    "token",
+    "zalo_cookie",
+];
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpcRequest {
+    pub v: u8,
+    pub id: String,
+    pub op: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    pub sent_at: String,
+    pub payload: Value,
+}
+
+impl RpcRequest {
+    pub fn new(op: &str, account_id: Option<&str>, channel: Option<&str>, payload: Value) -> Self {
+        let sent_at = OffsetDateTime::now_utc()
+            .format(&Rfc3339)
+            .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned());
+        Self {
+            v: IPC_VERSION,
+            id: format!("req_{}", Uuid::new_v4()),
+            op: op.to_owned(),
+            account_id: account_id.map(str::to_owned),
+            channel: channel.map(str::to_owned),
+            sent_at,
+            payload,
+        }
+    }
+
+    pub fn encode(&self, max_frame_bytes: usize) -> Result<Vec<u8>, ProtocolError> {
+        if !matches!(
+            self.op.as_str(),
+            "CONNECT"
+                | "DISCONNECT"
+                | "LIST_GROUPS"
+                | "SEND_MESSAGE"
+                | "HEALTH"
+                | "GET_EPHEMERAL_QR"
+        ) {
+            return Err(ProtocolError::InvalidOperation);
+        }
+        let mut bytes = serde_json::to_vec(self).map_err(|_| ProtocolError::MalformedJson)?;
+        if bytes.len() + 1 > max_frame_bytes {
+            return Err(ProtocolError::FrameTooLarge);
+        }
+        bytes.push(b'\n');
+        Ok(bytes)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpcResponse {
+    pub v: u8,
+    pub request_id: String,
+    pub ok: bool,
+    #[serde(default)]
+    pub result: Option<Value>,
+    #[serde(default)]
+    pub error: Option<RpcError>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpcError {
+    pub code: String,
+    pub message: String,
+    #[serde(default)]
+    pub retryable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProtocolError {
+    MalformedJson,
+    MissingNewline,
+    FrameTooLarge,
+    UnsupportedVersion,
+    InvalidEnvelope,
+    InvalidOperation,
+    SecretField,
+    CorrelationMismatch,
+}
+
+impl std::fmt::Display for ProtocolError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::MalformedJson => "sidecar stdout contained malformed JSON",
+            Self::MissingNewline => "sidecar frame is missing its newline delimiter",
+            Self::FrameTooLarge => "sidecar frame exceeded the configured byte limit",
+            Self::UnsupportedVersion => "sidecar used an unsupported IPC version",
+            Self::InvalidEnvelope => "sidecar response envelope is invalid",
+            Self::InvalidOperation => "IPC request operation is unsupported",
+            Self::SecretField => "sidecar response contained a prohibited secret field",
+            Self::CorrelationMismatch => {
+                "sidecar response request id did not match the pending request"
+            }
+        };
+        formatter.write_str(message)
+    }
+}
+
+impl std::error::Error for ProtocolError {}
+
+#[derive(Debug)]
+pub enum SidecarMessage {
+    Response(RpcResponse),
+    Event(Value),
+}
+
+pub fn decode_message(bytes: &[u8]) -> Result<SidecarMessage, ProtocolError> {
+    if bytes.is_empty() || bytes.last() != Some(&b'\n') {
+        return Err(ProtocolError::MissingNewline);
+    }
+    let value: Value = serde_json::from_slice(&bytes[..bytes.len() - 1])
+        .map_err(|_| ProtocolError::MalformedJson)?;
+    if contains_secret_field(&value) {
+        return Err(ProtocolError::SecretField);
+    }
+    let Some(object) = value.as_object() else {
+        return Err(ProtocolError::InvalidEnvelope);
+    };
+    if object.get("v").and_then(Value::as_u64) != Some(u64::from(IPC_VERSION)) {
+        return Err(ProtocolError::UnsupportedVersion);
+    }
+    if object.get("requestId").and_then(Value::as_str).is_some() {
+        let response: RpcResponse =
+            serde_json::from_value(value).map_err(|_| ProtocolError::InvalidEnvelope)?;
+        return Ok(SidecarMessage::Response(response));
+    }
+    if object.get("eventId").and_then(Value::as_str).is_some() {
+        return Ok(SidecarMessage::Event(value));
+    }
+    Err(ProtocolError::InvalidEnvelope)
+}
+
+pub fn contains_secret_field(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.iter().any(contains_secret_field),
+        Value::Object(fields) => fields.iter().any(|(key, child)| {
+            let normalized = key.to_ascii_lowercase().replace(['_', '-', ' '], "");
+            SECRET_FIELDS
+                .iter()
+                .any(|secret| secret.replace('_', "") == normalized)
+                || contains_secret_field(child)
+        }),
+        _ => false,
+    }
+}
