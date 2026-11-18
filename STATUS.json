@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-18T21:23:05+07:00",
+  "last_updated": "2026-11-18T21:28:13+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -793,12 +793,27 @@
       "blocker": null
     },
     "P04-T09": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-18T21:24:07+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 -r test -> PASS: contracts 8/8, sidecar 11/11, affiliate-core 50/50; 3 of 4 workspace projects",
+        "corepack pnpm --filter @bonbon/contracts test -> PASS: 8/8",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 11/11",
+        "corepack pnpm@11.1.2 -r typecheck -> PASS: all 3 package projects",
+        "corepack pnpm@11.1.2 -r lint -> PASS: all 3 package projects",
+        "P04-T09 source/status checklist -> PASS: 8 official source links; unknowns and decision gate present",
+        "git diff --check -> PASS"
+      ],
+      "evidence": [
+        "docs/research/ZALO_GMF.md",
+        "sidecar/src/adapters/zalo-gmf/webhook-signature.mjs",
+        "sidecar/src/adapters/zalo-gmf/webhook-signature.test.mjs",
+        ".openbot/reports/P04-T09.md",
+        "P04-T01 dependency verified DONE",
+        "Official Zalo OA / developer source URLs and access notes recorded in ZALO_GMF.md"
+      ],
       "blocker": null
     },
     "P04-T10": {
