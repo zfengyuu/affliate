@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-18T21:31:09+07:00",
+  "last_updated": "2026-11-18T23:01:24+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -733,15 +733,17 @@
       "blocker": null
     },
     "P04-T04": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-18T21:48:02+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-18T23:01:24+07:00",
       "commit": "fcad4f84f773db8308436686c874010747bfbf34",
       "test_results": [
         "sidecar transport tests 11/11; sidecar package tests 22/22",
         "root Vitest 117/117; root and sidecar typecheck/lint passed",
         "cargo test --lib --offline 47/47; cargo check --lib --offline passed",
-        "rustfmt, git diff --check, git show --check passed; bundled HEALTH JSONL smoke passed"
+        "rustfmt, git diff --check, git show --check passed; bundled HEALTH JSONL smoke passed",
+        "Vera QA rerun: Rust 47/47, transport 11/11, sidecar 22/22, root 117/117; typecheck/lint, Cargo check, rustfmt, build, packaged HEALTH, and diff/commit checks passed",
+        "Vera isolated timeout/late-response and heartbeat-restart probe passed 2/2; dedicated committed regression tests remain a non-blocking follow-up"
       ],
       "evidence": [
         "P04-T02 dependency verified DONE",
@@ -751,7 +753,8 @@
         "Approved narrow scope amendment commit cb5651668bc1c7c1fc432040c8ac8f03566c5580 (TASKS.json only)",
         "Linus initial review dc021a66-d260-4bf7-9e04-2fd3fc49d696 -> NOT PASS (reply 7c1343d1-5d26-402d-8490-614d86228dbc), expecting provider wiring outside P04-T04 scope",
         "Expanded Linus review 760e61fb-19c4-49f1-922f-6291fcdb545d -> PASS (reply 90b62b80-b69f-4158-a6ec-a2432ce0e110) for implementation, evidence, and scope amendment",
-        "Vera QA request 749555b4-331b-49c3-bc82-159a39819617 pending; task remains IN_PROGRESS"
+        "Vera QA request 749555b4-331b-49c3-bc82-159a39819617 -> PASS (reply 18a006b1-73eb-4694-b99f-a15a25888934)",
+        "QA acceptance report: docs/audits/P04-T04-ipc-qa-acceptance.md; task DONE with timeout/heartbeat regression-test coverage follow-up recorded"
       ],
       "blocker": null
     },
