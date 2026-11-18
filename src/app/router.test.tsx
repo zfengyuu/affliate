@@ -151,4 +151,17 @@ describe("P01-T04 app shell", () => {
       expect(screen.getByRole("textbox", { name: "Tin nhắn của bạn" })).toBeTruthy();
     });
   });
+
+  it("P04-T07: renders the group permission manager at its declared route", async () => {
+    const { router } = renderApp("/groups");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/groups");
+      expect(screen.getByTestId("groups-page")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Nhóm và quyền" }),
+      ).toBeTruthy();
+      expect(screen.getByText("Cần ứng dụng desktop")).toBeTruthy();
+    });
+  });
 });

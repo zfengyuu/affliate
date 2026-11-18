@@ -1,0 +1,21 @@
+{
+  "account_id": "account-group-sync",
+  "pages": [
+    {
+      "request_cursor": null,
+      "groups": [
+        { "group_id": "group-source", "group_name": "Support (refreshed)" },
+        { "group_id": "group-new-1", "group_name": "Announcements" }
+      ],
+      "next_cursor": "page-2"
+    },
+    {
+      "request_cursor": "page-2",
+      "groups": [
+        { "group_id": "group-destination", "group_name": "Campaigns (refreshed)" },
+        { "group_id": "group-new-2", "group_name": "Community" }
+      ],
+      "next_cursor": null
+    }
+  ]
+}

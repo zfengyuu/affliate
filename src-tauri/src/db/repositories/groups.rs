@@ -24,6 +24,12 @@ pub struct GroupPermission {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DiscoveredGroup {
+    pub group_id: String,
+    pub group_name: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NewGroupPermission {
     pub id: String,
     pub channel: ChannelType,
@@ -165,6 +171,12 @@ impl GroupRepository {
         validate_record_id(id)?;
         validate_required_text(&update.group_name, "group name", 200)?;
         validate_optional_text(update.notes.as_deref(), "group notes", 2_000)?;
+        validate_permission(
+            update.role,
+            update.enabled,
+            update.authorized_at.as_ref(),
+            update.notes.as_deref(),
+        )?;
         let sql = format!(
             "UPDATE group_permissions SET group_name = ?, role = ?, enabled = ?, \
              authorized_at = ?, notes = ? WHERE id = ? RETURNING {GROUP_COLUMNS}"
@@ -191,6 +203,60 @@ impl GroupRepository {
             .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() == 1)
     }
+
+    /// Persist a fully fetched discovery result atomically. Existing role, enabled state,
+    /// authorization timestamp, and justification are deliberately left untouched.
+    pub async fn sync_discovered(
+        &self,
+        account_id: &str,
+        channel: ChannelType,
+        discovered: &[DiscoveredGroup],
+    ) -> RepositoryResult<Vec<GroupPermission>> {
+        validate_record_id(account_id)?;
+        for group in discovered {
+            validate_required_text(&group.group_id, "group ID", 512)?;
+            validate_required_text(&group.group_name, "group name", 200)?;
+        }
+
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
+        let account_channel: Option<String> =
+            sqlx::query_scalar("SELECT channel FROM accounts WHERE id = ?")
+                .bind(account_id)
+                .fetch_optional(&mut *transaction)
+                .await
+                .map_err(map_sqlx_error)?;
+        let Some(account_channel) = account_channel else {
+            return Err(RepositoryError::ForeignKeyViolation);
+        };
+        if ChannelType::from_str(&account_channel)? != channel {
+            return Err(RepositoryError::InvalidInput(
+                "group channel must match the linked account channel",
+            ));
+        }
+
+        let sql = format!(
+            "INSERT INTO group_permissions \
+             (id, channel, account_id, group_id, group_name, role, enabled, authorized_at, notes) \
+             VALUES (?, ?, ?, ?, ?, 'UNAUTHORIZED', 0, NULL, NULL) \
+             ON CONFLICT(channel, account_id, group_id) DO UPDATE \
+             SET group_name = excluded.group_name RETURNING {GROUP_COLUMNS}"
+        );
+        let mut synced = Vec::with_capacity(discovered.len());
+        for group in discovered {
+            let row = sqlx::query(&sql)
+                .bind(uuid::Uuid::new_v4().to_string())
+                .bind(channel.as_db_value())
+                .bind(account_id)
+                .bind(&group.group_id)
+                .bind(&group.group_name)
+                .fetch_one(&mut *transaction)
+                .await
+                .map_err(map_sqlx_error)?;
+            synced.push(group_from_row(&row)?);
+        }
+        transaction.commit().await.map_err(map_sqlx_error)?;
+        Ok(synced)
+    }
 }
 
 fn validate_new_group(group: &NewGroupPermission) -> RepositoryResult<()> {
@@ -199,6 +265,35 @@ fn validate_new_group(group: &NewGroupPermission) -> RepositoryResult<()> {
     validate_required_text(&group.group_id, "group ID", 512)?;
     validate_required_text(&group.group_name, "group name", 200)?;
     validate_optional_text(group.notes.as_deref(), "group notes", 2_000)?;
+    validate_permission(
+        group.role,
+        group.enabled,
+        group.authorized_at.as_ref(),
+        group.notes.as_deref(),
+    )?;
+    Ok(())
+}
+
+fn validate_permission(
+    role: GroupRole,
+    enabled: bool,
+    authorized_at: Option<&UtcTimestamp>,
+    notes: Option<&str>,
+) -> RepositoryResult<()> {
+    if role == GroupRole::Unauthorized {
+        if enabled || authorized_at.is_some() {
+            return Err(RepositoryError::InvalidInput(
+                "unauthorized groups cannot be enabled or authorized",
+            ));
+        }
+        return Ok(());
+    }
+
+    if authorized_at.is_none() || notes.is_none_or(|reason| reason.trim().is_empty()) {
+        return Err(RepositoryError::InvalidInput(
+            "group permission requires a timestamp and non-empty justification",
+        ));
+    }
     Ok(())
 }
 

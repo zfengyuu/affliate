@@ -367,11 +367,30 @@ pub async fn list_groups(
         Some(_) => return Err(AppError::validation("Vai trò nhóm không hợp lệ.")),
         None => None,
     };
-    let groups = GroupRepository::new((*db).clone())
-        .list(GroupListFilter { account_id, role }, page(None, None)?)
-        .await
-        .map_err(repo_error)?;
-    Ok(groups.items.into_iter().map(group_json).collect())
+    let repository = GroupRepository::new((*db).clone());
+    let filter = GroupListFilter { account_id, role };
+    let mut offset = 0_u64;
+    let mut result = Vec::new();
+    loop {
+        let groups = repository
+            .list(filter.clone(), page(Some(200), Some(offset))?)
+            .await
+            .map_err(repo_error)?;
+        if groups.has_more && groups.items.is_empty() {
+            return Err(AppError::new(
+                "INTERNAL_ERROR",
+                "Danh sách nhóm đã thay đổi trong lúc tải; hãy thử lại.",
+                true,
+            ));
+        }
+        offset = offset.saturating_add(groups.items.len() as u64);
+        let has_more = groups.has_more;
+        result.extend(groups.items.into_iter().map(group_json));
+        if !has_more {
+            break;
+        }
+    }
+    Ok(result)
 }
 
 #[derive(Deserialize)]
@@ -397,6 +416,28 @@ pub async fn set_group_permission(
     if let Some(notes) = request.notes.as_deref() {
         validate_text(notes, 2_000, "notes")?;
     }
+    let role = parse_group_role(&request.role)?;
+    let justification = if role == GroupRole::Unauthorized {
+        None
+    } else {
+        let Some(reason) = request.notes.as_deref() else {
+            return Err(AppError::validation(
+                "Hãy ghi rõ lý do được phép sử dụng nhóm trước khi cấp quyền.",
+            ));
+        };
+        validate_text(reason, 2_000, "notes")?;
+        if reason.trim().is_empty() {
+            return Err(AppError::validation(
+                "Hãy ghi rõ lý do được phép sử dụng nhóm trước khi cấp quyền.",
+            ));
+        }
+        Some(reason.to_owned())
+    };
+    if role == GroupRole::Unauthorized && request.enabled {
+        return Err(AppError::validation(
+            "Không thể bật nhóm khi vai trò là chưa được cấp quyền.",
+        ));
+    }
     let rows =
         sqlx::query("SELECT id FROM group_permissions WHERE group_id = ? ORDER BY id LIMIT 2")
             .bind(&request.group_id)
@@ -413,7 +454,6 @@ pub async fn set_group_permission(
     let id: String = rows[0]
         .try_get("id")
         .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc nhóm.", false))?;
-    let role = parse_group_role(&request.role)?;
     let repo = GroupRepository::new((*db).clone());
     let current = repo
         .get(&id)
@@ -427,8 +467,12 @@ pub async fn set_group_permission(
                 group_name: current.group_name,
                 role,
                 enabled: request.enabled,
-                authorized_at: current.authorized_at,
-                notes: request.notes,
+                authorized_at: if role == GroupRole::Unauthorized {
+                    None
+                } else {
+                    Some(UtcTimestamp::parse(now_utc()).map_err(repo_error)?)
+                },
+                notes: justification,
             },
         )
         .await

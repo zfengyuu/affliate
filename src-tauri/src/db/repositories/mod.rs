@@ -10,7 +10,8 @@ pub use affiliate_profiles::{
     UpdateAffiliateProfile,
 };
 pub use groups::{
-    GroupListFilter, GroupPermission, GroupRepository, NewGroupPermission, UpdateGroupPermission,
+    DiscoveredGroup, GroupListFilter, GroupPermission, GroupRepository, NewGroupPermission,
+    UpdateGroupPermission,
 };
 pub use settings::{AppSetting, AppSettingsRepository};
 pub use types::{

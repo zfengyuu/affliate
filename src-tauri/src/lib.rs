@@ -7,6 +7,8 @@ pub mod db;
 #[cfg(desktop)]
 mod desktop;
 #[cfg(desktop)]
+pub mod groups;
+#[cfg(desktop)]
 pub mod security;
 #[cfg(desktop)]
 use tauri::Manager;
