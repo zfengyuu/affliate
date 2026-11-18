@@ -1,51 +1,44 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P04-T01",
+  "task_id": "P04-T02",
   "status": "IN_PROGRESS",
-  "started_at": "2026-11-18T19:58:39+07:00",
+  "started_at": "2026-11-18T20:38:26+07:00",
   "finished_at": null,
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Domain contracts and adapter interface contain no ZCA implementation types",
+      "criterion": "Exactly three mock groups are defined across two mock accounts",
       "status": "PASS",
       "evidence": [
-        "packages/contracts/src/channels.ts",
-        "sidecar/src/adapters/types.ts",
-        "provider-specific type scan"
+        "tests/fixtures/chat/groups.json",
+        "fixture shape assertion"
       ]
     },
     {
-      "criterion": "Normalized group/message events carry stable event_id and thread_id",
+      "criterion": "Send definite failure, ambiguous result, disconnect, duplicate events, and send/disconnect race are simulated",
       "status": "PASS",
       "evidence": [
-        "packages/contracts/src/channels.ts",
-        "packages/contracts/tests/contracts.test.ts"
+        "sidecar/src/adapters/mock/mock-adapter.ts",
+        "sidecar/src/adapters/mock/mock-adapter.failure-injection.test.mjs",
+        "sidecar/src/adapters/mock/mock-adapter.integration.test.mjs"
       ]
     },
     {
-      "criterion": "Each adapter command returns a correlated ACK and retry classification is represented",
+      "criterion": "Mock integration E2E and failure injection tests pass with no internet access",
       "status": "PASS",
       "evidence": [
-        "sidecar/src/adapters/types.ts",
-        "sidecar/src/adapters/types.fixture.ts",
-        "packages/contracts/tests/contracts.test.ts"
-      ]
-    },
-    {
-      "criterion": "Contract fixtures, all-package typecheck, lint, and diff checks pass",
-      "status": "PASS",
-      "evidence": [
-        "corepack pnpm -r test",
-        "corepack pnpm -r typecheck",
-        "corepack pnpm -r lint",
-        "git diff --check"
+        "corepack pnpm --filter @bonbon/sidecar test",
+        "offline guarantee test in mock-adapter.failure-injection.test.mjs"
       ]
     }
   ],
   "tests": [
+    {
+      "name": "Mock adapter integration and failure injection",
+      "command": "corepack pnpm --filter @bonbon/sidecar test",
+      "result": "PASS"
+    },
     {
       "name": "Workspace tests",
       "command": "corepack pnpm -r test",
@@ -62,24 +55,25 @@
       "result": "PASS"
     },
     {
-      "name": "Whitespace/diff validation",
+      "name": "Diff check",
       "command": "git diff --check",
       "result": "PASS"
     },
     {
-      "name": "Provider-neutral boundary scan",
-      "command": "python3 provider-specific type scan over packages/contracts/src/channels.ts and sidecar/src/adapters/types.ts",
+      "name": "Fixture shape",
+      "command": "python3 fixture group count assertion",
       "result": "PASS"
     }
   ],
   "evidence": [
-    "packages/contracts/src/channels.ts",
-    "packages/contracts/tests/contracts.test.ts",
-    "sidecar/src/adapters/types.ts",
-    "sidecar/src/adapters/types.fixture.ts",
-    "sidecar/src/adapters/types.test.mjs",
-    ".openbot/reports/P04-T01.md"
+    "sidecar/src/adapters/mock/mock-adapter.ts",
+    "sidecar/src/adapters/mock/mock-adapter.integration.test.mjs",
+    "sidecar/src/adapters/mock/mock-adapter.failure-injection.test.mjs",
+    "tests/fixtures/chat/groups.json",
+    "tests/fixtures/chat/messages.json",
+    "tests/fixtures/chat/failure-injection.json",
+    ".openbot/reports/P04-T02.md"
   ],
-  "next_task": "P04-T02 (after Linus review and Vera QA)",
+  "next_task": "P04-T03 (after Linus review and Vera QA)",
   "blocker": null
 }

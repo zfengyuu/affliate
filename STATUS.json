@@ -598,12 +598,27 @@
       "blocker": null
     },
     "P04-T02": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-18T20:38:26+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 9/9 tests (mock integration, duplicates, failures, disconnect, race, offline guard)",
+        "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 9/9, affiliate-core 50/50; 3 of 4 workspace projects",
+        "corepack pnpm -r typecheck -> PASS: all 3 package projects exited 0",
+        "corepack pnpm -r lint -> PASS: all 3 package projects exited 0",
+        "git diff --check -> PASS",
+        "Fixture shape assertion -> PASS: exactly 3 groups across 2 accounts (2 + 1)"
+      ],
+      "evidence": [
+        "sidecar/src/adapters/mock/mock-adapter.ts",
+        "sidecar/src/adapters/mock/mock-adapter.integration.test.mjs",
+        "sidecar/src/adapters/mock/mock-adapter.failure-injection.test.mjs",
+        "tests/fixtures/chat/groups.json",
+        "tests/fixtures/chat/messages.json",
+        "tests/fixtures/chat/failure-injection.json",
+        ".openbot/reports/P04-T02.md"
+      ],
       "blocker": null
     },
     "P04-T03": {

@@ -1,0 +1,34 @@
+{
+  "scenarios": [
+    {
+      "name": "definite-send-failure",
+      "fault": "FAIL_BEFORE_ACCEPT",
+      "expected_disposition": "SAFE",
+      "expected_outbound_count": 0
+    },
+    {
+      "name": "ambiguous-send-result",
+      "fault": "AMBIGUOUS_AFTER_ACCEPT",
+      "expected_disposition": "UNKNOWN_OUTCOME",
+      "expected_outbound_count": 1
+    },
+    {
+      "name": "disconnect-before-send",
+      "fault": "DISCONNECT",
+      "expected_disposition": "NEVER",
+      "expected_outbound_count": 0
+    },
+    {
+      "name": "duplicate-inbound-delivery",
+      "fault": "DUPLICATE_EVENT",
+      "deliveries": 2,
+      "expected_same_event_id": true
+    },
+    {
+      "name": "disconnect-while-send-ack-is-in-flight",
+      "fault": "DISCONNECT_DURING_ACK",
+      "expected_disposition": "UNKNOWN_OUTCOME",
+      "expected_outbound_count": 1
+    }
+  ]
+}

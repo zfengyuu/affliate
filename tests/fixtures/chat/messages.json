@@ -1,0 +1,35 @@
+[
+  {
+    "account_id": "mock-account-1",
+    "message_id": "fixture-message-001",
+    "thread_key": "deals-thread",
+    "group_id": "mock-group-deals",
+    "sender_id": "mock-sender-1",
+    "sender_name": "Kai",
+    "text": "Fixture deal message",
+    "sent_at": "2026-11-18T10:00:00.000Z",
+    "is_from_self": false
+  },
+  {
+    "account_id": "mock-account-1",
+    "message_id": "fixture-message-002",
+    "thread_key": "support-thread",
+    "group_id": "mock-group-support",
+    "sender_id": "mock-sender-2",
+    "sender_name": "Linh",
+    "text": "Fixture support message",
+    "sent_at": "2026-11-18T10:01:00.000Z",
+    "is_from_self": false
+  },
+  {
+    "account_id": "mock-account-2",
+    "message_id": "fixture-message-003",
+    "thread_key": "team-thread",
+    "group_id": "mock-group-team",
+    "sender_id": "mock-sender-3",
+    "sender_name": "Maya",
+    "text": "Fixture team message",
+    "sent_at": "2026-11-18T10:02:00.000Z",
+    "is_from_self": false
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "account_id": "mock-account-1",
+    "group_id": "mock-group-deals",
+    "name": "Deals",
+    "is_direct": false,
+    "member_count": 12
+  },
+  {
+    "account_id": "mock-account-1",
+    "group_id": "mock-group-support",
+    "name": "Support",
+    "is_direct": false,
+    "member_count": 8
+  },
+  {
+    "account_id": "mock-account-2",
+    "group_id": "mock-group-team",
+    "name": "Team",
+    "is_direct": false,
+    "member_count": 5
+  }
+]
