@@ -819,7 +819,7 @@
         "P04-T01 dependency verified DONE",
         "Official Zalo OA / developer source URLs and access notes recorded in ZALO_GMF.md",
         "Commit 60b5cfff94026c5576632246e364de91b0d5abd5 (P04-T09 scoped)",
-        "Linus review request 192dc3cc-bf8f-4d56-b2cf-6b9e094f7a54 -> pending"
+        "Linus review request 192dc3cc-bf8f-4d56-b2cf-6b9e094f7a54 -> PARTIAL; reply 3e25a9cc-c9d9-45be-b7f7-86df3c82f070 requested report-only traceability correction; recheck pending"
       ],
       "blocker": null
     },
