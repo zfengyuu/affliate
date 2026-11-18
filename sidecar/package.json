@@ -6,9 +6,19 @@
   "scripts": {
     "lint": "eslint --config ../eslint.config.js src",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test"
+    "test": "node --test",
+    "build:sidecar": "node ../scripts/build-sidecar.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0",
+    "zca-js": "^2.3.0"
   },
   "devDependencies": {
+    "@types/qrcode": "^1.5.5",
+    "@types/ws": "^8.5.14",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
     "typescript": "~6.0.2"
   }
 }

@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '..');
+const srcTauriDir = path.join(repoRoot, 'src-tauri');
+const binariesDir = path.join(srcTauriDir, 'binaries');
+const distDir = path.join(repoRoot, 'dist', 'sidecar');
+const cacheDir = path.join(repoRoot, 'node_modules', '.cache', 'node-binaries');
+
+const NODE_VERSION = 'v22.23.0';
+const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
+
+async function ensureDir(dir) {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+function findStaticNodeArm64() {
+  const candidates = [
+    '/Users/phongvudzz/.local/bin/node',
+    '/Users/phongvudzz/.nvm/versions/node/v24.18.0/bin/node',
+    path.join(cacheDir, `node-${NODE_VERSION}-darwin-arm64`, 'bin', 'node'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      try {
+        const otoolOut = execSync(`otool -L "${candidate}"`, { encoding: 'utf-8' });
+        if (!otoolOut.includes('libnode')) {
+          return candidate;
+        }
+      } catch {
+        // ignore and continue
+      }
+    }
+  }
+
+  // If none found locally, download official release
+  const extractDir = path.join(cacheDir, `node-${NODE_VERSION}-darwin-arm64`);
+  ensureDir(cacheDir);
+  console.log(`Downloading official Node.js ${NODE_VERSION} darwin-arm64...`);
+  const tarUrl = `https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-arm64.tar.gz`;
+  execSync(
+    `mkdir -p "${extractDir}" && curl -sSL "${tarUrl}" | tar -xz -C "${extractDir}" --strip-components=1`,
+    { stdio: 'inherit' }
+  );
+  return path.join(extractDir, 'bin', 'node');
+}
+
+function ensureNodeX64() {
+  const binaryPath = path.join(cacheDir, `node-${NODE_VERSION}-darwin-x64`, 'bin', 'node');
+  if (fs.existsSync(binaryPath)) {
+    return binaryPath;
+  }
+
+  const extractDir = path.join(cacheDir, `node-${NODE_VERSION}-darwin-x64`);
+  ensureDir(cacheDir);
+  console.log(`Downloading official Node.js ${NODE_VERSION} darwin-x64...`);
+  const tarUrl = `https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-x64.tar.gz`;
+  execSync(
+    `mkdir -p "${extractDir}" && curl -sSL "${tarUrl}" | tar -xz -C "${extractDir}" --strip-components=1`,
+    { stdio: 'inherit' }
+  );
+  return binaryPath;
+}
+
+function findPostject() {
+  const candidate = path.join(repoRoot, 'sidecar', 'node_modules', '.bin', 'postject');
+  if (fs.existsSync(candidate)) return `"${candidate}"`;
+  return 'pnpm --filter @bonbon/sidecar exec postject';
+}
+
+function findEsbuild() {
+  const candidate = path.join(repoRoot, 'sidecar', 'node_modules', '.bin', 'esbuild');
+  if (fs.existsSync(candidate)) return `"${candidate}"`;
+  return 'pnpm --filter @bonbon/sidecar exec esbuild';
+}
+
+export async function buildSidecar() {
+  console.log('=== Step 1: Bundling sidecar with esbuild ===');
+  await ensureDir(distDir);
+  await ensureDir(binariesDir);
+
+  const entryFile = path.join(__dirname, 'build-sidecar.entry.ts');
+  const bundleFile = path.join(distDir, 'bundle.cjs');
+  const esbuildCmd = findEsbuild();
+
+  execSync(
+    `${esbuildCmd} "${entryFile}" --bundle --platform=node --target=node22 --format=cjs --outfile="${bundleFile}"`,
+    { cwd: repoRoot, stdio: 'inherit' }
+  );
+
+  console.log('=== Step 2: Generating Node SEA preparation blob ===');
+  const seaConfigPath = path.join(distDir, 'sea-config.json');
+  const blobPath = path.join(distDir, 'sea-prep.blob');
+
+  fs.writeFileSync(
+    seaConfigPath,
+    JSON.stringify(
+      {
+        main: bundleFile,
+        output: blobPath,
+        disableExperimentalSEAWarning: true,
+      },
+      null,
+      2
+    )
+  );
+
+  const nodeArm64Base = findStaticNodeArm64();
+  console.log(`Using base Node binary for SEA generation: ${nodeArm64Base}`);
+
+  execSync(`"${nodeArm64Base}" --experimental-sea-config "${seaConfigPath}"`, {
+    cwd: distDir,
+    stdio: 'inherit',
+  });
+
+  const postjectCmd = findPostject();
+
+  console.log('=== Step 3: Packaging aarch64-apple-darwin binary ===');
+  const arm64Binary = path.join(binariesDir, 'sidecar-aarch64-apple-darwin');
+  fs.copyFileSync(nodeArm64Base, arm64Binary);
+  fs.chmodSync(arm64Binary, 0o755);
+
+  try {
+    execSync(`codesign --remove-signature "${arm64Binary}" 2>/dev/null || true`);
+  } catch {
+    // ignore
+  }
+
+  execSync(
+    `${postjectCmd} "${arm64Binary}" NODE_SEA_BLOB "${blobPath}" --sentinel-fuse ${SEA_FUSE} --macho-segment-name NODE_SEA`,
+    { cwd: repoRoot, stdio: 'inherit' }
+  );
+
+  execSync(`codesign --sign - "${arm64Binary}"`, { stdio: 'inherit' });
+  console.log(`Created: ${arm64Binary}`);
+
+  console.log('=== Step 4: Packaging x86_64-apple-darwin binary ===');
+  const nodeX64Base = ensureNodeX64();
+  const x64Binary = path.join(binariesDir, 'sidecar-x86_64-apple-darwin');
+  fs.copyFileSync(nodeX64Base, x64Binary);
+  fs.chmodSync(x64Binary, 0o755);
+
+  try {
+    execSync(`codesign --remove-signature "${x64Binary}" 2>/dev/null || true`);
+  } catch {
+    // ignore
+  }
+
+  execSync(
+    `${postjectCmd} "${x64Binary}" NODE_SEA_BLOB "${blobPath}" --sentinel-fuse ${SEA_FUSE} --macho-segment-name NODE_SEA`,
+    { cwd: repoRoot, stdio: 'inherit' }
+  );
+
+  execSync(`codesign --sign - "${x64Binary}"`, { stdio: 'inherit' });
+  console.log(`Created: ${x64Binary}`);
+
+  console.log('=== Step 5: Verification without global Node ===');
+  // Run arm64 binary in clean environment with isolated PATH
+  const cleanEnvOutput = execSync(`"${arm64Binary}" --smoke`, {
+    env: { PATH: '/usr/bin:/bin' },
+    encoding: 'utf-8',
+  }).trim();
+
+  console.log('Smoke test output (isolated PATH, no global Node):', cleanEnvOutput);
+  const parsed = JSON.parse(cleanEnvOutput);
+  if (parsed.status !== 'ok' || !parsed.modules.zca_js || !parsed.modules.ws || !parsed.modules.qrcode) {
+    throw new Error(`Smoke verification assertion failed: ${cleanEnvOutput}`);
+  }
+
+  // Verify x64 binary header and Mach-O structure
+  const fileOut = execSync(`file "${x64Binary}"`, { encoding: 'utf-8' });
+  console.log('x64 binary type:', fileOut.trim());
+  if (!fileOut.includes('x86_64')) {
+    throw new Error(`x64 binary architecture check failed: ${fileOut}`);
+  }
+
+  const otoolOut = execSync(`otool -l "${x64Binary}" | grep -A 2 NODE_SEA || true`, {
+    encoding: 'utf-8',
+  });
+  if (!otoolOut.includes('NODE_SEA')) {
+    throw new Error(`x64 binary missing NODE_SEA segment: ${otoolOut}`);
+  }
+
+  console.log('✅ Feasibility spike packaging and smoke verification SUCCESS!');
+  return {
+    arm64Binary,
+    x64Binary,
+    parsedSmoke: parsed,
+  };
+}
+
+if (process.argv[1] === __filename) {
+  buildSidecar().catch((err) => {
+    console.error('❌ Build failed:', err);
+    process.exit(1);
+  });
+}

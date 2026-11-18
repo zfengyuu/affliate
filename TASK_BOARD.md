@@ -8,17 +8,17 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P00-T02` **Lập evidence matrix Affinex** (P0); deps: P00-T01; status: `DONE`
 - [x] `P00-T03` **Xác minh toolchain/preset b0** (P0); deps: P00-T01; status: `DONE`
 - [x] `P00-T04` **ADR kiến trúc & threat model** (P0); deps: P00-T01, P00-T03; status: `DONE`
-- [ ] `P00-T05` **Thiết kế schema data + IPC v1** (P0); deps: P00-T04; status: `TODO`
-- [ ] `P00-T06` **Nguyên tắc status sau mỗi task** (P0); deps: P00-T01; status: `IN_PROGRESS`
+- [x] `P00-T05` **Thiết kế schema data + IPC v1** (P0); deps: P00-T04; status: `DONE`
+- [x] `P00-T06` **Nguyên tắc status sau mỗi task** (P0); deps: P00-T01; status: `DONE`
 
 ## P01 — UI+Tauri Foundation
 
-- [ ] `P01-T01` **Khởi tạo shadcn b0 Vite React** (P0); deps: P00-T03, P00-T05; status: `IN_PROGRESS`
-- [ ] `P01-T02` **Thêm Tauri v2 vào Vite** (P0); deps: P01-T01; status: `IN_PROGRESS`
-- [ ] `P01-T03` **Thiết lập workspace, scripts và CI** (P0); deps: P01-T02; status: `TODO`
-- [ ] `P01-T04` **Thiết lập routing và app shell** (P0); deps: P01-T01, P00-T05; status: `TODO`
-- [ ] `P01-T05` **Áp dụng b0 design tokens và component library** (P0); deps: P01-T04; status: `TODO`
-- [ ] `P01-T06` **Mock repositories và seed UI** (P0); deps: P01-T04, P00-T05; status: `IN_PROGRESS`
+- [x] `P01-T01` **Khởi tạo shadcn b0 Vite React** (P0); deps: P00-T03, P00-T05; status: `DONE`
+- [x] `P01-T02` **Thêm Tauri v2 vào Vite** (P0); deps: P01-T01; status: `DONE`
+- [x] `P01-T03` **Thiết lập workspace, scripts và CI** (P0); deps: P01-T02; status: `DONE`
+- [x] `P01-T04` **Thiết lập routing và app shell** (P0); deps: P01-T01, P00-T05; status: `DONE`
+- [x] `P01-T05` **Áp dụng b0 design tokens và component library** (P0); deps: P01-T04; status: `DONE`
+- [x] `P01-T06` **Mock repositories và seed UI** (P0); deps: P01-T04, P00-T05; status: `DONE`
 - [x] `P01-T07` **Desktop UX: app state, tray, single instance** (P0); deps: P01-T02, P01-T04; status: `DONE`
 
 ## P02 — Local Data & Security
@@ -43,13 +43,13 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P04 — Channel Adapters
 
-- [ ] `P04-T01` **Adapter interface & event envelope** (P0); deps: P00-T05, P02-T04; status: `IN_PROGRESS`
-- [ ] `P04-T02` **Mock adapter & simulator** (P0); deps: P04-T01; status: `IN_PROGRESS`
-- [ ] `P04-T03` **Sidecar Node build feasibility spike** (P0); deps: P04-T01, P01-T02; status: `TODO`
+- [x] `P04-T01` **Adapter interface & event envelope** (P0); deps: P00-T05, P02-T04; status: `DONE`
+- [x] `P04-T02` **Mock adapter & simulator** (P0); deps: P04-T01; status: `DONE`
+- [ ] `P04-T03` **Sidecar Node build feasibility spike** (P0); deps: P04-T01, P01-T02; status: `IN_PROGRESS`
 - [ ] `P04-T04` **IPC Rust ↔ sidecar robust** (P0); deps: P04-T02, P04-T03, P02-T04; status: `TODO`
 - [ ] `P04-T05` **Connection lifecycle state machine** (P0); deps: P04-T04, P02-T03; status: `TODO`
 - [ ] `P04-T06` **Connections UI** (P0); deps: P04-T05, P01-T05; status: `TODO`
-- [ ] `P04-T07` **Group sync & permission metadata** (P0); deps: P04-T01, P02-T02; status: `TODO`
+- [ ] `P04-T07` **Group sync & permission metadata** (P0); deps: P04-T01, P02-T02; status: `IN_PROGRESS`
 - [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `TODO`
 - [ ] `P04-T09` **Zalo OA GMF adapter feasibility** (P2); deps: P04-T01; status: `TODO`
 - [ ] `P04-T10` **Telegram Bot API adapter** (P2); deps: P04-T01, P04-T04; status: `TODO`

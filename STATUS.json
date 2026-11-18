@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-17T07:11:48+07:00",
+  "last_updated": "2026-11-18T20:47:42+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -38,7 +38,7 @@
       "status": "DONE",
       "started_at": "2026-11-16T20:28:00+07:00",
       "finished_at": "2026-11-16T20:34:00+07:00",
-      "commit": null,
+      "commit": "aad14152d52a5a4024cc62663710b16610c1ed21",
       "test_results": [
         "python3 .openbot/reports/check_p00_t03.py -> 14/14 checks passed (100%)",
         "Clean clone bootstrap: git clone /Users/phongvudzz/OpenBot/bonbon-openbot /tmp/clean-test-p00-t03 && pnpm install --frozen-lockfile -> PASS"
@@ -57,7 +57,7 @@
       "status": "DONE",
       "started_at": "2026-11-16T20:53:00+07:00",
       "finished_at": "2026-11-16T21:00:00+07:00",
-      "commit": null,
+      "commit": "0db650143de4bcf66b55b0b239c8eac40ea7f290",
       "test_results": [
         "python3 .openbot/reports/check_p00_t04.py -> 29/29 checks passed (100%)",
         "Architecture review -> 4 Trust Zones, 4 Trust Boundaries, Single DB owner (Rust sqlx), OS sandbox limitation noted",
@@ -72,36 +72,48 @@
       "blocker": null
     },
     "P00-T05": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "status": "DONE",
+      "started_at": "2026-11-16T21:47:19+07:00",
+      "finished_at": "2026-11-16T22:01:00+07:00",
+      "commit": "44b815597080a1bdf92b37dd73c9ab77b1f6c9d9",
+      "test_results": [
+        "python3 .openbot/reports/check_p00_t05.py -> 21/21 checks passed (100%)",
+        "node --test packages/contracts/tests/contracts.test.ts -> 6/6 tests passed (100%)",
+        "packages/contracts/node_modules/.bin/tsc --noEmit -> 0 type errors (TypeScript 5.8.2 pinned)"
+      ],
+      "evidence": [
+        "docs/contracts/IPC-v1.md",
+        "packages/contracts/src/index.ts",
+        "packages/contracts/tests/contracts.test.ts",
+        ".openbot/reports/check_p00_t05.py",
+        ".openbot/reports/P00-T05.md"
+      ],
       "blocker": null
     },
     "P00-T06": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-16T19:35:02+07:00",
-      "finished_at": null,
-      "commit": null,
+      "finished_at": "2026-11-16T20:46:56+07:00",
+      "commit": "9d74d8cd57f62cb70aff9d65005338ebe9b16ce3",
       "test_results": [
-        "python3 .openbot/reports/check_p00_t06.py -> 7/7 PASS"
+        "python3 .openbot/reports/check_p00_t06.py -> 7/7 PASS",
+        "git show --format=%B --name-only --no-renames HEAD -> P00-T06 commit 9d74d8cd57f62cb70aff9d65005338ebe9b16ce3; 7 T06-scoped files; no P00-T03 file"
       ],
       "evidence": [
         "docs/OPENBOT_PROTOCOL.md",
         ".openbot/status.json",
         "TASKS.md",
         ".openbot/reports/check_p00_t06.py",
-        ".openbot/reports/P00-T06.md"
+        ".openbot/reports/P00-T06.md",
+        "commit 9d74d8cd57f62cb70aff9d65005338ebe9b16ce3 (P00-T06 scoped)"
       ],
       "blocker": null
     },
     "P01-T01": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-16T22:20:01+07:00",
-      "finished_at": null,
-      "commit": null,
+      "finished_at": "2026-11-16T22:27:50+07:00",
+      "commit": "e103a5695ed0c702a831a579bcc10692ebe3314d",
       "test_results": [
         "pnpm dlx shadcn@latest info --json; pnpm dlx shadcn@latest preset resolve --json -> PASS (Vite, base-nova, preset b0, Tailwind v4)",
         "pnpm build -> PASS (tsc -b; Vite 8.3.8, 51 modules)",
@@ -122,10 +134,10 @@
       "blocker": null
     },
     "P01-T02": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-16T22:32:56+07:00",
-      "finished_at": null,
-      "commit": null,
+      "finished_at": "2026-11-16T22:39:32+07:00",
+      "commit": "ff3f9e8abb4664053f0ecfd48c575f69963831ab",
       "test_results": [
         "corepack pnpm tauri init --ci --app-name bonbon-automation --window-title 'Bòn Bon Automation' --frontend-dist ../dist --dev-url http://localhost:5173 --before-dev-command 'corepack pnpm dev' --before-build-command 'corepack pnpm build' -> PASS (generated config, Rust sources, capability, icons)",
         "corepack pnpm install --frozen-lockfile -> PASS (pnpm 11.1.2; already up to date)",
@@ -143,37 +155,97 @@
       "blocker": null
     },
     "P01-T03": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "status": "DONE",
+      "started_at": "2026-11-16T22:43:30+07:00",
+      "finished_at": "2026-11-16T22:50:16+07:00",
+      "commit": "3912351d51e109d8de70d54adeb5c7b98843a377",
+      "test_results": [
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS (all 4 workspace projects; lockfile up to date)",
+        "corepack pnpm@11.1.2 -r lint -> PASS (3 workspace packages)",
+        "corepack pnpm@11.1.2 -r typecheck -> PASS (3 workspace packages)",
+        "corepack pnpm@11.1.2 -r test -> PASS (contracts 6/6; affiliate-core and sidecar 0 tests, 0 failures)",
+        "corepack pnpm@11.1.2 lint -> PASS",
+        "corepack pnpm@11.1.2 typecheck -> PASS",
+        "corepack pnpm@11.1.2 build -> PASS (Vite 8.3.8; 51 modules)",
+        "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/ci.yml -> PASS (no diagnostics)"
+      ],
+      "evidence": [
+        ".github/workflows/ci.yml",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/contracts/package.json",
+        "packages/affiliate-core/package.json",
+        "packages/affiliate-core/tsconfig.json",
+        "packages/affiliate-core/src/index.ts",
+        "sidecar/package.json",
+        "sidecar/tsconfig.json",
+        "sidecar/src/index.ts",
+        ".openbot/reports/P01-T03.md"
+      ],
       "blocker": null
     },
     "P01-T04": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "status": "DONE",
+      "started_at": "2026-11-16T22:57:44+07:00",
+      "finished_at": "2026-11-16T23:55:29+07:00",
+      "commit": "41eadbb83ee75ade1757353c257e66deb9226fdc",
+      "test_results": [
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS (4 workspace projects; lockfile up to date)",
+        "corepack pnpm@11.1.2 test -> PASS (5/5 app route, keyboard, axe smoke and theme tests)",
+        "corepack pnpm@11.1.2 lint -> PASS",
+        "corepack pnpm@11.1.2 typecheck -> PASS",
+        "corepack pnpm@11.1.2 build -> PASS (Vite 8.3.8; 2,210 modules)",
+        "corepack pnpm@11.1.2 -r test -> PASS (contracts 6/6; affiliate-core/sidecar 0 tests, 0 failures)",
+        "Live browser -> PASS (11 routes, root redirect, 240px/72px sidebar, keyboard skip/collapse, mobile no page overflow, light/dark visual check)",
+        "Dev-server cleanup -> PASS (port 5173 has no listener)",
+        "Accessibility follow-up -> PASS (all 11 routes; axe color-contrast enabled; 37 passes per route; 0 violations; 0 contrast incomplete)",
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS (follow-up)",
+        "corepack pnpm@11.1.2 test -> PASS (13/13 tests; follow-up)",
+        "corepack pnpm@11.1.2 lint/typecheck/build -> PASS (follow-up)",
+        "Follow-up commit 0df05b984ace6e3d60784360ebabab999c7e0f7c"
+      ],
+      "evidence": [
+        "src/app/router.tsx",
+        "src/app/router.test.tsx",
+        "src/components/shell/",
+        "src/pages/page-placeholder.tsx",
+        ".openbot/reports/P01-T04.md",
+        "commit 41eadbb83ee75ade1757353c257e66deb9226fdc",
+        "src/components/shell/app-sidebar.tsx",
+        "Full-document axe on 11 routes with color contrast enabled",
+        "follow-up commit 0df05b984ace6e3d60784360ebabab999c7e0f7c"
+      ],
       "blocker": null
     },
     "P01-T05": {
-      "status": "TODO",
-      "started_at": null,
-      "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "status": "DONE",
+      "started_at": "2026-11-16T23:20:19+07:00",
+      "finished_at": "2026-11-16T23:41:11+07:00",
+      "commit": "6059b84a6a536e8179fa0d8becafb017e2ccff43",
+      "test_results": [
+        "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS",
+        "corepack pnpm@11.1.2 test -> PASS (3 files, 12 tests)",
+        "corepack pnpm@11.1.2 typecheck -> PASS",
+        "corepack pnpm@11.1.2 lint -> PASS",
+        "corepack pnpm@11.1.2 build -> PASS (2,415 modules)",
+        "Live browser axe: dashboard main, light/dark -> 17 passes each, 0 violations; modal harness -> 24 passes, 0 violations",
+        "Live browser keyboard: 10/10 Tab cycles stayed in modal after focus settled; computed switch focus ring 3px",
+        "Dev server cleanup: PASS (port 5173 has no listener)"
+      ],
+      "evidence": [
+        "src/components/ui/",
+        "src/styles/semantic-color-scheme.css",
+        "docs/design/FOUNDATIONS.md",
+        ".openbot/reports/P01-T05.md",
+        "light/dark screenshots attached"
+      ],
       "blocker": null
     },
     "P01-T06": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-17T00:02:25+07:00",
-      "finished_at": null,
-      "commit": null,
+      "finished_at": "2026-11-17T00:14:51+07:00",
+      "commit": "55ded032b7b8b85a953870ff0aa8329bcdbf5743",
       "test_results": [
         "corepack pnpm@11.1.2 install --frozen-lockfile -> PASS (all 4 workspace projects; lockfile current)",
         "corepack pnpm@11.1.2 test -> PASS (5 files, 23 tests)",
@@ -576,16 +648,20 @@
       "blocker": null
     },
     "P04-T01": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-18T19:58:39+07:00",
-      "finished_at": null,
-      "commit": null,
+      "finished_at": "2026-11-18T20:08:57+07:00",
+      "commit": "d1cc83002e166af2fae6f82bd432e5560e690c8f",
       "test_results": [
         "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 1/1, affiliate-core 50/50; 3 of 4 workspace projects",
         "corepack pnpm -r typecheck -> PASS: all 3 package projects exited 0",
         "corepack pnpm -r lint -> PASS: all 3 package projects exited 0",
         "git diff --check -> PASS",
-        "Provider-specific type scan -> PASS: no ZCA/Zalo SDK references in domain contract or adapter boundary"
+        "Provider-specific type scan -> PASS: no ZCA/Zalo SDK references in domain contract or adapter boundary",
+        "P04-T01 status record schema shape -> PASS (required fields and allowed keys verified)",
+        "Linus Developer independent contract review -> PASS (message 654b2d37-127c-4db7-9823-daf22356b4eb; reviewer did not rerun tests)",
+        "Vera QA independent acceptance review -> PASS (reported 12/12 identity/ACK probe; message 2cfd45ce-2ab2-4295-805e-a61e40537fd6)",
+        "Vera QA additionally reported root Vitest 111/111; not rerun by this agent"
       ],
       "evidence": [
         "packages/contracts/src/channels.ts",
@@ -598,17 +674,19 @@
       "blocker": null
     },
     "P04-T02": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-18T20:38:26+07:00",
-      "finished_at": null,
-      "commit": null,
+      "finished_at": "2026-11-18T20:47:42+07:00",
+      "commit": "ca04b583534dc86864af52b56c03bc8bc55a27f3",
       "test_results": [
-        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 9/9 tests (mock integration, duplicates, failures, disconnect, race, offline guard)",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 9 total (8 P04-T02 mock tests + 1 existing P04-T01 types test)",
         "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 9/9, affiliate-core 50/50; 3 of 4 workspace projects",
         "corepack pnpm -r typecheck -> PASS: all 3 package projects exited 0",
         "corepack pnpm -r lint -> PASS: all 3 package projects exited 0",
         "git diff --check -> PASS",
-        "Fixture shape assertion -> PASS: exactly 3 groups across 2 accounts (2 + 1)"
+        "Fixture shape assertion -> PASS: exactly 3 groups across 2 accounts (2 + 1)",
+        "Linus code review -> PASS, no defects (reply a5b82e08-ac52-458a-ac79-f9ecac31ef13; reviewer did not rerun tests)",
+        "Vera QA -> PASS, independent 11/11 probe, no defects (reply a14edc9d-842d-4c4b-b580-8b9068a86259; workspace test/typecheck/lint evidence reported)"
       ],
       "evidence": [
         "sidecar/src/adapters/mock/mock-adapter.ts",
@@ -617,17 +695,35 @@
         "tests/fixtures/chat/groups.json",
         "tests/fixtures/chat/messages.json",
         "tests/fixtures/chat/failure-injection.json",
-        ".openbot/reports/P04-T02.md"
+        ".openbot/reports/P04-T02.md",
+        "Linus review request message e680670e-f558-4873-82b7-069121701ef5 -> PASS (reply a5b82e08-ac52-458a-ac79-f9ecac31ef13)",
+        "Vera QA request message 33a206c2-74c2-452a-bf99-ba9ef51bc60f -> PASS (reply a14edc9d-842d-4c4b-b580-8b9068a86259)"
       ],
       "blocker": null
     },
     "P04-T03": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-18T20:48:30+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "commit": "c1ac7b0680eb804c86e245a4eb3ee2a2557fe9cf",
+      "test_results": [
+        "node scripts/build-sidecar.mjs -> PASS (arm64 108MB, x64 111MB dev binaries produced, isolated PATH smoke test)",
+        "node --test scripts/build-sidecar.test.mjs -> PASS: 5/5 tests (binary existence, isolated execution, CLI flags, x64 Mach-O & NODE_SEA check, Tauri externalBin config)",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 9/9 tests",
+        "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 9/9, affiliate-core 50/50; 3 of 4 workspace projects",
+        "corepack pnpm -r typecheck -> PASS: all 3 package projects exited 0",
+        "corepack pnpm -r lint -> PASS: all 3 package projects exited 0",
+        "cargo check -> PASS"
+      ],
+      "evidence": [
+        "docs/decisions/ADR-003-sidecar.md",
+        "scripts/build-sidecar.mjs",
+        "scripts/build-sidecar.entry.ts",
+        "scripts/build-sidecar.test.mjs",
+        "sidecar/package.json",
+        "src-tauri/tauri.conf.json",
+        ".openbot/reports/P04-T03.md"
+      ],
       "blocker": null
     },
     "P04-T04": {
@@ -658,8 +754,8 @@
       "blocker": null
     },
     "P04-T07": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-18T20:53:39+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
