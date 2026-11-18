@@ -705,7 +705,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-18T20:48:30+07:00",
       "finished_at": null,
-      "commit": "c55a70fdf405be51658e7f63902f157f852d3414",
+      "commit": "faa898385cd0601f62388a1dbb51c8f2fda2d965",
       "test_results": [
         "node scripts/build-sidecar.mjs -> PASS (arm64 108MB, x64 111MB dev binaries produced, dynamic path resolution, isolated PATH smoke test)",
         "node --test scripts/build-sidecar.test.mjs -> PASS: 6/6 tests (binary existence, isolated execution, CLI flags, x64 Mach-O & NODE_SEA check, Tauri externalBin and build hooks, live Tauri dev launch)",

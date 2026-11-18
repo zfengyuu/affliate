@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-18T20:48:30+07:00",
   "finished_at": null,
-  "commit": "c55a70fdf405be51658e7f63902f157f852d3414",
+  "commit": "faa898385cd0601f62388a1dbb51c8f2fda2d965",
   "acceptance": [
     {
       "criterion": "Produce dev binaries for x64 and arm64",
