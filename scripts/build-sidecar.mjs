@@ -204,36 +204,69 @@ export async function buildSidecar() {
   console.log(`Created: ${x64Binary}`);
 
   console.log('=== Step 5: Verification without global Node ===');
-  // Run arm64 binary in clean environment with isolated PATH
-  const cleanEnvOutput = execSync(`"${arm64Binary}" --smoke`, {
-    env: { PATH: '/usr/bin:/bin' },
-    encoding: 'utf-8',
-  }).trim();
+  const isHostArm64 = process.arch === 'arm64';
+  const isHostX64 = process.arch === 'x64';
+  const hostBinary = isHostArm64 ? arm64Binary : isHostX64 ? x64Binary : null;
+  const hostTarget = isHostArm64 ? 'arm64' : isHostX64 ? 'x64' : null;
 
-  console.log('Smoke test output (isolated PATH, no global Node):', cleanEnvOutput);
-  const parsed = JSON.parse(cleanEnvOutput);
-  if (
-    parsed.status !== 'ok' ||
-    parsed.target !== 'arm64' ||
-    !parsed.modules.zca_js ||
-    !parsed.modules.ws ||
-    !parsed.modules.qrcode
-  ) {
-    throw new Error(`Smoke verification assertion failed: ${cleanEnvOutput}`);
+  // Structural checks: verify Mach-O header, NODE_SEA segment, and codesign for both binaries
+  for (const [binPath, expectedArch, label] of [
+    [arm64Binary, 'arm64', 'arm64'],
+    [x64Binary, 'x86_64', 'x64'],
+  ]) {
+    const fileOut = execSync(`file "${binPath}"`, { encoding: 'utf-8' });
+    console.log(`${label} binary type:`, fileOut.trim());
+    if (!fileOut.includes(expectedArch)) {
+      throw new Error(`${label} binary architecture check failed: ${fileOut}`);
+    }
+
+    const otoolOut = execSync(`otool -l "${binPath}" | grep -A 2 NODE_SEA || true`, {
+      encoding: 'utf-8',
+    });
+    if (!otoolOut.includes('NODE_SEA')) {
+      throw new Error(`${label} binary missing NODE_SEA segment: ${otoolOut}`);
+    }
+
+    const signVerify = execSync(`codesign -v "${binPath}"`, { encoding: 'utf-8' });
+    if (signVerify.trim() !== '') {
+      throw new Error(`${label} binary signature verification failed: ${signVerify}`);
+    }
   }
 
-  // Verify x64 binary header and Mach-O structure
-  const fileOut = execSync(`file "${x64Binary}"`, { encoding: 'utf-8' });
-  console.log('x64 binary type:', fileOut.trim());
-  if (!fileOut.includes('x86_64')) {
-    throw new Error(`x64 binary architecture check failed: ${fileOut}`);
+  // Execution check: run host-compatible binary in clean environment with isolated PATH
+  let parsed = null;
+  if (hostBinary && hostTarget) {
+    const cleanEnvOutput = execSync(`"${hostBinary}" --smoke`, {
+      env: { PATH: '/usr/bin:/bin' },
+      encoding: 'utf-8',
+    }).trim();
+
+    console.log(`Smoke test output (${hostTarget}, isolated PATH, no global Node):`, cleanEnvOutput);
+    parsed = JSON.parse(cleanEnvOutput);
+    if (
+      parsed.status !== 'ok' ||
+      parsed.target !== hostTarget ||
+      !parsed.modules.zca_js ||
+      !parsed.modules.ws ||
+      !parsed.modules.qrcode
+    ) {
+      throw new Error(`Smoke verification assertion failed for ${hostTarget}: ${cleanEnvOutput}`);
+    }
+  } else {
+    console.warn(`Host architecture ${process.arch} does not match arm64 or x64; runtime execution skipped.`);
   }
 
-  const otoolOut = execSync(`otool -l "${x64Binary}" | grep -A 2 NODE_SEA || true`, {
-    encoding: 'utf-8',
-  });
-  if (!otoolOut.includes('NODE_SEA')) {
-    throw new Error(`x64 binary missing NODE_SEA segment: ${otoolOut}`);
+  // On Apple Silicon hosts, optionally test x64 binary execution if Rosetta is available
+  if (isHostArm64) {
+    try {
+      const rosettaOutput = execSync(`"${x64Binary}" --smoke`, {
+        env: { PATH: '/usr/bin:/bin' },
+        encoding: 'utf-8',
+      }).trim();
+      console.log('Rosetta x64 execution check passed:', rosettaOutput);
+    } catch {
+      console.log('x64 binary execution skipped on arm64 host (Rosetta not enabled or structural checks sufficient).');
+    }
   }
 
   console.log('✅ Feasibility spike packaging and smoke verification SUCCESS!');

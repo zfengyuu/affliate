@@ -132,12 +132,13 @@ Lệnh `corepack pnpm tauri dev` đã được kiểm chứng tự động khở
 2. Khởi chạy máy chủ frontend Vite tại `http://localhost:5173`.
 3. Biên dịch và khởi chạy nhị phân desktop `bonbon-automation` trơn tru.
 
-### 4.5 Kiểm soát kiến trúc và đường dẫn độc lập máy trạm (Portable Resolution)
-Script `scripts/build-sidecar.mjs` không sử dụng bất kỳ đường dẫn tuyệt đối tĩnh nào. Script thực hiện phân giải động qua `os.homedir()`, `$PATH`, và thư mục nvm nếu có. Đồng thời, hàm tìm Node arm64 kiểm tra nghiêm ngặt 3 tiêu chí:
-1. Kiến trúc thực thi phải là `arm64` (kiểm tra qua lệnh `file`).
-2. Phiên bản chính phải thuộc chuỗi `v22.` LTS (`node -v`).
-3. Binary phải liên kết tĩnh, không phụ thuộc thư viện động `@rpath/libnode.dylib` (`otool -L`).
-Quá trình kiểm tra smoke test khẳng định rõ ràng `parsed.target === 'arm64'`.
+### 4.5 Kiểm soát kiến trúc, xác thực nhạy theo kiến trúc máy trạm (Host-aware Verification) và khởi chạy Tauri nghiêm ngặt
+Script `scripts/build-sidecar.mjs` không sử dụng bất kỳ đường dẫn tuyệt đối tĩnh nào. Script thực hiện phân giải động qua `os.homedir()`, `$PATH`, và thư mục nvm nếu có. Đồng thời:
+1. **Kiểm tra tĩnh cấu trúc (Structural checks) cho cả 2 binary:** Cả `sidecar-aarch64-apple-darwin` và `sidecar-x86_64-apple-darwin` luôn được kiểm tra định dạng Mach-O (`file`), sự hiện diện của phân đoạn `NODE_SEA` (`otool -l`), và tính toàn vẹn của chữ ký số ad-hoc (`codesign -v`).
+2. **Kiểm tra thực thi smoke test nhạy theo máy trạm (Host-aware execution):** Để bảo đảm lệnh build không bị crash khi chạy trên máy Intel Mac hoặc Apple Silicon, script phân nhánh theo `process.arch`:
+   - Trên Apple Silicon (`process.arch === 'arm64'`): Thực thi `sidecar-aarch64-apple-darwin --smoke` trong môi trường cô lập không có Node toàn cục (`PATH="/usr/bin:/bin"`), khẳng định `parsed.target === 'arm64'`. Thử nghiệm x64 tùy chọn qua Rosetta nếu có.
+   - Trên Intel Mac (`process.arch === 'x64'`): Thực thi `sidecar-x86_64-apple-darwin --smoke` trong môi trường cô lập tương tự, khẳng định `parsed.target === 'x64'`.
+3. **Xác nhận khởi chạy Tauri dev nghiêm ngặt:** Test suite `scripts/build-sidecar.test.mjs` kiểm tra trực tiếp quá trình `corepack pnpm tauri dev`, bắt buộc phải quan sát thấy cả hook `Running BeforeDevCommand` và chuỗi khởi chạy nhị phân thực tế `Running \`target/debug/bonbon-automation\`` trước khi xác nhận PASS.
 
 ---
 
