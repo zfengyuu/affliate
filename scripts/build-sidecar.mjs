@@ -77,10 +77,11 @@ function findStaticNode(targetArch) {
           continue;
         }
 
-        // If runnable on host, validate major version matches Node v22 LTS
+        // If runnable on host, validate exact version matches pinned NODE_VERSION
+        // Node SEA requires the blob-producing Node version to match the injected binary exactly.
         if (isHost) {
           const versionOut = execSync(`"${candidate}" -v`, { encoding: 'utf-8' }).trim();
-          if (!versionOut.startsWith('v22.')) {
+          if (versionOut !== NODE_VERSION) {
             continue;
           }
           console.log(`Found verified host Node ${targetArch} binary: ${candidate} (${versionOut})`);
