@@ -705,7 +705,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-18T20:48:30+07:00",
       "finished_at": null,
-      "commit": "4bd03b0b9c52ef5ef417f797e2aafcbe8514ade4",
+      "commit": "aefe9142bb95fbc874aa87329e98209cabc89056",
       "test_results": [
         "node scripts/build-sidecar.mjs -> PASS (arm64 108MB, x64 111MB dev binaries produced, dynamic path resolution, isolated PATH smoke test)",
         "node --test scripts/build-sidecar.test.mjs -> PASS: 6/6 tests (binary existence, isolated execution, CLI flags, x64 Mach-O & NODE_SEA check, Tauri externalBin and build hooks, live Tauri dev launch)",
@@ -821,7 +821,9 @@
         "Commit 60b5cfff94026c5576632246e364de91b0d5abd5 (P04-T09 scoped)",
         "Linus review request 192dc3cc-bf8f-4d56-b2cf-6b9e094f7a54 -> PARTIAL; reply 3e25a9cc-c9d9-45be-b7f7-86df3c82f070 requested report-only traceability correction",
         "Review-metadata follow-up commit 79fd928 (report and P04-T09 status evidence only)",
-        "Linus re-review request 3f602da8-98d3-4b6d-9161-9611e693682e -> pending"
+        "Linus re-review request 3f602da8-98d3-4b6d-9161-9611e693682e -> PASS, reply b3e09432-d359-48e6-9abe-4cb9f4e74f7d",
+        "Final Linus review request e4720f18-1ee3-4920-aac4-f0f459c9d4e3 -> PASS for commit 483afa38d3c019486587e911ab31740f23549b92; reply d43fecfb-a261-493a-a01c-c08fff3941e3",
+        "Vera QA request 8d7bb890-e537-4cd4-9440-64912857ac82 -> pending"
       ],
       "blocker": null
     },
