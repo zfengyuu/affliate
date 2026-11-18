@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-18T21:10:33+07:00",
+  "last_updated": "2026-11-18T21:19:40+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -758,21 +758,26 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-18T20:53:39+07:00",
       "finished_at": null,
-      "commit": "738e6cb82747ed2c5ec8ef03c35c3a23d0ff4bba",
+      "commit": "aaa73327d5d70f7b723af3a9d8c21e289f3cec28",
       "test_results": [
-        "corepack pnpm test -> 13 files, 116/116 tests passed",
+        "corepack pnpm test -> 13 files, 117/117 tests passed",
         "corepack pnpm typecheck -> passed",
         "corepack pnpm lint -> passed",
-        "corepack pnpm build -> passed (656.66 kB chunk size advisory)",
-        "cd src-tauri && cargo test --lib -> 40/40 passed",
+        "corepack pnpm build -> passed (656.73 kB chunk size advisory)",
+        "corepack pnpm --filter @bonbon/contracts test -> 8/8 passed",
+        "corepack pnpm --filter @bonbon/contracts typecheck -> passed",
+        "cd src-tauri && cargo test --lib -> 41/41 passed",
         "rustfmt --check --edition 2024 on touched Rust files -> passed",
-        "git diff --check -> passed; cargo fmt --all -- --check reports formatting differences only in untouched build.rs and src/main.rs"
+        "git diff --check and git show --check -> passed; cargo fmt --all -- --check reports formatting differences only in untouched build.rs and src/main.rs"
       ],
       "evidence": [
         "738e6cb82747ed2c5ec8ef03c35c3a23d0ff4bba",
+        "aaa73327d5d70f7b723af3a9d8c21e289f3cec28",
         ".openbot/reports/P04-T07.md",
         "src-tauri/src/groups/tests.rs",
-        "src/pages/groups/index.test.tsx"
+        "src/pages/groups/index.test.tsx",
+        "src/lib/tauri-client.test.ts",
+        "Linus review requests: a1935263-f078-4fc2-9191-7330fc5290a6, cc7c75c8-d1ba-4c72-9942-032fe15a70a6"
       ],
       "blocker": null
     },
