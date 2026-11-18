@@ -134,11 +134,13 @@ Lệnh `corepack pnpm tauri dev` đã được kiểm chứng tự động khở
 
 ### 4.5 Kiểm soát kiến trúc, xác thực nhạy theo kiến trúc máy trạm (Host-aware Verification) và khởi chạy Tauri nghiêm ngặt
 Script `scripts/build-sidecar.mjs` không sử dụng bất kỳ đường dẫn tuyệt đối tĩnh nào. Script thực hiện phân giải động qua `os.homedir()`, `$PATH`, và thư mục nvm nếu có. Đồng thời:
-1. **Kiểm tra tĩnh cấu trúc (Structural checks) cho cả 2 binary:** Cả `sidecar-aarch64-apple-darwin` và `sidecar-x86_64-apple-darwin` luôn được kiểm tra định dạng Mach-O (`file`), sự hiện diện của phân đoạn `NODE_SEA` (`otool -l`), và tính toàn vẹn của chữ ký số ad-hoc (`codesign -v`).
-2. **Kiểm tra thực thi smoke test nhạy theo máy trạm (Host-aware execution):** Để bảo đảm lệnh build không bị crash khi chạy trên máy Intel Mac hoặc Apple Silicon, script phân nhánh theo `process.arch`:
+1. **Cô lập thư mục trung gian đóng gói (Artifact Directory Isolation):** Toàn bộ tệp bundle (`bundle.cjs`), cấu hình SEA (`sea-config.json`) và preparation blob (`sea-prep.blob`) được đặt tại `sidecar/dist/`, hoàn toàn tách biệt khỏi `dist/` của Vite frontend (vốn bị Vite xóa sạch khi biên dịch `frontendDist`). Tránh triệt để xung đột tài nguyên "Can't read resource file" khi chạy đồng thời với Tauri dev/build.
+2. **Sinh SEA Blob bằng Node tương thích máy trạm (Host-native Blob Generation):** Script sử dụng hàm phân giải đối xứng `findStaticNode('arm64')` và `findStaticNode('x64')`. Khi thực thi `--experimental-sea-config`, script luôn chọn bản Node v22 tương ứng với máy trạm thực tế (`process.arch === 'x64' ? nodeX64Base : nodeArm64Base`), bảo đảm máy trạm Intel Mac không bao giờ cố chạy nhị phân ARM64 để tạo blob. Tệp blob được kiểm tra tồn tại và kích thước hợp lệ trước khi gọi postject.
+3. **Kiểm tra tĩnh cấu trúc (Structural checks) cho cả 2 binary:** Cả `sidecar-aarch64-apple-darwin` và `sidecar-x86_64-apple-darwin` luôn được kiểm tra định dạng Mach-O (`file`), sự hiện diện của phân đoạn `NODE_SEA` (`otool -l`), và tính toàn vẹn của chữ ký số ad-hoc (`codesign -v`).
+4. **Kiểm tra thực thi smoke test nhạy theo máy trạm (Host-aware execution):** Để bảo đảm lệnh build không bị crash khi chạy trên máy Intel Mac hoặc Apple Silicon, script phân nhánh theo `process.arch`:
    - Trên Apple Silicon (`process.arch === 'arm64'`): Thực thi `sidecar-aarch64-apple-darwin --smoke` trong môi trường cô lập không có Node toàn cục (`PATH="/usr/bin:/bin"`), khẳng định `parsed.target === 'arm64'`. Thử nghiệm x64 tùy chọn qua Rosetta nếu có.
    - Trên Intel Mac (`process.arch === 'x64'`): Thực thi `sidecar-x86_64-apple-darwin --smoke` trong môi trường cô lập tương tự, khẳng định `parsed.target === 'x64'`.
-3. **Xác nhận khởi chạy Tauri dev nghiêm ngặt:** Test suite `scripts/build-sidecar.test.mjs` kiểm tra trực tiếp quá trình `corepack pnpm tauri dev`, bắt buộc phải quan sát thấy cả hook `Running BeforeDevCommand` và chuỗi khởi chạy nhị phân thực tế `Running \`target/debug/bonbon-automation\`` trước khi xác nhận PASS.
+5. **Xác nhận khởi chạy Tauri dev nghiêm ngặt:** Test suite `scripts/build-sidecar.test.mjs` kiểm tra trực tiếp quá trình `corepack pnpm tauri dev`, bắt buộc phải quan sát thấy cả hook `Running BeforeDevCommand` và chuỗi khởi chạy nhị phân thực tế `Running \`target/debug/bonbon-automation\`` trước khi xác nhận PASS.
 
 ---
 

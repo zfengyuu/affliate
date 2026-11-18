@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
 const srcTauriDir = path.join(repoRoot, 'src-tauri');
 const binariesDir = path.join(srcTauriDir, 'binaries');
-const distDir = path.join(repoRoot, 'dist', 'sidecar');
+const distDir = path.join(repoRoot, 'sidecar', 'dist');
 const cacheDir = path.join(repoRoot, 'node_modules', '.cache', 'node-binaries');
 
 const NODE_VERSION = 'v22.23.0';
@@ -22,49 +22,52 @@ async function ensureDir(dir) {
   }
 }
 
-function findStaticNodeArm64() {
+function findStaticNode(targetArch) {
   const home = os.homedir();
-  const candidates = [
-    process.execPath,
-    path.join(home, '.local', 'bin', 'node'),
-    path.join(cacheDir, `node-${NODE_VERSION}-darwin-arm64`, 'bin', 'node'),
-  ];
+  const candidates = [];
 
-  // Scan PATH for potential node binaries
-  if (process.env.PATH) {
-    const segments = process.env.PATH.split(path.delimiter);
-    for (const segment of segments) {
-      if (segment.trim()) {
-        candidates.push(path.join(segment, 'node'));
+  const isHost =
+    (process.arch === 'arm64' && targetArch === 'arm64') ||
+    (process.arch === 'x64' && targetArch === 'x64');
+
+  if (isHost) {
+    candidates.push(process.execPath);
+    candidates.push(path.join(home, '.local', 'bin', 'node'));
+
+    if (process.env.PATH) {
+      const segments = process.env.PATH.split(path.delimiter);
+      for (const segment of segments) {
+        if (segment.trim()) {
+          candidates.push(path.join(segment, 'node'));
+        }
+      }
+    }
+
+    const nvmDir = path.join(home, '.nvm', 'versions', 'node');
+    if (fs.existsSync(nvmDir)) {
+      try {
+        const versions = fs.readdirSync(nvmDir);
+        for (const ver of versions) {
+          candidates.push(path.join(nvmDir, ver, 'bin', 'node'));
+        }
+      } catch {
+        // ignore
       }
     }
   }
 
-  // Scan standard nvm directory dynamically if present
-  const nvmDir = path.join(home, '.nvm', 'versions', 'node');
-  if (fs.existsSync(nvmDir)) {
-    try {
-      const versions = fs.readdirSync(nvmDir);
-      for (const ver of versions) {
-        candidates.push(path.join(nvmDir, ver, 'bin', 'node'));
-      }
-    } catch {
-      // ignore
-    }
-  }
+  // Also check cache directory
+  const cachedBin = path.join(cacheDir, `node-${NODE_VERSION}-darwin-${targetArch}`, 'bin', 'node');
+  candidates.push(cachedBin);
+
+  const expectedFileArch = targetArch === 'arm64' ? 'arm64' : 'x86_64';
 
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
       try {
-        // Validate architecture is strictly arm64
+        // Validate architecture
         const fileOut = execSync(`file "${candidate}"`, { encoding: 'utf-8' });
-        if (!fileOut.includes('arm64')) {
-          continue;
-        }
-
-        // Validate major version matches Node v22 LTS
-        const versionOut = execSync(`"${candidate}" -v`, { encoding: 'utf-8' }).trim();
-        if (!versionOut.startsWith('v22.')) {
+        if (!fileOut.includes(expectedFileArch)) {
           continue;
         }
 
@@ -74,41 +77,34 @@ function findStaticNodeArm64() {
           continue;
         }
 
-        console.log(`Found verified Node arm64 binary: ${candidate} (${versionOut})`);
-        return candidate;
+        // If runnable on host, validate major version matches Node v22 LTS
+        if (isHost) {
+          const versionOut = execSync(`"${candidate}" -v`, { encoding: 'utf-8' }).trim();
+          if (!versionOut.startsWith('v22.')) {
+            continue;
+          }
+          console.log(`Found verified host Node ${targetArch} binary: ${candidate} (${versionOut})`);
+          return candidate;
+        } else {
+          console.log(`Found verified cached Node ${targetArch} binary: ${candidate}`);
+          return candidate;
+        }
       } catch {
         // ignore and continue
       }
     }
   }
 
-  // If none found locally, download official release into workspace cache
-  const extractDir = path.join(cacheDir, `node-${NODE_VERSION}-darwin-arm64`);
+  // If not found locally or in cache, download official release from nodejs.org
+  const extractDir = path.join(cacheDir, `node-${NODE_VERSION}-darwin-${targetArch}`);
   ensureDir(cacheDir);
-  console.log(`Downloading official Node.js ${NODE_VERSION} darwin-arm64...`);
-  const tarUrl = `https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-arm64.tar.gz`;
+  console.log(`Downloading official Node.js ${NODE_VERSION} darwin-${targetArch}...`);
+  const tarUrl = `https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-${targetArch}.tar.gz`;
   execSync(
     `mkdir -p "${extractDir}" && curl -sSL "${tarUrl}" | tar -xz -C "${extractDir}" --strip-components=1`,
     { stdio: 'inherit' }
   );
   return path.join(extractDir, 'bin', 'node');
-}
-
-function ensureNodeX64() {
-  const binaryPath = path.join(cacheDir, `node-${NODE_VERSION}-darwin-x64`, 'bin', 'node');
-  if (fs.existsSync(binaryPath)) {
-    return binaryPath;
-  }
-
-  const extractDir = path.join(cacheDir, `node-${NODE_VERSION}-darwin-x64`);
-  ensureDir(cacheDir);
-  console.log(`Downloading official Node.js ${NODE_VERSION} darwin-x64...`);
-  const tarUrl = `https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-x64.tar.gz`;
-  execSync(
-    `mkdir -p "${extractDir}" && curl -sSL "${tarUrl}" | tar -xz -C "${extractDir}" --strip-components=1`,
-    { stdio: 'inherit' }
-  );
-  return binaryPath;
 }
 
 function findPostject() {
@@ -154,13 +150,30 @@ export async function buildSidecar() {
     )
   );
 
-  const nodeArm64Base = findStaticNodeArm64();
-  console.log(`Using base Node binary for SEA generation: ${nodeArm64Base}`);
+  // Resolve base Node binaries for both target architectures
+  const nodeArm64Base = findStaticNode('arm64');
+  const nodeX64Base = findStaticNode('x64');
 
-  execSync(`"${nodeArm64Base}" --experimental-sea-config "${seaConfigPath}"`, {
+  // Select host-runnable Node v22 binary to generate the SEA preparation blob
+  const isHostArm64 = process.arch === 'arm64';
+  const isHostX64 = process.arch === 'x64';
+  const hostNodeBase = isHostX64 ? nodeX64Base : nodeArm64Base;
+  const hostArchLabel = isHostX64 ? 'x64' : 'arm64';
+  console.log(`Using host Node ${hostArchLabel} binary for SEA generation: ${hostNodeBase}`);
+
+  execSync(`"${hostNodeBase}" --experimental-sea-config "${seaConfigPath}"`, {
     cwd: distDir,
     stdio: 'inherit',
   });
+
+  if (!fs.existsSync(blobPath)) {
+    throw new Error(`SEA blob not found at expected path: ${blobPath}`);
+  }
+  const blobSize = fs.statSync(blobPath).size;
+  if (blobSize === 0) {
+    throw new Error(`SEA blob at ${blobPath} is empty (0 bytes)`);
+  }
+  console.log(`Verified SEA blob ready (${blobSize} bytes): ${blobPath}`);
 
   const postjectCmd = findPostject();
 
@@ -184,7 +197,6 @@ export async function buildSidecar() {
   console.log(`Created: ${arm64Binary}`);
 
   console.log('=== Step 4: Packaging x86_64-apple-darwin binary ===');
-  const nodeX64Base = ensureNodeX64();
   const x64Binary = path.join(binariesDir, 'sidecar-x86_64-apple-darwin');
   fs.copyFileSync(nodeX64Base, x64Binary);
   fs.chmodSync(x64Binary, 0o755);
@@ -204,8 +216,6 @@ export async function buildSidecar() {
   console.log(`Created: ${x64Binary}`);
 
   console.log('=== Step 5: Verification without global Node ===');
-  const isHostArm64 = process.arch === 'arm64';
-  const isHostX64 = process.arch === 'x64';
   const hostBinary = isHostArm64 ? arm64Binary : isHostX64 ? x64Binary : null;
   const hostTarget = isHostArm64 ? 'arm64' : isHostX64 ? 'x64' : null;
 
