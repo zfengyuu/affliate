@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "corepack pnpm dev",
-    "beforeBuildCommand": "corepack pnpm build"
+    "beforeDevCommand": "node scripts/build-sidecar.mjs && corepack pnpm dev",
+    "beforeBuildCommand": "node scripts/build-sidecar.mjs && corepack pnpm build"
   },
   "app": {
     "windows": [

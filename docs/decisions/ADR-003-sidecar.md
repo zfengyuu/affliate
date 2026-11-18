@@ -112,14 +112,32 @@ codesign -v src-tauri/binaries/sidecar-x86_64-apple-darwin
 # Kết quả: Hợp lệ (exit code 0)
 ```
 
-### 4.4 Tương thích cấu hình Tauri dev
-Trong `src-tauri/tauri.conf.json`, mục `bundle.externalBin` đã được cấu hình:
+### 4.4 Tương thích cấu hình Tauri dev và Hook Build tự động
+Trong `src-tauri/tauri.conf.json`, mục `bundle.externalBin` và các hook build đã được cấu hình:
 ```json
-"externalBin": [
-  "binaries/sidecar"
-]
+"build": {
+  "frontendDist": "../dist",
+  "devUrl": "http://localhost:5173",
+  "beforeDevCommand": "node scripts/build-sidecar.mjs && corepack pnpm dev",
+  "beforeBuildCommand": "node scripts/build-sidecar.mjs && corepack pnpm build"
+},
+"bundle": {
+  "externalBin": [
+    "binaries/sidecar"
+  ]
+}
 ```
-Lệnh `cargo check` trong `src-tauri` hoàn tất thành công trong 0.44s, xác nhận cấu hình sidecar hoàn toàn tương thích với Tauri v2 engine.
+Lệnh `corepack pnpm tauri dev` đã được kiểm chứng tự động khởi chạy thành công:
+1. Thực thi `beforeDevCommand` tự động đóng gói sidecar dev binaries nếu chưa có.
+2. Khởi chạy máy chủ frontend Vite tại `http://localhost:5173`.
+3. Biên dịch và khởi chạy nhị phân desktop `bonbon-automation` trơn tru.
+
+### 4.5 Kiểm soát kiến trúc và đường dẫn độc lập máy trạm (Portable Resolution)
+Script `scripts/build-sidecar.mjs` không sử dụng bất kỳ đường dẫn tuyệt đối tĩnh nào. Script thực hiện phân giải động qua `os.homedir()`, `$PATH`, và thư mục nvm nếu có. Đồng thời, hàm tìm Node arm64 kiểm tra nghiêm ngặt 3 tiêu chí:
+1. Kiến trúc thực thi phải là `arm64` (kiểm tra qua lệnh `file`).
+2. Phiên bản chính phải thuộc chuỗi `v22.` LTS (`node -v`).
+3. Binary phải liên kết tĩnh, không phụ thuộc thư viện động `@rpath/libnode.dylib` (`otool -L`).
+Quá trình kiểm tra smoke test khẳng định rõ ràng `parsed.target === 'arm64'`.
 
 ---
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,7 @@ test('P04-T03: arm64 sidecar binary runs without global Node in PATH and smoke-l
 
   const parsed = JSON.parse(output);
   assert.equal(parsed.status, 'ok', 'Status must be ok');
+  assert.equal(parsed.target, 'arm64', 'Target architecture must match arm64');
   assert.equal(parsed.bundler, 'node-sea+esbuild', 'Bundler must match node-sea+esbuild');
   assert.equal(parsed.modules.zca_js, true, 'zca-js must be loaded and functional');
   assert.equal(parsed.modules.ws, true, 'ws must be loaded and functional');
@@ -72,7 +73,7 @@ test('P04-T03: x86_64 sidecar binary has valid Mach-O header and NODE_SEA segmen
   assert.equal(signOutput, '', 'Binary must have valid ad-hoc signature');
 });
 
-test('P04-T03: Tauri config declares sidecar externalBin and cargo check passes', () => {
+test('P04-T03: Tauri config declares sidecar externalBin and build hooks', () => {
   const tauriConfPath = path.join(srcTauriDir, 'tauri.conf.json');
   const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf-8'));
 
@@ -81,8 +82,82 @@ test('P04-T03: Tauri config declares sidecar externalBin and cargo check passes'
     tauriConf.bundle.externalBin.includes('binaries/sidecar'),
     'tauri.conf.json must include binaries/sidecar in externalBin'
   );
+  assert.ok(
+    tauriConf.build?.beforeDevCommand?.includes('node scripts/build-sidecar.mjs'),
+    'beforeDevCommand must trigger sidecar build'
+  );
+  assert.ok(
+    tauriConf.build?.beforeBuildCommand?.includes('node scripts/build-sidecar.mjs'),
+    'beforeBuildCommand must trigger sidecar build'
+  );
 
   // Cargo outputs progress to stderr; execSync succeeds (exits 0) without throwing.
   const cargoCheck = execSync('cargo check 2>&1', { cwd: srcTauriDir, encoding: 'utf-8' });
   assert.ok(cargoCheck.includes('Finished') || cargoCheck.includes('Checking'), 'cargo check must succeed');
+});
+
+test('P04-T03: corepack pnpm tauri dev starts up cleanly with sidecar build and launches', async () => {
+  const child = spawn('corepack', ['pnpm', 'tauri', 'dev'], {
+    cwd: repoRoot,
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  const killTree = () => {
+    try {
+      if (child.pid) {
+        process.kill(-child.pid, 'SIGKILL');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  let output = '';
+  const launched = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      killTree();
+      reject(new Error(`Tauri dev launch timed out after 60s. Output so far:\n${output}`));
+    }, 60000);
+
+    const checkSuccess = () => {
+      const stripped = output.replace(/\x1b\[[0-9;]*m/g, '');
+      if (
+        stripped.includes('Running BeforeDevCommand (`node scripts/build-sidecar.mjs') &&
+        (stripped.includes('Running `target/debug/bonbon-automation`') ||
+          (stripped.includes('VITE') && stripped.includes('Finished `dev` profile')))
+      ) {
+        clearTimeout(timer);
+        killTree();
+        resolve(true);
+        return true;
+      }
+      return false;
+    };
+
+    const onData = (data) => {
+      output += data.toString();
+      checkSuccess();
+    };
+
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      killTree();
+      reject(err);
+    });
+
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (checkSuccess()) {
+        resolve(true);
+      } else {
+        reject(new Error(`Tauri dev exited with code ${code}. Output:\n${output}`));
+      }
+    });
+  });
+
+  assert.equal(launched, true, 'Tauri dev must reach application launch state');
 });

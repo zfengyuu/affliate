@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-18T20:48:30+07:00",
   "finished_at": null,
-  "commit": "c1ac7b0680eb804c86e245a4eb3ee2a2557fe9cf",
+  "commit": "6129ff546164d2d84dc4addfb89af9bc813d844c",
   "acceptance": [
     {
       "criterion": "Produce dev binaries for x64 and arm64",
@@ -24,10 +24,11 @@
       ]
     },
     {
-      "criterion": "Document bundler decision and trade-offs in ADR-003",
+      "criterion": "Document bundler decision and trade-offs in ADR-003 and verify Tauri dev launch",
       "status": "PASS",
       "evidence": [
-        "docs/decisions/ADR-003-sidecar.md"
+        "docs/decisions/ADR-003-sidecar.md",
+        "corepack pnpm tauri dev startup log in scripts/build-sidecar.test.mjs"
       ]
     }
   ],
@@ -38,7 +39,7 @@
       "result": "PASS"
     },
     {
-      "name": "Sidecar build and isolated execution tests",
+      "name": "Sidecar build, isolated execution, and Tauri dev launch tests",
       "command": "node --test scripts/build-sidecar.test.mjs",
       "result": "PASS"
     },
@@ -65,6 +66,11 @@
     {
       "name": "Tauri cargo check",
       "command": "cargo check",
+      "result": "PASS"
+    },
+    {
+      "name": "Tauri dev live launch",
+      "command": "corepack pnpm tauri dev",
       "result": "PASS"
     }
   ],

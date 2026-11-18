@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,26 +23,66 @@ async function ensureDir(dir) {
 }
 
 function findStaticNodeArm64() {
+  const home = os.homedir();
   const candidates = [
-    '/Users/phongvudzz/.local/bin/node',
-    '/Users/phongvudzz/.nvm/versions/node/v24.18.0/bin/node',
+    process.execPath,
+    path.join(home, '.local', 'bin', 'node'),
     path.join(cacheDir, `node-${NODE_VERSION}-darwin-arm64`, 'bin', 'node'),
   ];
+
+  // Scan PATH for potential node binaries
+  if (process.env.PATH) {
+    const segments = process.env.PATH.split(path.delimiter);
+    for (const segment of segments) {
+      if (segment.trim()) {
+        candidates.push(path.join(segment, 'node'));
+      }
+    }
+  }
+
+  // Scan standard nvm directory dynamically if present
+  const nvmDir = path.join(home, '.nvm', 'versions', 'node');
+  if (fs.existsSync(nvmDir)) {
+    try {
+      const versions = fs.readdirSync(nvmDir);
+      for (const ver of versions) {
+        candidates.push(path.join(nvmDir, ver, 'bin', 'node'));
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
       try {
-        const otoolOut = execSync(`otool -L "${candidate}"`, { encoding: 'utf-8' });
-        if (!otoolOut.includes('libnode')) {
-          return candidate;
+        // Validate architecture is strictly arm64
+        const fileOut = execSync(`file "${candidate}"`, { encoding: 'utf-8' });
+        if (!fileOut.includes('arm64')) {
+          continue;
         }
+
+        // Validate major version matches Node v22 LTS
+        const versionOut = execSync(`"${candidate}" -v`, { encoding: 'utf-8' }).trim();
+        if (!versionOut.startsWith('v22.')) {
+          continue;
+        }
+
+        // Validate static linkage (no libnode dynamic dependency)
+        const otoolOut = execSync(`otool -L "${candidate}"`, { encoding: 'utf-8' });
+        if (otoolOut.includes('libnode')) {
+          continue;
+        }
+
+        console.log(`Found verified Node arm64 binary: ${candidate} (${versionOut})`);
+        return candidate;
       } catch {
         // ignore and continue
       }
     }
   }
 
-  // If none found locally, download official release
+  // If none found locally, download official release into workspace cache
   const extractDir = path.join(cacheDir, `node-${NODE_VERSION}-darwin-arm64`);
   ensureDir(cacheDir);
   console.log(`Downloading official Node.js ${NODE_VERSION} darwin-arm64...`);
@@ -171,7 +212,13 @@ export async function buildSidecar() {
 
   console.log('Smoke test output (isolated PATH, no global Node):', cleanEnvOutput);
   const parsed = JSON.parse(cleanEnvOutput);
-  if (parsed.status !== 'ok' || !parsed.modules.zca_js || !parsed.modules.ws || !parsed.modules.qrcode) {
+  if (
+    parsed.status !== 'ok' ||
+    parsed.target !== 'arm64' ||
+    !parsed.modules.zca_js ||
+    !parsed.modules.ws ||
+    !parsed.modules.qrcode
+  ) {
     throw new Error(`Smoke verification assertion failed: ${cleanEnvOutput}`);
   }
 
