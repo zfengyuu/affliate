@@ -1,96 +1,85 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P03-T08",
-  "status": "DONE",
-  "started_at": "2026-11-17T12:50:49+07:00",
-  "finished_at": "2026-11-17T13:27:05+07:00",
-  "commit": "b8863d7e6e0f8a86e08703f3420739d1c1458035",
+  "task_id": "P04-T01",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-18T19:58:39+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Non-Shopee URLs remain byte-for-byte unchanged",
+      "criterion": "Domain contracts and adapter interface contain no ZCA implementation types",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/src/message-rewriter.test.ts"
+        "packages/contracts/src/channels.ts",
+        "sidecar/src/adapters/types.ts",
+        "provider-specific type scan"
       ]
     },
     {
-      "criterion": "Dry-run diff, undo, and manual copy are supported",
+      "criterion": "Normalized group/message events carry stable event_id and thread_id",
       "status": "PASS",
       "evidence": [
-        "src/pages/message-converter/message-converter.test.tsx"
+        "packages/contracts/src/channels.ts",
+        "packages/contracts/tests/contracts.test.ts"
       ]
     },
     {
-      "criterion": "Duplicate and substring-overlapping URL occurrences are independent",
+      "criterion": "Each adapter command returns a correlated ACK and retry classification is represented",
       "status": "PASS",
       "evidence": [
-        "packages/affiliate-core/src/message-rewriter.test.ts"
+        "sidecar/src/adapters/types.ts",
+        "sidecar/src/adapters/types.fixture.ts",
+        "packages/contracts/tests/contracts.test.ts"
       ]
     },
     {
-      "criterion": "Declared route renders the real accessible message converter",
+      "criterion": "Contract fixtures, all-package typecheck, lint, and diff checks pass",
       "status": "PASS",
       "evidence": [
-        "src/app/router.test.tsx",
-        "src/pages/message-converter/message-converter.test.tsx"
+        "corepack pnpm -r test",
+        "corepack pnpm -r typecheck",
+        "corepack pnpm -r lint",
+        "git diff --check"
       ]
     }
   ],
   "tests": [
     {
-      "command": "corepack pnpm test",
-      "result": "PASS: 12/12 test files, 111/111 tests passed"
-    },
-    {
-      "command": "corepack pnpm --filter @bonbon/affiliate-core test",
-      "result": "PASS: 50/50 tests passed"
-    },
-    {
-      "command": "corepack pnpm --filter @bonbon/contracts test",
-      "result": "PASS: 6/6 tests passed"
-    },
-    {
-      "command": "corepack pnpm typecheck; corepack pnpm --filter @bonbon/affiliate-core typecheck",
-      "result": "PASS: both TypeScript checks exited 0"
-    },
-    {
-      "command": "corepack pnpm lint; corepack pnpm --filter @bonbon/affiliate-core lint",
-      "result": "PASS: both ESLint checks exited 0"
-    },
-    {
-      "command": "corepack pnpm build",
-      "result": "PASS after badge cleanup: Vite transformed 2,608 modules; emitted a 648.80 kB chunk-size advisory"
-    },
-    {
-      "command": "post-badge cleanup: corepack pnpm test, typecheck, lint, build",
-      "result": "PASS: workspace 111/111; typecheck/lint/build exited 0"
-    },
-    {
-      "command": "git show --check --oneline --stat HEAD; git diff --check; git diff --cached --check",
+      "name": "Workspace tests",
+      "command": "corepack pnpm -r test",
       "result": "PASS"
     },
     {
-      "command": "Linus Developer code review",
-      "result": "Initial PASS (message c368177c-7df7-4c87-b41d-fa941d006830); follow-up PASS for b8863d7 (message 26c8d863-1671-43c6-ba25-99a72f566b6b)"
+      "name": "All-package typecheck",
+      "command": "corepack pnpm -r typecheck",
+      "result": "PASS"
     },
     {
-      "command": "Vera QA acceptance verification",
-      "result": "Initial PASS (message 4c36960c-c436-4384-ab2a-d66afdb7e86e); follow-up retest PASS (message c19fc564-3d19-4f8b-9b47-e8a29e9eb01f); axe 0 violations, 42 passes, 0 incomplete"
+      "name": "Workspace lint",
+      "command": "corepack pnpm -r lint",
+      "result": "PASS"
+    },
+    {
+      "name": "Whitespace/diff validation",
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "name": "Provider-neutral boundary scan",
+      "command": "python3 provider-specific type scan over packages/contracts/src/channels.ts and sidecar/src/adapters/types.ts",
+      "result": "PASS"
     }
   ],
   "evidence": [
-    "packages/affiliate-core/src/message-rewriter.ts",
-    "packages/affiliate-core/src/message-rewriter.test.ts",
-    "src/pages/message-converter/index.tsx",
-    "src/pages/message-converter/message-converter.test.tsx",
-    "src/app/router.tsx",
-    "src/app/router.test.tsx",
-    ".openbot/reports/P03-T08.md",
-    "docs/audits/P03-T08-message-rewriter-qa-acceptance.md",
-    "commit 1e4c915db14a247555364f86a5cda22250a476d6",
-    "commit b8863d7e6e0f8a86e08703f3420739d1c1458035; Linus follow-up review PASS and Vera QA retest PASS"
+    "packages/contracts/src/channels.ts",
+    "packages/contracts/tests/contracts.test.ts",
+    "sidecar/src/adapters/types.ts",
+    "sidecar/src/adapters/types.fixture.ts",
+    "sidecar/src/adapters/types.test.mjs",
+    ".openbot/reports/P04-T01.md"
   ],
-  "next_task": "P04-T01 (eligible; not started)",
+  "next_task": "P04-T02 (after Linus review and Vera QA)",
   "blocker": null
 }

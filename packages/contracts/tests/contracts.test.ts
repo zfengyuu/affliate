@@ -28,8 +28,13 @@ import {
   findForbiddenSecretKeys,
   assertNoSecrets,
   validateRouteSafety,
-  type RpcRequest,
   type ConnectorEvent,
+  AdapterCommand,
+  RetryDisposition,
+  createStableEventId,
+  createStableThreadId,
+  type AdapterCommandAck,
+  type ChannelAdapterEvent,
 } from '../src/index.ts';
 
 test('Schema Version & UTC Timestamp Verification', () => {
@@ -301,4 +306,79 @@ test('Security Gate: Zero Secrets and Zero QR login text in Events', () => {
     () => assertNoSecrets(dirtyInArray, 'dirtyInArray'),
     /SECURITY VIOLATION.*session_key/
   );
+});
+
+test('Channel adapter event fixtures have stable event and thread identities', () => {
+  const identity = {
+    channel: ChannelType.TELEGRAM,
+    account_id: 'account-01',
+    external_event_id: 'provider-event-42',
+  };
+  const eventId = createStableEventId(identity);
+  assert.equal(eventId, createStableEventId(identity), 'same source identity must produce same event_id');
+
+  const threadIdentity = {
+    channel: ChannelType.TELEGRAM,
+    account_id: 'account-01',
+    group_id: 'group-01',
+  };
+  const threadId = createStableThreadId(threadIdentity);
+  assert.equal(threadId, createStableThreadId(threadIdentity), 'group fallback must produce stable thread_id');
+
+  const messageEvent: ChannelAdapterEvent = {
+    schema_version: 1,
+    event_id: eventId,
+    thread_id: threadId,
+    channel: ChannelType.TELEGRAM,
+    account_id: 'account-01',
+    occurred_at: createIsoUtcTimestamp(new Date('2026-11-18T12:00:00.000Z')),
+    event_type: 'MESSAGE_RECEIVED',
+    payload: {
+      message_id: 'message-42',
+      thread_id: threadId,
+      group_id: 'group-01',
+      sender_id: 'sender-01',
+      text: 'Sample message',
+      sent_at: createIsoUtcTimestamp(new Date('2026-11-18T12:00:00.000Z')),
+      is_from_self: false,
+    },
+  };
+  const groupEvent: ChannelAdapterEvent = {
+    schema_version: 1,
+    event_id: createStableEventId({ ...identity, external_event_id: 'group-01-updated' }),
+    thread_id: threadId,
+    channel: ChannelType.TELEGRAM,
+    account_id: 'account-01',
+    occurred_at: createIsoUtcTimestamp(new Date('2026-11-18T12:00:00.000Z')),
+    event_type: 'GROUP_UPSERTED',
+    payload: { group_id: 'group-01', name: 'Public group', is_direct: false },
+  };
+
+  assert.equal(messageEvent.thread_id, messageEvent.payload.thread_id);
+  assert.equal(groupEvent.thread_id, threadId);
+  assert.equal(messageEvent.event_id, eventId);
+  assert.equal(messageEvent.event_type, 'MESSAGE_RECEIVED');
+  assert.equal(groupEvent.event_type, 'GROUP_UPSERTED');
+});
+
+test('Channel adapter command ACK fixture carries command correlation and retry disposition', () => {
+  const ack: AdapterCommandAck<'send', { message_id: string }> = {
+    command_id: 'cmd-send-01',
+    command: AdapterCommand.SEND,
+    acknowledged_at: createIsoUtcTimestamp(new Date('2026-11-18T12:00:00.000Z')),
+    ok: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Retry after the provider limit window.',
+      retry: { disposition: RetryDisposition.AFTER_DELAY, after_ms: 1500 },
+    },
+  };
+
+  assert.equal(ack.command_id, 'cmd-send-01');
+  assert.equal(ack.command, AdapterCommand.SEND);
+  assert.equal(ack.ok, false);
+  if (!ack.ok) {
+    assert.equal(ack.error.retry.disposition, RetryDisposition.AFTER_DELAY);
+    assert.equal(ack.error.retry.after_ms, 1500);
+  }
 });

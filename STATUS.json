@@ -576,12 +576,25 @@
       "blocker": null
     },
     "P04-T01": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-18T19:58:39+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 1/1, affiliate-core 50/50; 3 of 4 workspace projects",
+        "corepack pnpm -r typecheck -> PASS: all 3 package projects exited 0",
+        "corepack pnpm -r lint -> PASS: all 3 package projects exited 0",
+        "git diff --check -> PASS",
+        "Provider-specific type scan -> PASS: no ZCA/Zalo SDK references in domain contract or adapter boundary"
+      ],
+      "evidence": [
+        "packages/contracts/src/channels.ts",
+        "packages/contracts/tests/contracts.test.ts",
+        "sidecar/src/adapters/types.ts",
+        "sidecar/src/adapters/types.fixture.ts",
+        "sidecar/src/adapters/types.test.mjs",
+        ".openbot/reports/P04-T01.md"
+      ],
       "blocker": null
     },
     "P04-T02": {

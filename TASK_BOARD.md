@@ -43,7 +43,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P04 — Channel Adapters
 
-- [ ] `P04-T01` **Adapter interface & event envelope** (P0); deps: P00-T05, P02-T04; status: `TODO`
+- [ ] `P04-T01` **Adapter interface & event envelope** (P0); deps: P00-T05, P02-T04; status: `IN_PROGRESS`
 - [ ] `P04-T02` **Mock adapter & simulator** (P0); deps: P04-T01; status: `TODO`
 - [ ] `P04-T03` **Sidecar Node build feasibility spike** (P0); deps: P04-T01, P01-T02; status: `TODO`
 - [ ] `P04-T04` **IPC Rust ↔ sidecar robust** (P0); deps: P04-T02, P04-T03, P02-T04; status: `TODO`
