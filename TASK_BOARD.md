@@ -47,7 +47,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P04-T02` **Mock adapter & simulator** (P0); deps: P04-T01; status: `DONE`
 - [x] `P04-T03` **Sidecar Node build feasibility spike** (P0); deps: P04-T01, P01-T02; status: `DONE`; Linus PASS (`44344809`); Vera QA PASS (`134cc0e5`)
 - [x] `P04-T04` **IPC Rust ↔ sidecar robust** (P0); deps: P04-T02, P04-T03, P02-T04; status: `DONE`; Linus PASS (`90b62b80`); Vera QA PASS (`18a006b1`)
-- [ ] `P04-T05` **Connection lifecycle state machine** (P0); deps: P04-T04, P02-T03; status: `IN_PROGRESS`; sidecar 32/32, Rust 52/52; Linus PASS, Vera QA blocked by model limit
+- [x] `P04-T05` **Connection lifecycle state machine** (P0); deps: P04-T04, P02-T03; status: `DONE`; sidecar 32/32, Rust 52/52; Linus PASS (`954bb2fc`), Vera QA PASS (`10deb03e`)
 - [ ] `P04-T06` **Connections UI** (P0); deps: P04-T05, P01-T05; status: `TODO`
 - [x] `P04-T07` **Group sync & permission metadata** (P0); deps: P04-T01, P02-T02; status: `DONE`
 - [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `TODO`

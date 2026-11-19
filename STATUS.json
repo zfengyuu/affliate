@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T01:14:20+07:00",
+  "last_updated": "2026-11-20T01:22:36+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -759,25 +759,27 @@
       "blocker": null
     },
     "P04-T05": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T00:30:18+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T01:22:36+07:00",
       "commit": "842ed8fcf2e3f47207de12403d9396c8837b72bf",
       "test_results": [
         "node --test sidecar/src/lifecycle/manager.test.mjs -> 9/9 passed; corepack pnpm --filter @bonbon/sidecar test -> 32/32 passed",
         "corepack pnpm --filter @bonbon/sidecar typecheck and lint passed",
         "cargo test --lib --offline -> 52/52 passed; cargo check --lib --offline passed",
-        "scoped rustfmt check, esbuild sidecar bundle check, and git diff --check passed"
+        "scoped rustfmt check, esbuild sidecar bundle check, and git diff --check passed",
+        "Vera QA retry -> focused lifecycle and dispatcher tests 13/13 passed; full Rust/typecheck/lint/build were not rerun in that QA pass"
       ],
       "evidence": [
         "Dependencies P04-T04 and P02-T03 confirmed DONE before P04-T05 work",
         "Ada approved P04-T05 glue scope in TASKS.json commit 6636ddb901da47e742433b6c4d2db6dec7df2a1b: Tauri module/commands and JSONL protocol/dispatcher integration",
         "Linus request c38f14ca-876b-47c4-9493-f665c55a9285 returned PARTIAL (reply e0319627-e311-4144-affa-c1ffce170fbc); race fixed in 842ed8fcf2e3f47207de12403d9396c8837b72bf; re-review f640bd70-79be-4f8f-a12d-a62bbd633a50 PASS (reply 954bb2fc-e848-4563-9337-f43bc2d91ecc)",
-        "Vera QA request d1c4ef5d-4d4b-417c-bc32-13f8154cfd1f BLOCKED before tests ran due shared OpenCode free-model usage limit (reply c158d025-cf8b-4283-9d67-4a1bd7aaf1c3); user must restore QA capacity and re-request",
+        "Vera initial request d1c4ef5d-4d4b-417c-bc32-13f8154cfd1f was blocked by the OpenCode free-model limit; at the user's direction, profile switched to codex/gpt-6-luna on the connected default account",
+        "Vera retry c3979391-56b0-40a2-ba75-3bb71f92fc0c PASS (reply 10deb03e-9458-4383-9898-610d0b8d3821); focused lifecycle/dispatcher tests 13/13",
         "Implementation and acceptance evidence: .openbot/reports/P04-T05.md",
         "No real provider account, credential, connector, or network call used; packaged resolver remains fail-closed"
       ],
-      "blocker": "Vera QA is blocked by OpenCode's shared free-model usage limit; user must restore QA model capacity, then rerun Vera QA"
+      "blocker": null
     },
     "P04-T06": {
       "status": "TODO",
