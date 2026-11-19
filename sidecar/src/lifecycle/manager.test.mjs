@@ -4,6 +4,14 @@ import { ConnectionLifecycleManager, LifecycleFailure } from './manager.ts';
 
 const immediateSleep = async () => undefined;
 
+function deferred() {
+  let resolve;
+  const promise = new Promise((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
 function fixtureDriver(overrides = {}) {
   const calls = { connect: 0, listen: 0, disconnect: 0 };
   const driver = {
@@ -114,6 +122,70 @@ test('explicit disconnect waits for and terminates the listener', async () => {
   assert.equal(disconnected.connected, false);
   assert.equal(disconnected.listening, false);
   assert.equal(calls.disconnect, 1);
+});
+
+test('startListening waits for an in-flight reconnect before attaching', async () => {
+  const disconnectEntered = deferred();
+  const releaseDisconnect = deferred();
+  const { driver, calls } = fixtureDriver({
+    async disconnect() {
+      calls.disconnect += 1;
+      disconnectEntered.resolve();
+      await releaseDisconnect.promise;
+    },
+  });
+  const manager = new ConnectionLifecycleManager({ resolveDriver: () => driver, sleep: immediateSleep });
+  await manager.connect('account-reconnect-race', 'MOCK', 'connect-race');
+
+  const reconnecting = manager.reconnect('account-reconnect-race', 'MOCK', 'reconnect-race');
+  await disconnectEntered.promise;
+  const listening = manager.startListening('account-reconnect-race', 'MOCK', 'listen-during-reconnect');
+  assert.equal(calls.listen, 0, 'listener must not start while reconnect is disconnecting');
+
+  releaseDisconnect.resolve();
+  const [reconnected, listeningResult] = await Promise.all([reconnecting, listening]);
+  assert.equal(reconnected.state, 'CONNECTED');
+  assert.equal(listeningResult.state, 'LISTENING');
+  assert.equal(listeningResult.connected, true);
+  assert.equal(listeningResult.listening, true);
+  assert.equal(calls.connect, 2);
+  assert.equal(calls.listen, 1);
+  assert.equal(calls.disconnect, 1);
+});
+
+test('reconnect restores a listener whose initial subscription is still in flight', async () => {
+  const listenEntered = deferred();
+  const releaseFirstListen = deferred();
+  let activeListeners = 0;
+  const { driver, calls } = fixtureDriver({
+    async startListening() {
+      calls.listen += 1;
+      if (calls.listen === 1) {
+        listenEntered.resolve();
+        await releaseFirstListen.promise;
+      }
+      activeListeners += 1;
+    },
+    async disconnect() {
+      calls.disconnect += 1;
+      activeListeners = 0;
+    },
+  });
+  const manager = new ConnectionLifecycleManager({ resolveDriver: () => driver, sleep: immediateSleep });
+  await manager.connect('account-pending-listen', 'MOCK', 'connect-pending-listen');
+  const initialListen = manager.startListening('account-pending-listen', 'MOCK', 'listen-pending');
+  await listenEntered.promise;
+
+  const reconnecting = manager.reconnect('account-pending-listen', 'MOCK', 'reconnect-pending');
+  releaseFirstListen.resolve();
+  await initialListen;
+  const result = await reconnecting;
+
+  assert.equal(result.state, 'LISTENING');
+  assert.equal(result.connected, true);
+  assert.equal(result.listening, true);
+  assert.equal(calls.listen, 2, 'reconnect should restore the pending listener request');
+  assert.equal(activeListeners, 1);
 });
 
 test('shutdown reaches STOPPED only after the listener disconnect succeeds', async () => {

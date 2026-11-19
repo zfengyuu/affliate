@@ -249,6 +249,10 @@ export class ConnectionLifecycleManager {
       await runtime.disconnectPromise;
       return this.connect(accountId, channel, commandId);
     }
+    if (runtime.reconnectPromise) {
+      await runtime.reconnectPromise;
+      return this.connect(accountId, channel, commandId);
+    }
     if (runtime.connected) return this.#snapshot(runtime);
     if (runtime.connectPromise) return runtime.connectPromise;
     return this.#connect(runtime, commandId, false, false);
@@ -259,6 +263,10 @@ export class ConnectionLifecycleManager {
     if (runtime.state === 'STOPPED' || this.#stopped) return this.#snapshot(runtime);
     if (runtime.disconnectPromise) {
       await runtime.disconnectPromise;
+      return this.startListening(accountId, channel, commandId);
+    }
+    if (runtime.reconnectPromise) {
+      await runtime.reconnectPromise;
       return this.startListening(accountId, channel, commandId);
     }
     if (runtime.listening) return this.#snapshot(runtime);
@@ -321,7 +329,7 @@ export class ConnectionLifecycleManager {
       return this.reconnect(accountId, channel, commandId);
     }
     if (runtime.reconnectPromise) return runtime.reconnectPromise;
-    const restoreListener = runtime.listenRequested || runtime.listening;
+    const restoreListener = runtime.listenRequested || runtime.listening || runtime.listenPromise !== undefined;
     const operation = (async () => {
       const generation = ++runtime.generation;
       runtime.controller?.abort();
