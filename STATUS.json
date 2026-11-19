@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T01:03:46+07:00",
+  "last_updated": "2026-11-20T01:10:03+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -762,15 +762,17 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T00:30:18+07:00",
       "finished_at": null,
-      "commit": "80396c89512550b91faea5bce4428a9ae2c5673b",
+      "commit": "842ed8fcf2e3f47207de12403d9396c8837b72bf",
       "test_results": [
-        "corepack pnpm --filter @bonbon/sidecar test -> 30/30 passed; typecheck and lint passed",
+        "node --test sidecar/src/lifecycle/manager.test.mjs -> 9/9 passed; corepack pnpm --filter @bonbon/sidecar test -> 32/32 passed",
+        "corepack pnpm --filter @bonbon/sidecar typecheck and lint passed",
         "cargo test --lib --offline -> 52/52 passed; cargo check --lib --offline passed",
         "scoped rustfmt check, esbuild sidecar bundle check, and git diff --check passed"
       ],
       "evidence": [
         "Dependencies P04-T04 and P02-T03 confirmed DONE before P04-T05 work",
         "Ada approved P04-T05 glue scope in TASKS.json commit 6636ddb901da47e742433b6c4d2db6dec7df2a1b: Tauri module/commands and JSONL protocol/dispatcher integration",
+        "Linus request c38f14ca-876b-47c4-9493-f665c55a9285 returned PARTIAL (reply e0319627-e311-4144-affa-c1ffce170fbc); reconnect/listener race fixed in 842ed8fcf2e3f47207de12403d9396c8837b72bf; Linus re-review pending, then Vera QA",
         "Implementation and acceptance evidence: .openbot/reports/P04-T05.md",
         "No real provider account, credential, connector, or network call used; packaged resolver remains fail-closed"
       ],

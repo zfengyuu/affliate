@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T00:30:18+07:00",
   "finished_at": null,
-  "commit": "80396c89512550b91faea5bce4428a9ae2c5673b",
+  "commit": "842ed8fcf2e3f47207de12403d9396c8837b72bf",
   "acceptance": [
     {
       "criterion": "Lifecycle supports DISCONNECTED, CONNECTING, QR_WAIT, CONNECTED, LISTENING, DEGRADED, RECONNECTING, and STOPPED",
@@ -34,7 +34,8 @@
     }
   ],
   "tests": [
-    "corepack pnpm --filter @bonbon/sidecar test -> 30/30 passed",
+    "node --test sidecar/src/lifecycle/manager.test.mjs -> 9/9 passed",
+    "corepack pnpm --filter @bonbon/sidecar test -> 32/32 passed",
     "corepack pnpm --filter @bonbon/sidecar typecheck -> passed",
     "corepack pnpm --filter @bonbon/sidecar lint -> passed",
     "cargo test --lib --offline -> 52/52 passed; cargo check --lib --offline -> passed",
@@ -44,7 +45,8 @@
     "Dependencies P04-T04 and P02-T03 are DONE at HEAD d45b7211a5472bb91f22deba7f9ae503e9acc519",
     "Pre-existing unrelated report edits remain untouched and unstaged",
     "Ada approved narrow P04-T05 glue scope in TASKS.json commit 6636ddb901da47e742433b6c4d2db6dec7df2a1b",
-    "Acceptance evidence: .openbot/reports/P04-T05.md; Linus and Vera reviews remain pending"
+    "Linus request c38f14ca-876b-47c4-9493-f665c55a9285 returned PARTIAL (reply e0319627-e311-4144-affa-c1ffce170fbc); fix commit 842ed8fcf2e3f47207de12403d9396c8837b72bf; Linus re-review pending, then Vera QA",
+    "Acceptance evidence: .openbot/reports/P04-T05.md"
   ],
   "next_task": null,
   "blocker": null
