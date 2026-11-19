@@ -45,7 +45,7 @@
     "Dependencies P04-T04 and P02-T03 are DONE at HEAD d45b7211a5472bb91f22deba7f9ae503e9acc519",
     "Pre-existing unrelated report edits remain untouched and unstaged",
     "Ada approved narrow P04-T05 glue scope in TASKS.json commit 6636ddb901da47e742433b6c4d2db6dec7df2a1b",
-    "Linus request c38f14ca-876b-47c4-9493-f665c55a9285 returned PARTIAL (reply e0319627-e311-4144-affa-c1ffce170fbc); fix commit 842ed8fcf2e3f47207de12403d9396c8837b72bf; Linus re-review pending, then Vera QA",
+    "Linus request c38f14ca-876b-47c4-9493-f665c55a9285 returned PARTIAL (reply e0319627-e311-4144-affa-c1ffce170fbc); fix commit 842ed8fcf2e3f47207de12403d9396c8837b72bf; re-review f640bd70-79be-4f8f-a12d-a62bbd633a50 PASS (reply 954bb2fc-e848-4563-9337-f43bc2d91ecc); Vera QA pending",
     "Acceptance evidence: .openbot/reports/P04-T05.md"
   ],
   "next_task": null,
