@@ -1,6 +1,8 @@
 #[cfg(desktop)]
 pub mod backup;
 #[cfg(desktop)]
+pub mod channels;
+#[cfg(desktop)]
 mod commands;
 #[cfg(desktop)]
 pub mod db;
@@ -35,6 +37,10 @@ pub fn run() {
             commands::set_kill_switch,
             commands::list_accounts,
             commands::start_login,
+            commands::start_listening,
+            commands::reconnect_account,
+            commands::disconnect_account,
+            commands::get_connection_state,
             commands::get_ephemeral_qr,
             commands::logout_account,
             commands::sync_groups,

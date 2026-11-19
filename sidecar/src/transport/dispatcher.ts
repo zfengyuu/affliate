@@ -1,9 +1,18 @@
-import type { ChannelAdapter, SendInput } from '../adapters/types.ts';
+import type { AdapterEventHandler, ChannelAdapter, SendInput } from '../adapters/types.ts';
+import {
+  ConnectionLifecycleManager,
+  createAdapterLifecycleDriver,
+  type LifecycleDriver,
+  // @ts-expect-error Node source tests and the esbuild bundle resolve this TypeScript module directly.
+} from '../lifecycle/manager.ts';
 import type { RpcRequest } from './protocol.ts';
 
 export interface RpcAdapterResolver {
   resolve(accountId: string, channel: string | undefined): ChannelAdapter | undefined;
+  resolveLifecycleDriver?: (accountId: string, channel: string | undefined) => LifecycleDriver | undefined;
   getEphemeralQr?: (input: { account_id: string; command_id: string }) => Promise<unknown>;
+  onChannelEvent?: AdapterEventHandler;
+  lifecycleOptions?: { maxAttempts?: number; retryDelayMs?: number };
 }
 
 function requiredString(payload: Record<string, unknown>, field: string): string {
@@ -19,31 +28,63 @@ function requiredAccount(request: RpcRequest): string {
   return request.accountId;
 }
 
+function requiredChannel(request: RpcRequest): string {
+  if (!request.channel || request.channel.trim() !== request.channel) throw new Error('INVALID_CHANNEL');
+  return request.channel;
+}
+
 /**
  * Maps the transport envelope to provider-neutral adapter calls. Provider-specific SDK objects
  * never enter the IPC layer; dispatch itself performs no network access.
  */
 export function createRpcDispatcher(resolver: RpcAdapterResolver): (request: RpcRequest) => Promise<unknown> {
+  const adapters = new Map<string, ChannelAdapter>();
+  const resolveAdapter = (accountId: string, channel: string | undefined): ChannelAdapter | undefined => {
+    if (!channel) return undefined;
+    const key = JSON.stringify([accountId, channel]);
+    const existing = adapters.get(key);
+    if (existing) return existing;
+    const resolved = resolver.resolve(accountId, channel);
+    if (resolved) adapters.set(key, resolved);
+    return resolved;
+  };
+  const resolveDriver = resolver.resolveLifecycleDriver ?? createAdapterLifecycleDriver(resolveAdapter);
+  const lifecycle = new ConnectionLifecycleManager({
+    resolveDriver,
+    onEvent: resolver.onChannelEvent,
+    ...resolver.lifecycleOptions,
+  });
   return async (request) => {
     if (request.op === 'HEALTH' && !request.accountId) {
       return { status: 'ok', checkedAt: new Date().toISOString() };
     }
 
     const accountId = requiredAccount(request);
+    if (request.op === 'CONNECT') {
+      return lifecycle.connect(accountId, requiredChannel(request), request.id);
+    }
+    if (request.op === 'START_LISTENING') {
+      return lifecycle.startListening(accountId, requiredChannel(request), request.id);
+    }
+    if (request.op === 'GET_CONNECTION_STATE') {
+      return lifecycle.getConnectionState(accountId, requiredChannel(request));
+    }
+    if (request.op === 'RECONNECT') {
+      return lifecycle.reconnect(accountId, requiredChannel(request), request.id);
+    }
+    if (request.op === 'DISCONNECT') {
+      return lifecycle.disconnect(accountId, requiredChannel(request), request.id);
+    }
     if (request.op === 'GET_EPHEMERAL_QR') {
       if (!resolver.getEphemeralQr) throw new Error('UNSUPPORTED_OPERATION:GET_EPHEMERAL_QR');
       return resolver.getEphemeralQr({ account_id: accountId, command_id: request.id });
     }
 
-    const adapter = resolver.resolve(accountId, request.channel);
+    const adapter = resolveAdapter(accountId, request.channel);
     if (!adapter) throw new Error('CONNECTOR_UNAVAILABLE');
     const base = { account_id: accountId, command_id: request.id };
 
     switch (request.op) {
-      case 'CONNECT':
-        return adapter.connect(base);
-      case 'DISCONNECT':
-        return adapter.disconnect(base);
       case 'LIST_GROUPS':
         return adapter.listGroups(base);
       case 'SEND_MESSAGE': {

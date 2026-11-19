@@ -1,8 +1,8 @@
 //! Typed, allowlisted UI-to-core command boundary (IPC B1).
 //!
 //! Commands return DTOs or structured `AppError` rejections. Database access stays inside this
-//! module/repositories; request values are bounded before they reach SQL. Connector operations
-//! remain explicitly unavailable until the sidecar lifecycle task is implemented.
+//! module/repositories; request values are bounded before they reach SQL. Provider connectors
+//! remain fail-closed until concrete adapter implementations are available.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,12 +12,14 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::{
+    channels::{ConnectionSnapshot, ConnectionState},
     db::repositories::{
         AccountListFilter, AccountRepository, AccountStatus, GroupListFilter, GroupRepository,
         GroupRole, PageRequest, RepositoryError, UpdateAccount, UpdateGroupPermission,
         UtcTimestamp,
     },
     security::SecretService,
+    sidecar::{SidecarHandle, SidecarState},
 };
 
 const MAX_TEXT: usize = 4_000;
@@ -273,17 +275,218 @@ pub struct LoginRequest {
     account_id: String,
 }
 
-#[tauri::command]
-pub async fn start_login(request: LoginRequest) -> IpcResult<Value> {
+fn validate_login_request(request: &LoginRequest) -> IpcResult<()> {
     validate_id(&request.account_id)?;
     validate_enum(
         &request.channel,
         &["MOCK", "ZALO_PERSONAL", "ZALO_GMF", "TELEGRAM"],
         "channel",
-    )?;
-    Err(AppError::unavailable(
-        "Bộ kết nối chưa được triển khai; chưa có phiên đăng nhập nào được mở.",
-    ))
+    )
+}
+
+async fn load_connection_account(
+    db: &SqlitePool,
+    request: &LoginRequest,
+) -> IpcResult<crate::db::repositories::Account> {
+    let account = AccountRepository::new(db.clone())
+        .get(&request.account_id)
+        .await
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
+    if account.channel.as_db_value() != request.channel {
+        return Err(AppError::validation(
+            "Kênh kết nối không khớp với tài khoản đã lưu.",
+        ));
+    }
+    Ok(account)
+}
+
+fn account_status_for_connection(state: ConnectionState) -> AccountStatus {
+    match state {
+        ConnectionState::Disconnected | ConnectionState::Stopped => AccountStatus::Disconnected,
+        ConnectionState::Connecting | ConnectionState::Reconnecting => AccountStatus::Connecting,
+        ConnectionState::QrWait => AccountStatus::QrRequired,
+        ConnectionState::Connected | ConnectionState::Listening => AccountStatus::Online,
+        ConnectionState::Degraded => AccountStatus::Degraded,
+    }
+}
+
+async fn persist_connection_snapshot(
+    db: &SqlitePool,
+    account: &crate::db::repositories::Account,
+    snapshot: &ConnectionSnapshot,
+) -> IpcResult<()> {
+    if snapshot.account_id != account.id || snapshot.channel != account.channel.as_db_value() {
+        return Err(AppError::new(
+            "INVALID_CONNECTOR_RESPONSE",
+            "Tiến trình kết nối trả về trạng thái của tài khoản khác.",
+            false,
+        ));
+    }
+    let last_error = snapshot
+        .last_error
+        .as_ref()
+        .map(|error| format!("{}: {}", error.code, error.message));
+    AccountRepository::new(db.clone())
+        .update(
+            &account.id,
+            UpdateAccount {
+                external_account_id: account.external_account_id.clone(),
+                display_name: account.display_name.clone(),
+                status: account_status_for_connection(snapshot.state),
+                is_test_account: account.is_test_account,
+                secret_ref: account.secret_ref.clone(),
+                last_heartbeat: account.last_heartbeat.clone(),
+                last_error,
+            },
+        )
+        .await
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
+    Ok(())
+}
+
+async fn lifecycle_request(
+    sidecar: &SidecarState,
+    operation: &'static str,
+    account_id: &str,
+    channel: &str,
+) -> IpcResult<ConnectionSnapshot> {
+    let handle: SidecarHandle = sidecar.0.clone();
+    let account_id = account_id.to_owned();
+    let channel = channel.to_owned();
+    let response = tauri::async_runtime::spawn_blocking(move || {
+        handle.request(
+            operation,
+            Some(&account_id),
+            Some(&channel),
+            json!({}),
+            None,
+        )
+    })
+    .await
+    .map_err(|_| AppError::unavailable("Tiến trình kết nối không phản hồi. Hãy thử lại."))?
+    .map_err(|_| AppError::unavailable("Không thể liên hệ tiến trình kết nối. Hãy thử lại."))?;
+
+    if !response.ok {
+        let code = response.error.as_ref().map(|error| error.code.as_str());
+        let (safe_code, message, retryable) = match code {
+            Some("NOT_CONNECTED") => (
+                "NOT_CONNECTED",
+                "Tài khoản chưa kết nối. Hãy kết nối trước khi bật listener.",
+                false,
+            ),
+            Some("INVALID_ACCOUNT_ID" | "INVALID_CHANNEL" | "CHANNEL_MISMATCH") => (
+                "VALIDATION_FAILED",
+                "Tài khoản hoặc kênh kết nối không hợp lệ.",
+                false,
+            ),
+            _ => (
+                "CONNECTOR_ERROR",
+                "Không thể hoàn tất thao tác kết nối. Hãy kiểm tra trạng thái và thử lại.",
+                response.error.as_ref().is_none_or(|error| error.retryable),
+            ),
+        };
+        return Err(AppError::new(safe_code, message, retryable));
+    }
+
+    let result = response.result.ok_or_else(|| {
+        AppError::new(
+            "INVALID_CONNECTOR_RESPONSE",
+            "Tiến trình kết nối trả về trạng thái không hợp lệ.",
+            false,
+        )
+    })?;
+    ConnectionSnapshot::decode(result).map_err(|_| {
+        AppError::new(
+            "INVALID_CONNECTOR_RESPONSE",
+            "Tiến trình kết nối trả về trạng thái không hợp lệ.",
+            false,
+        )
+    })
+}
+
+#[tauri::command]
+pub async fn start_login(
+    request: LoginRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<ConnectionSnapshot> {
+    validate_login_request(&request)?;
+    let account = load_connection_account(&db, &request).await?;
+    let snapshot =
+        lifecycle_request(&sidecar, "CONNECT", &request.account_id, &request.channel).await?;
+    persist_connection_snapshot(&db, &account, &snapshot).await?;
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub async fn start_listening(
+    request: LoginRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<ConnectionSnapshot> {
+    validate_login_request(&request)?;
+    let account = load_connection_account(&db, &request).await?;
+    let snapshot = lifecycle_request(
+        &sidecar,
+        "START_LISTENING",
+        &request.account_id,
+        &request.channel,
+    )
+    .await?;
+    persist_connection_snapshot(&db, &account, &snapshot).await?;
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub async fn reconnect_account(
+    request: LoginRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<ConnectionSnapshot> {
+    validate_login_request(&request)?;
+    let account = load_connection_account(&db, &request).await?;
+    let snapshot =
+        lifecycle_request(&sidecar, "RECONNECT", &request.account_id, &request.channel).await?;
+    persist_connection_snapshot(&db, &account, &snapshot).await?;
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub async fn disconnect_account(
+    request: LoginRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<ConnectionSnapshot> {
+    validate_login_request(&request)?;
+    let account = load_connection_account(&db, &request).await?;
+    let snapshot = lifecycle_request(
+        &sidecar,
+        "DISCONNECT",
+        &request.account_id,
+        &request.channel,
+    )
+    .await?;
+    persist_connection_snapshot(&db, &account, &snapshot).await?;
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub async fn get_connection_state(
+    request: LoginRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<ConnectionSnapshot> {
+    validate_login_request(&request)?;
+    let _account = load_connection_account(&db, &request).await?;
+    lifecycle_request(
+        &sidecar,
+        "GET_CONNECTION_STATE",
+        &request.account_id,
+        &request.channel,
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -305,12 +508,30 @@ pub async fn logout_account(
     request: AccountIdRequest,
     db: State<'_, SqlitePool>,
     secrets: State<'_, SecretService>,
+    sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
     validate_id(&request.account_id)?;
     let repo = AccountRepository::new((*db).clone());
     let Some(account) = repo.get(&request.account_id).await.map_err(repo_error)? else {
         return Err(AppError::validation("Không tìm thấy tài khoản."));
     };
+    let disconnected = lifecycle_request(
+        &sidecar,
+        "DISCONNECT",
+        &request.account_id,
+        account.channel.as_db_value(),
+    )
+    .await?;
+    if disconnected.state != ConnectionState::Disconnected
+        || disconnected.connected
+        || disconnected.listening
+    {
+        return Err(AppError::new(
+            "DISCONNECT_INCOMPLETE",
+            "Chưa thể xác nhận listener đã dừng; thông tin xác thực được giữ lại. Hãy thử ngắt kết nối lại.",
+            true,
+        ));
+    }
     if let Some(reference) = account.secret_ref.clone() {
         secrets.revoke(reference).await.map_err(|_| {
             AppError::new(
@@ -1302,13 +1523,83 @@ mod tests {
     }
 
     #[test]
+    fn persisted_account_status_maps_connection_and_qr_states() {
+        assert_eq!(
+            account_status_for_connection(ConnectionState::Connected),
+            AccountStatus::Online
+        );
+        assert_eq!(
+            account_status_for_connection(ConnectionState::Listening),
+            AccountStatus::Online
+        );
+        assert_eq!(
+            account_status_for_connection(ConnectionState::QrWait),
+            AccountStatus::QrRequired
+        );
+        assert_eq!(
+            account_status_for_connection(ConnectionState::Degraded),
+            AccountStatus::Degraded
+        );
+    }
+
+    #[test]
+    fn connection_snapshot_updates_account_status_and_preserves_account_fields() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let repository = AccountRepository::new(database.pool.clone());
+            let account = repository
+                .create(crate::db::repositories::NewAccount {
+                    id: "lifecycle-account".to_owned(),
+                    channel: crate::db::repositories::ChannelType::Mock,
+                    external_account_id: Some("external-mock-id".to_owned()),
+                    display_name: "Mock lifecycle account".to_owned(),
+                    status: AccountStatus::Disconnected,
+                    is_test_account: true,
+                    secret_ref: None,
+                    last_heartbeat: None,
+                    last_error: None,
+                })
+                .await
+                .expect("create mock account");
+            let snapshot = ConnectionSnapshot {
+                schema_version: 1,
+                account_id: account.id.clone(),
+                channel: "MOCK".to_owned(),
+                state: ConnectionState::Listening,
+                connected: true,
+                listening: true,
+                attempt: 1,
+                retry_limit: 3,
+                qr_expires_at: None,
+                last_error: None,
+                updated_at: "2026-11-20T00:00:00.000Z".to_owned(),
+            };
+
+            persist_connection_snapshot(&database.pool, &account, &snapshot)
+                .await
+                .expect("persist lifecycle snapshot");
+            let updated = repository
+                .get(&account.id)
+                .await
+                .expect("read updated account")
+                .expect("account remains present");
+            assert_eq!(updated.status, AccountStatus::Online);
+            assert_eq!(
+                updated.external_account_id.as_deref(),
+                Some("external-mock-id")
+            );
+            assert_eq!(updated.display_name, "Mock lifecycle account");
+            assert!(updated.is_test_account);
+        });
+    }
+
+    #[test]
     fn command_input_validation_returns_app_error_without_panicking() {
         tauri::async_runtime::block_on(async {
-            let result = start_login(LoginRequest {
+            let result = validate_login_request(&LoginRequest {
                 channel: "NOT_A_CHANNEL".into(),
                 account_id: "valid-id".into(),
-            })
-            .await;
+            });
             let error = result.expect_err("invalid channel must be rejected");
             assert_eq!(error.code, "VALIDATION_FAILED");
             assert!(!error.retryable);

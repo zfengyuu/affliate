@@ -1,51 +1,51 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P04-T04",
+  "task_id": "P04-T05",
   "status": "IN_PROGRESS",
-  "started_at": "2026-11-18T21:48:02+07:00",
+  "started_at": "2026-11-20T00:30:18+07:00",
   "finished_at": null,
-  "commit": "fcad4f84f773db8308436686c874010747bfbf34",
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "IPC does not use a public HTTP port",
-      "status": "PENDING",
-      "evidence": [
-        "JSONL stdin/stdout transport only; no public HTTP listener; packaged entrypoint requires --ipc-jsonl"
-      ]
+      "criterion": "Lifecycle supports DISCONNECTED, CONNECTING, QR_WAIT, CONNECTED, LISTENING, DEGRADED, RECONNECTING, and STOPPED",
+      "status": "PASS",
+      "evidence": ["sidecar lifecycle transition, QR expiry/reconnect, STOPPED, and Rust snapshot tests passed"]
     },
     {
-      "criterion": "Bounded queue applies backpressure",
-      "status": "PENDING",
-      "evidence": [
-        "Node queue is capped at 64 pending / 8 active by default; Rust pending and event queues are bounded; backpressure test passed"
-      ]
+      "criterion": "UI/API exposes CONNECTED separately from LISTENING",
+      "status": "PASS",
+      "evidence": ["Tauri ConnectionSnapshot API preserves separate state, connected, and listening fields; Rust serialization validation passed"]
     },
     {
-      "criterion": "Durable database queue survives sidecar restart",
-      "status": "PENDING",
-      "evidence": [
-        "47/47 Rust tests passed; queued SQLite job remains QUEUED after child crash and restart"
-      ]
+      "criterion": "Retries are bounded and expose actionable user-facing errors",
+      "status": "PASS",
+      "evidence": ["retry simulation stopped at 3/3 attempts and returned code, message, action, and retryable fields"]
+    },
+    {
+      "criterion": "Explicit disconnect terminates the listener",
+      "status": "PASS",
+      "evidence": ["mock fixture delivery stopped after disconnect; failed disconnect stayed DEGRADED and did not claim stopped"]
+    },
+    {
+      "criterion": "Duplicate listeners are prevented per account",
+      "status": "PASS",
+      "evidence": ["concurrent listener requests produced one subscription and one delivery per fixture event"]
     }
   ],
   "tests": [
-    "node --test sidecar/src/transport/*.test.mjs -> 11/11 passed",
-    "corepack pnpm --filter @bonbon/sidecar test -> 22/22 passed",
-    "corepack pnpm test -> 117/117 passed",
-    "corepack pnpm typecheck; corepack pnpm lint; sidecar typecheck/lint -> passed",
-    "cd src-tauri && cargo test --lib --offline -> 47/47 passed",
-    "cd src-tauri && cargo check --lib --offline -> passed",
-    "rustfmt --check, git diff --check, git show --check -> passed",
-    "bundled entrypoint HEALTH JSONL smoke -> correlated stdout response"
+    "corepack pnpm --filter @bonbon/sidecar test -> 30/30 passed",
+    "corepack pnpm --filter @bonbon/sidecar typecheck -> passed",
+    "corepack pnpm --filter @bonbon/sidecar lint -> passed",
+    "cargo test --lib --offline -> 52/52 passed; cargo check --lib --offline -> passed",
+    "rustfmt check, esbuild bundle check, scoped git diff --check -> passed"
   ],
   "evidence": [
-    "P04-T02 DONE; P04-T03 DONE; P02-T04 DONE",
-    "Approved scope amendment commit cb5651668bc1c7c1fc432040c8ac8f03566c5580 records only src-tauri/src/lib.rs and scripts/build-sidecar.entry.ts integration additions",
-    "Linus initial review request dc021a66-d260-4bf7-9e04-2fd3fc49d696 returned NOT PASS on provider wiring outside P04-T04 scope (reply 7c1343d1-5d26-402d-8490-614d86228dbc)",
-    "Expanded Linus review request 760e61fb-19c4-49f1-922f-6291fcdb545d -> PASS (reply 90b62b80-b69f-4158-a6ec-a2432ce0e110); reviewed implementation fcad4f84, evidence d87579d, and scope amendment cb56516",
-    "Vera QA request 749555b4-331b-49c3-bc82-159a39819617 pending; task remains IN_PROGRESS"
+    "Dependencies P04-T04 and P02-T03 are DONE at HEAD d45b7211a5472bb91f22deba7f9ae503e9acc519",
+    "Pre-existing unrelated report edits remain untouched and unstaged",
+    "Ada approved narrow P04-T05 glue scope in TASKS.json commit 6636ddb901da47e742433b6c4d2db6dec7df2a1b",
+    "Acceptance evidence: .openbot/reports/P04-T05.md; Linus and Vera reviews remain pending"
   ],
-  "next_task": "P04-T05",
+  "next_task": null,
   "blocker": null
 }

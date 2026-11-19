@@ -62,6 +62,9 @@ impl RpcRequest {
             self.op.as_str(),
             "CONNECT"
                 | "DISCONNECT"
+                | "START_LISTENING"
+                | "GET_CONNECTION_STATE"
+                | "RECONNECT"
                 | "LIST_GROUPS"
                 | "SEND_MESSAGE"
                 | "HEALTH"

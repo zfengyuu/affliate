@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { MockChannelAdapter } from '../adapters/mock/mock-adapter.ts';
 import { createRpcDispatcher } from './dispatcher.ts';
+import { parseRequestFrame } from './protocol.ts';
 
 const groups = JSON.parse(await readFile(new URL('../../../tests/fixtures/chat/groups.json', import.meta.url), 'utf8'));
 const messages = JSON.parse(await readFile(new URL('../../../tests/fixtures/chat/messages.json', import.meta.url), 'utf8'));
@@ -13,11 +14,30 @@ function envelope(op, id, accountId, payload = {}) {
 
 test('dispatches IPC requests to provider-neutral adapter methods with correlated command ids', async () => {
   const adapter = new MockChannelAdapter({ account_id: 'mock-account-1', groups, messages });
-  const dispatcher = createRpcDispatcher({ resolve: (accountId) => accountId === 'mock-account-1' ? adapter : undefined });
+  let receivedEvents = 0;
+  const dispatcher = createRpcDispatcher({
+    resolve: (accountId) => accountId === 'mock-account-1' ? adapter : undefined,
+    onChannelEvent: async () => { receivedEvents += 1; },
+    lifecycleOptions: { retryDelayMs: 0 },
+  });
 
   const connected = await dispatcher(envelope('CONNECT', 'cmd-connect', 'mock-account-1'));
-  assert.equal(connected.command_id, 'cmd-connect');
-  assert.equal(connected.ok, true);
+  assert.equal(connected.state, 'CONNECTED');
+  assert.equal(connected.connected, true);
+  assert.equal(connected.listening, false);
+
+  const [firstListen, secondListen] = await Promise.all([
+    dispatcher(envelope('START_LISTENING', 'cmd-listen-1', 'mock-account-1')),
+    dispatcher(envelope('START_LISTENING', 'cmd-listen-2', 'mock-account-1')),
+  ]);
+  assert.equal(firstListen.state, 'LISTENING');
+  assert.equal(firstListen.connected, true);
+  assert.equal(firstListen.listening, true);
+  assert.equal(secondListen.state, 'LISTENING');
+  const status = await dispatcher(envelope('GET_CONNECTION_STATE', 'cmd-state', 'mock-account-1'));
+  assert.equal(status.state, 'LISTENING');
+  assert.equal(status.connected, true);
+  assert.equal(status.listening, true);
 
   const listed = await dispatcher(envelope('LIST_GROUPS', 'cmd-list', 'mock-account-1'));
   assert.equal(listed.command_id, 'cmd-list');
@@ -34,13 +54,32 @@ test('dispatches IPC requests to provider-neutral adapter methods with correlate
 
   const health = await dispatcher(envelope('HEALTH', 'cmd-health', 'mock-account-1'));
   assert.equal(health.command_id, 'cmd-health');
+
+  const expectedFixtureEvents = messages.filter((message) => message.account_id === 'mock-account-1').length;
+  assert.equal(await adapter.emitFixtureMessages(), expectedFixtureEvents);
+  assert.equal(receivedEvents, expectedFixtureEvents);
+  const disconnected = await dispatcher(envelope('DISCONNECT', 'cmd-disconnect', 'mock-account-1'));
+  assert.equal(disconnected.state, 'DISCONNECTED');
+  assert.equal(disconnected.connected, false);
+  assert.equal(disconnected.listening, false);
+  assert.equal(await adapter.emitFixtureMessages(), 0);
+  assert.equal(receivedEvents, expectedFixtureEvents);
+});
+
+test('JSONL protocol accepts lifecycle operations exposed by the Tauri API', () => {
+  for (const op of ['CONNECT', 'START_LISTENING', 'GET_CONNECTION_STATE', 'RECONNECT', 'DISCONNECT']) {
+    assert.equal(parseRequestFrame(JSON.stringify(envelope(op, `cmd-${op}`, 'mock-account-1'))).op, op);
+  }
 });
 
 test('rejects incomplete sends and unknown account routes without leaking payload values', async () => {
   const adapter = new MockChannelAdapter({ account_id: 'mock-account-1', groups, messages });
   const dispatcher = createRpcDispatcher({ resolve: (accountId) => accountId === 'mock-account-1' ? adapter : undefined });
   await assert.rejects(dispatcher(envelope('SEND_MESSAGE', 'cmd-bad', 'mock-account-1', { text: 'private' })), /INVALID_PAYLOAD:group_id/);
-  await assert.rejects(dispatcher(envelope('CONNECT', 'cmd-unknown', 'other-account')), /CONNECTOR_UNAVAILABLE/);
+  const unavailable = await dispatcher(envelope('CONNECT', 'cmd-unknown', 'other-account'));
+  assert.equal(unavailable.state, 'DEGRADED');
+  assert.equal(unavailable.lastError.code, 'CONNECTOR_UNAVAILABLE');
+  assert.match(unavailable.lastError.action, /MOCK/);
 });
 
 test('keeps ephemeral QR retrieval explicitly injected and fails closed when unavailable', async () => {
