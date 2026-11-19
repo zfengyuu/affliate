@@ -814,7 +814,13 @@
       "goal": "DISCONNECTED/CONNECTING/QR_WAIT/CONNECTED/LISTENING/DEGRADED/RECONNECTING/STOPPED; no duplicate listeners.",
       "files": [
         "src-tauri/src/channels/",
-        "sidecar/src/lifecycle/"
+        "sidecar/src/lifecycle/",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/commands.rs",
+        "src-tauri/src/sidecar/protocol.rs",
+        "sidecar/src/transport/protocol.ts",
+        "sidecar/src/transport/dispatcher.ts",
+        "sidecar/src/transport/dispatcher.test.mjs"
       ],
       "acceptance": [
         "UI distinguish connected vs listening",
@@ -828,7 +834,7 @@
       "phase": "P04",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "Approved narrow integration scope expansion for P04-T05: src-tauri/src/lib.rs registers lifecycle state/commands; src-tauri/src/commands.rs routes login/QR/logout through the lifecycle manager; src-tauri/src/sidecar/protocol.rs, sidecar/src/transport/protocol.ts, sidecar/src/transport/dispatcher.ts, and sidecar/src/transport/dispatcher.test.mjs add typed JSONL lifecycle operations and tests. Keep lifecycle business logic under the original module paths, touch only listed files, and use mock/simulator only; no real account or connector usage."
     },
     {
       "id": "P04-T06",
