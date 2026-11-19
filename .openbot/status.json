@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T00:30:18+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "80396c89512550b91faea5bce4428a9ae2c5673b",
   "acceptance": [
     {
       "criterion": "Lifecycle supports DISCONNECTED, CONNECTING, QR_WAIT, CONNECTED, LISTENING, DEGRADED, RECONNECTING, and STOPPED",
