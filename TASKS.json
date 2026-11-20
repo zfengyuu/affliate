@@ -6,21 +6,21 @@
   "tasks": [
     {
       "id": "P00-T01",
-      "title": "Đóng băng scope và thuật ngữ",
+      "title": "\u0110\u00f3ng b\u0103ng scope v\u00e0 thu\u1eadt ng\u1eef",
       "deps": [],
-      "goal": "Chốt một người dùng local-first; 1 tài khoản Zalo test; Shopee trước; review-by-default; tự đăng chỉ nhóm được cấp phép.",
+      "goal": "Ch\u1ed1t m\u1ed9t ng\u01b0\u1eddi d\u00f9ng local-first; 1 t\u00e0i kho\u1ea3n Zalo test; Shopee tr\u01b0\u1edbc; review-by-default; t\u1ef1 \u0111\u0103ng ch\u1ec9 nh\u00f3m \u0111\u01b0\u1ee3c c\u1ea5p ph\u00e9p.",
       "files": [
         "docs/PRD.md",
         "docs/GLOSSARY.md"
       ],
       "acceptance": [
-        "Phân biệt Auto Reply / Cross-group Republish / Broadcast",
-        "Ghi P0/P1/P2 và non-goals",
-        "Ghi rõ click != commission và connector Zalo không chính thức"
+        "Ph\u00e2n bi\u1ec7t Auto Reply / Cross-group Republish / Broadcast",
+        "Ghi P0/P1/P2 v\u00e0 non-goals",
+        "Ghi r\u00f5 click != commission v\u00e0 connector Zalo kh\u00f4ng ch\u00ednh th\u1ee9c"
       ],
       "tests": [
-        "Review văn bản bằng checklist sản phẩm",
-        "Không có claim chưa xác minh"
+        "Review v\u0103n b\u1ea3n b\u1eb1ng checklist s\u1ea3n ph\u1ea9m",
+        "Kh\u00f4ng c\u00f3 claim ch\u01b0a x\u00e1c minh"
       ],
       "phase": "P00",
       "priority": "P0",
@@ -29,22 +29,22 @@
     },
     {
       "id": "P00-T02",
-      "title": "Lập evidence matrix Affinex",
+      "title": "L\u1eadp evidence matrix Affinex",
       "deps": [
         "P00-T01"
       ],
-      "goal": "Chuyển audit Affinex thành ma trận Observed/Published/Unknown/Designed, không reverse-engineer private app.",
+      "goal": "Chuy\u1ec3n audit Affinex th\u00e0nh ma tr\u1eadn Observed/Published/Unknown/Designed, kh\u00f4ng reverse-engineer private app.",
       "files": [
         "docs/research/AFFINEX_MATRIX.md"
       ],
       "acceptance": [
-        "Đủ 18 menu kể cả Overview",
-        "Mỗi tính năng có nguồn và confidence",
-        "Gắn nhãn U cho trang chưa quan sát"
+        "\u0110\u1ee7 18 menu k\u1ec3 c\u1ea3 Overview",
+        "M\u1ed7i t\u00ednh n\u0103ng c\u00f3 ngu\u1ed3n v\u00e0 confidence",
+        "G\u1eafn nh\u00e3n U cho trang ch\u01b0a quan s\u00e1t"
       ],
       "tests": [
-        "Review route list so với audit",
-        "Không mô tả form U là observed"
+        "Review route list so v\u1edbi audit",
+        "Kh\u00f4ng m\u00f4 t\u1ea3 form U l\u00e0 observed"
       ],
       "phase": "P00",
       "priority": "P0",
@@ -53,22 +53,22 @@
     },
     {
       "id": "P00-T03",
-      "title": "Xác minh toolchain/preset b0",
+      "title": "X\u00e1c minh toolchain/preset b0",
       "deps": [
         "P00-T01"
       ],
-      "goal": "Đo phiên bản pnpm/node/Rust; chạy shadcn CLI trong scratch; kiểm tra preset b0 và components.json do CLI sinh.",
+      "goal": "\u0110o phi\u00ean b\u1ea3n pnpm/node/Rust; ch\u1ea1y shadcn CLI trong scratch; ki\u1ec3m tra preset b0 v\u00e0 components.json do CLI sinh.",
       "files": [
         "docs/decisions/ADR-001-toolchain.md"
       ],
       "acceptance": [
-        "Dùng preset b0 nguyên trạng; không tự đoán theme tokens",
-        "Lockfile được commit",
-        "Lệnh bootstrap chạy lại từ máy sạch được"
+        "D\u00f9ng preset b0 nguy\u00ean tr\u1ea1ng; kh\u00f4ng t\u1ef1 \u0111o\u00e1n theme tokens",
+        "Lockfile \u0111\u01b0\u1ee3c commit",
+        "L\u1ec7nh bootstrap ch\u1ea1y l\u1ea1i t\u1eeb m\u00e1y s\u1ea1ch \u0111\u01b0\u1ee3c"
       ],
       "tests": [
         "pnpm -v; node -v; rustc -V",
-        "pnpm exec shadcn --help hoặc --version"
+        "pnpm exec shadcn --help ho\u1eb7c --version"
       ],
       "phase": "P00",
       "priority": "P0",
@@ -77,24 +77,24 @@
     },
     {
       "id": "P00-T04",
-      "title": "ADR kiến trúc & threat model",
+      "title": "ADR ki\u1ebfn tr\u00fac & threat model",
       "deps": [
         "P00-T01",
         "P00-T03"
       ],
-      "goal": "Chốt Rust là owner DB/queue; Node sidecar chỉ adapter; UI qua typed invoke, không gọi Zalo trực tiếp.",
+      "goal": "Ch\u1ed1t Rust l\u00e0 owner DB/queue; Node sidecar ch\u1ec9 adapter; UI qua typed invoke, kh\u00f4ng g\u1ecdi Zalo tr\u1ef1c ti\u1ebfp.",
       "files": [
         "docs/architecture/ADR-002-architecture.md",
         "docs/security/THREAT_MODEL.md"
       ],
       "acceptance": [
-        "Có sơ đồ process + trust boundary",
-        "Data retention, quyền nguồn/đích, giới hạn send",
-        "Nêu xử lý crash trước/sau publish ACK"
+        "C\u00f3 s\u01a1 \u0111\u1ed3 process + trust boundary",
+        "Data retention, quy\u1ec1n ngu\u1ed3n/\u0111\u00edch, gi\u1edbi h\u1ea1n send",
+        "N\u00eau x\u1eed l\u00fd crash tr\u01b0\u1edbc/sau publish ACK"
       ],
       "tests": [
         "Architecture review",
-        "Threat model có ít nhất 10 tình huống"
+        "Threat model c\u00f3 \u00edt nh\u1ea5t 10 t\u00ecnh hu\u1ed1ng"
       ],
       "phase": "P00",
       "priority": "P0",
@@ -103,19 +103,19 @@
     },
     {
       "id": "P00-T05",
-      "title": "Thiết kế schema data + IPC v1",
+      "title": "Thi\u1ebft k\u1ebf schema data + IPC v1",
       "deps": [
         "P00-T04"
       ],
-      "goal": "Định nghĩa bảng/trạng thái/schemas type-safe, schema_version và contract error/result.",
+      "goal": "\u0110\u1ecbnh ngh\u0129a b\u1ea3ng/tr\u1ea1ng th\u00e1i/schemas type-safe, schema_version v\u00e0 contract error/result.",
       "files": [
         "docs/contracts/IPC-v1.md",
         "packages/contracts/src/index.ts"
       ],
       "acceptance": [
-        "Có ID stable, timestamps UTC, enums hợp lệ",
-        "UI/Node/Rust dùng cùng event names",
-        "Không đưa cookie/QR secret vào events"
+        "C\u00f3 ID stable, timestamps UTC, enums h\u1ee3p l\u1ec7",
+        "UI/Node/Rust d\u00f9ng c\u00f9ng event names",
+        "Kh\u00f4ng \u0111\u01b0a cookie/QR secret v\u00e0o events"
       ],
       "tests": [
         "Schema contract tests",
@@ -128,23 +128,23 @@
     },
     {
       "id": "P00-T06",
-      "title": "Nguyên tắc status sau mỗi task",
+      "title": "Nguy\u00ean t\u1eafc status sau m\u1ed7i task",
       "deps": [
         "P00-T01"
       ],
-      "goal": "Tạo protocol OpenBot: task status file, 1 commit/task, progress message ngay sau PASS, không báo DONE khi chưa test.",
+      "goal": "T\u1ea1o protocol OpenBot: task status file, 1 commit/task, progress message ngay sau PASS, kh\u00f4ng b\u00e1o DONE khi ch\u01b0a test.",
       "files": [
         "docs/OPENBOT_PROTOCOL.md",
         ".openbot/status.json",
         "TASKS.md"
       ],
       "acceptance": [
-        "Có mẫu DONE/BLOCKED/FAILED",
-        "Một task chỉ DONE khi AC+test pass",
-        "Report gồm commit/hash, evidence, next task"
+        "C\u00f3 m\u1eabu DONE/BLOCKED/FAILED",
+        "M\u1ed9t task ch\u1ec9 DONE khi AC+test pass",
+        "Report g\u1ed3m commit/hash, evidence, next task"
       ],
       "tests": [
-        "Tạo một báo cáo task dry-run rồi reset TODO",
+        "T\u1ea1o m\u1ed9t b\u00e1o c\u00e1o task dry-run r\u1ed3i reset TODO",
         "JSON schema status valid"
       ],
       "phase": "P00",
@@ -154,12 +154,12 @@
     },
     {
       "id": "P01-T01",
-      "title": "Khởi tạo shadcn b0 Vite React",
+      "title": "Kh\u1edfi t\u1ea1o shadcn b0 Vite React",
       "deps": [
         "P00-T03",
         "P00-T05"
       ],
-      "goal": "Chạy đúng CLI được user chọn, đặt dự án bonbon-automation; giữ CSS variables preset.",
+      "goal": "Ch\u1ea1y \u0111\u00fang CLI \u0111\u01b0\u1ee3c user ch\u1ecdn, \u0111\u1eb7t d\u1ef1 \u00e1n bonbon-automation; gi\u1eef CSS variables preset.",
       "files": [
         "package.json",
         "components.json",
@@ -167,8 +167,8 @@
         "src/index.css"
       ],
       "acceptance": [
-        "Vite chạy; preset b0 được giữ; không thêm UI kit khác",
-        "ESLint, TS strict cấu hình ban đầu"
+        "Vite ch\u1ea1y; preset b0 \u0111\u01b0\u1ee3c gi\u1eef; kh\u00f4ng th\u00eam UI kit kh\u00e1c",
+        "ESLint, TS strict c\u1ea5u h\u00ecnh ban \u0111\u1ea7u"
       ],
       "tests": [
         "pnpm dev",
@@ -181,19 +181,19 @@
     },
     {
       "id": "P01-T02",
-      "title": "Thêm Tauri v2 vào Vite",
+      "title": "Th\u00eam Tauri v2 v\u00e0o Vite",
       "deps": [
         "P01-T01"
       ],
-      "goal": "Dùng pnpm tauri init cho dự án Vite đã có; thiết lập beforeDevCommand, devUrl, frontendDist.",
+      "goal": "D\u00f9ng pnpm tauri init cho d\u1ef1 \u00e1n Vite \u0111\u00e3 c\u00f3; thi\u1ebft l\u1eadp beforeDevCommand, devUrl, frontendDist.",
       "files": [
         "src-tauri/tauri.conf.json",
         "src-tauri/src/lib.rs",
         "src-tauri/capabilities/default.json"
       ],
       "acceptance": [
-        "Tauri dev mở webview, không có white screen",
-        "App identifier ổn định, icon placeholder"
+        "Tauri dev m\u1edf webview, kh\u00f4ng c\u00f3 white screen",
+        "App identifier \u1ed5n \u0111\u1ecbnh, icon placeholder"
       ],
       "tests": [
         "pnpm tauri dev",
@@ -206,20 +206,20 @@
     },
     {
       "id": "P01-T03",
-      "title": "Thiết lập workspace, scripts và CI",
+      "title": "Thi\u1ebft l\u1eadp workspace, scripts v\u00e0 CI",
       "deps": [
         "P01-T02"
       ],
-      "goal": "Cấu hình pnpm workspace cho packages/contracts, packages/affiliate-core, sidecar; scripts test/typecheck/lint.",
+      "goal": "C\u1ea5u h\u00ecnh pnpm workspace cho packages/contracts, packages/affiliate-core, sidecar; scripts test/typecheck/lint.",
       "files": [
         "pnpm-workspace.yaml",
         "package.json",
         ".github/workflows/ci.yml"
       ],
       "acceptance": [
-        "pnpm -r typecheck/lint/test hoạt động",
-        "CI không cần credentials",
-        "Tránh cài thêm framework fullstack"
+        "pnpm -r typecheck/lint/test ho\u1ea1t \u0111\u1ed9ng",
+        "CI kh\u00f4ng c\u1ea7n credentials",
+        "Tr\u00e1nh c\u00e0i th\u00eam framework fullstack"
       ],
       "tests": [
         "pnpm install --frozen-lockfile",
@@ -232,21 +232,21 @@
     },
     {
       "id": "P01-T04",
-      "title": "Thiết lập routing và app shell",
+      "title": "Thi\u1ebft l\u1eadp routing v\u00e0 app shell",
       "deps": [
         "P01-T01",
         "P00-T05"
       ],
-      "goal": "Tạo sidebar, topbar, breadcrumbs, breadcrumbs, error boundary, skeleton, page placeholder.",
+      "goal": "T\u1ea1o sidebar, topbar, breadcrumbs, breadcrumbs, error boundary, skeleton, page placeholder.",
       "files": [
         "src/app/router.tsx",
         "src/components/shell/",
         "src/pages/"
       ],
       "acceptance": [
-        "Tất cả 10 route P0/P1 điều hướng được",
+        "T\u1ea5t c\u1ea3 10 route P0/P1 \u0111i\u1ec1u h\u01b0\u1edbng \u0111\u01b0\u1ee3c",
         "Sidebar 240/72, keyboard, responsive",
-        "Không copy asset/style Affinex"
+        "Kh\u00f4ng copy asset/style Affinex"
       ],
       "tests": [
         "React test links, axe smoke",
@@ -259,20 +259,20 @@
     },
     {
       "id": "P01-T05",
-      "title": "Áp dụng b0 design tokens và component library",
+      "title": "\u00c1p d\u1ee5ng b0 design tokens v\u00e0 component library",
       "deps": [
         "P01-T04"
       ],
-      "goal": "Dựa trên CSS variables thật từ preset; thêm theme switch, icon, toast, dialog, form, table primitives.",
+      "goal": "D\u1ef1a tr\u00ean CSS variables th\u1eadt t\u1eeb preset; th\u00eam theme switch, icon, toast, dialog, form, table primitives.",
       "files": [
         "src/components/ui/",
         "src/styles/",
         "docs/design/FOUNDATIONS.md"
       ],
       "acceptance": [
-        "Không overwrite components.json",
-        "Tông Bòn Bon là layer branding, không hardcode token giả",
-        "Focus, contrast, modal trap đúng"
+        "Kh\u00f4ng overwrite components.json",
+        "T\u00f4ng B\u00f2n Bon l\u00e0 layer branding, kh\u00f4ng hardcode token gi\u1ea3",
+        "Focus, contrast, modal trap \u0111\u00fang"
       ],
       "tests": [
         "Component tests + keyboard",
@@ -285,20 +285,20 @@
     },
     {
       "id": "P01-T06",
-      "title": "Mock repositories và seed UI",
+      "title": "Mock repositories v\u00e0 seed UI",
       "deps": [
         "P01-T04",
         "P00-T05"
       ],
-      "goal": "Xây mock data theo contracts, có scenario empty/loading/error/success; UI chưa gọi thật DB.",
+      "goal": "X\u00e2y mock data theo contracts, c\u00f3 scenario empty/loading/error/success; UI ch\u01b0a g\u1ecdi th\u1eadt DB.",
       "files": [
         "src/mocks/",
         "src/lib/repositories/"
       ],
       "acceptance": [
-        "Mock được bật chỉ dev/test, không lộ trong production",
-        "Mọi màn hình có realistic state",
-        "Không ngụy tạo click/commission"
+        "Mock \u0111\u01b0\u1ee3c b\u1eadt ch\u1ec9 dev/test, kh\u00f4ng l\u1ed9 trong production",
+        "M\u1ecdi m\u00e0n h\u00ecnh c\u00f3 realistic state",
+        "Kh\u00f4ng ng\u1ee5y t\u1ea1o click/commission"
       ],
       "tests": [
         "Unit mock provider",
@@ -316,15 +316,15 @@
         "P01-T02",
         "P01-T04"
       ],
-      "goal": "Thiết lập window min-size, tray menu pause/open/quit; đóng window vs thoát rõ; single-instance plugin.",
+      "goal": "Thi\u1ebft l\u1eadp window min-size, tray menu pause/open/quit; \u0111\u00f3ng window vs tho\u00e1t r\u00f5; single-instance plugin.",
       "files": [
         "src-tauri/src/desktop/",
         "src-tauri/tauri.conf.json"
       ],
       "acceptance": [
-        "Thoát app dừng sidecar an toàn",
-        "Ẩn tray chỉ khi người dùng bật",
-        "Không giữ bot chạy khi UI báo đã dừng"
+        "Tho\u00e1t app d\u1eebng sidecar an to\u00e0n",
+        "\u1ea8n tray ch\u1ec9 khi ng\u01b0\u1eddi d\u00f9ng b\u1eadt",
+        "Kh\u00f4ng gi\u1eef bot ch\u1ea1y khi UI b\u00e1o \u0111\u00e3 d\u1eebng"
       ],
       "tests": [
         "Manual window close/reopen",
@@ -342,15 +342,15 @@
         "P00-T05",
         "P01-T02"
       ],
-      "goal": "Dùng sqlx Rust trực tiếp; migrations versioned; bật WAL, busy_timeout, FK; Rust owner duy nhất.",
+      "goal": "D\u00f9ng sqlx Rust tr\u1ef1c ti\u1ebfp; migrations versioned; b\u1eadt WAL, busy_timeout, FK; Rust owner duy nh\u1ea5t.",
       "files": [
         "src-tauri/migrations/0001_init.sql",
         "src-tauri/src/db/"
       ],
       "acceptance": [
-        "Migrate fresh và existing được",
-        "Không cấp UI raw SQL write permission",
-        "Dữ liệu dưới app data directory"
+        "Migrate fresh v\u00e0 existing \u0111\u01b0\u1ee3c",
+        "Kh\u00f4ng c\u1ea5p UI raw SQL write permission",
+        "D\u1eef li\u1ec7u d\u01b0\u1edbi app data directory"
       ],
       "tests": [
         "cargo test migrations",
@@ -372,9 +372,9 @@
         "src-tauri/src/db/repositories/"
       ],
       "acceptance": [
-        "CRUD group/accounts/profile hoạt động",
-        "Unique indexes chặn trùng",
-        "Không lưu secrets plaintext"
+        "CRUD group/accounts/profile ho\u1ea1t \u0111\u1ed9ng",
+        "Unique indexes ch\u1eb7n tr\u00f9ng",
+        "Kh\u00f4ng l\u01b0u secrets plaintext"
       ],
       "tests": [
         "cargo test repository",
@@ -387,18 +387,18 @@
     },
     {
       "id": "P02-T03",
-      "title": "Secrets encryption và redact logs",
+      "title": "Secrets encryption v\u00e0 redact logs",
       "deps": [
         "P02-T01"
       ],
-      "goal": "Dùng OS secure store hoặc Stronghold; session/tokens không đi vào frontend/local logs; hỗ trợ xoá phiên.",
+      "goal": "D\u00f9ng OS secure store ho\u1eb7c Stronghold; session/tokens kh\u00f4ng \u0111i v\u00e0o frontend/local logs; h\u1ed7 tr\u1ee3 xo\u00e1 phi\u00ean.",
       "files": [
         "src-tauri/src/security/",
         "docs/security/SECRETS.md"
       ],
       "acceptance": [
         "No secret in SQLite plaintext/console",
-        "Có revoke & wipe",
+        "C\u00f3 revoke & wipe",
         "Redaction test cho cookie, token, query"
       ],
       "tests": [
@@ -417,15 +417,15 @@
         "P02-T02",
         "P00-T05"
       ],
-      "goal": "Tauri invoke allowlist read/write configs, groups, routes, jobs; errors code typed và giới hạn input.",
+      "goal": "Tauri invoke allowlist read/write configs, groups, routes, jobs; errors code typed v\u00e0 gi\u1edbi h\u1ea1n input.",
       "files": [
         "src-tauri/src/commands/",
         "src/lib/tauri-client.ts"
       ],
       "acceptance": [
-        "Không có exec shell tùy ý từ UI",
+        "Kh\u00f4ng c\u00f3 exec shell t\u00f9y \u00fd t\u1eeb UI",
         "Validation Zod TS + serde Rust",
-        "Mọi command có output kiểu ổn định"
+        "M\u1ecdi command c\u00f3 output ki\u1ec3u \u1ed5n \u0111\u1ecbnh"
       ],
       "tests": [
         "Contract integration test",
@@ -443,7 +443,7 @@
         "P02-T01",
         "P02-T04"
       ],
-      "goal": "Lưu append-only event timeline, heartbeat time, correlation ID, trace ID; chỉ dữ liệu tối thiểu.",
+      "goal": "L\u01b0u append-only event timeline, heartbeat time, correlation ID, trace ID; ch\u1ec9 d\u1eef li\u1ec7u t\u1ed1i thi\u1ec3u.",
       "files": [
         "src-tauri/src/audit/",
         "src-tauri/src/db/"
@@ -469,15 +469,15 @@
         "P02-T01",
         "P02-T03"
       ],
-      "goal": "Backup DB nhất quán, restore with validation, export CSV logs stripped, cleanup retention mặc định.",
+      "goal": "Backup DB nh\u1ea5t qu\u00e1n, restore with validation, export CSV logs stripped, cleanup retention m\u1eb7c \u0111\u1ecbnh.",
       "files": [
         "src-tauri/src/backup/",
         "src/pages/settings/"
       ],
       "acceptance": [
-        "Backup restore mở app khác chính xác",
-        "Lịch xóa configurable",
-        "Không backup session secret mặc định"
+        "Backup restore m\u1edf app kh\u00e1c ch\u00ednh x\u00e1c",
+        "L\u1ecbch x\u00f3a configurable",
+        "Kh\u00f4ng backup session secret m\u1eb7c \u0111\u1ecbnh"
       ],
       "tests": [
         "Restore test",
@@ -503,7 +503,7 @@
       "acceptance": [
         "Extract shop,item cho >=25 fixture",
         "Reject malformed/other domains",
-        "Không dựa vào tên sản phẩm"
+        "Kh\u00f4ng d\u1ef1a v\u00e0o t\u00ean s\u1ea3n ph\u1ea9m"
       ],
       "tests": [
         "pnpm test parser",
@@ -516,19 +516,19 @@
     },
     {
       "id": "P03-T02",
-      "title": "Short-link resolver an toàn",
+      "title": "Short-link resolver an to\u00e0n",
       "deps": [
         "P03-T01"
       ],
-      "goal": "Resolve 1-3 redirect trên allowlist Shopee; HEAD->GET fallback khi cần; timeout; block local/private IP.",
+      "goal": "Resolve 1-3 redirect tr\u00ean allowlist Shopee; HEAD->GET fallback khi c\u1ea7n; timeout; block local/private IP.",
       "files": [
         "packages/affiliate-core/src/resolver.ts",
         "packages/affiliate-core/test/resolver.test.ts"
       ],
       "acceptance": [
-        "Không fetch localhost/private/custom DNS",
-        "Giới hạn 3 hops/5s/response size",
-        "Không gửi cookies hoặc credentials"
+        "Kh\u00f4ng fetch localhost/private/custom DNS",
+        "Gi\u1edbi h\u1ea1n 3 hops/5s/response size",
+        "Kh\u00f4ng g\u1eedi cookies ho\u1eb7c credentials"
       ],
       "tests": [
         "SSRF unit tests",
@@ -545,14 +545,14 @@
       "deps": [
         "P03-T01"
       ],
-      "goal": "Tạo shopee.vn/product-i.shop.item; parse extraParams.display_model_id; ghi warning mất biến thể.",
+      "goal": "T\u1ea1o shopee.vn/product-i.shop.item; parse extraParams.display_model_id; ghi warning m\u1ea5t bi\u1ebfn th\u1ec3.",
       "files": [
         "packages/affiliate-core/src/canonicalize.ts"
       ],
       "acceptance": [
-        "Không đổi Shop/Item",
+        "Kh\u00f4ng \u0111\u1ed5i Shop/Item",
         "selectedModelId preserved in metadata",
-        "Cảnh báo khi link clean không giữ lựa chọn SKU"
+        "C\u1ea3nh b\u00e1o khi link clean kh\u00f4ng gi\u1eef l\u1ef1a ch\u1ecdn SKU"
       ],
       "tests": [
         "Fixtures long slug, query, encoded URL",
@@ -570,13 +570,13 @@
         "P03-T03",
         "P00-T05"
       ],
-      "goal": "Implement mode DRAFT_AN_REDIR, OFFICIAL_API và DISABLED; mode draft không được claim commission validated.",
+      "goal": "Implement mode DRAFT_AN_REDIR, OFFICIAL_API v\u00e0 DISABLED; mode draft kh\u00f4ng \u0111\u01b0\u1ee3c claim commission validated.",
       "files": [
         "packages/affiliate-core/src/converters/",
         "packages/contracts/src/affiliate.ts"
       ],
       "acceptance": [
-        "encode query đúng một lần",
+        "encode query \u0111\u00fang m\u1ed9t l\u1ea7n",
         "affiliate_id/sub_id validated",
         "No nested an_redir",
         "Status unverified until official evidence"
@@ -597,13 +597,13 @@
         "P03-T04",
         "P02-T03"
       ],
-      "goal": "Define interface và optional GraphQL generateShortLink; không hardcode key; demo mock nếu không có app secret.",
+      "goal": "Define interface v\u00e0 optional GraphQL generateShortLink; kh\u00f4ng hardcode key; demo mock n\u1ebfu kh\u00f4ng c\u00f3 app secret.",
       "files": [
         "packages/affiliate-core/src/shopee-api/"
       ],
       "acceptance": [
-        "Code disabled khi thiếu credential",
-        "Secret không đi vào UI/log",
+        "Code disabled khi thi\u1ebfu credential",
+        "Secret kh\u00f4ng \u0111i v\u00e0o UI/log",
         "Network & rate-limit errors handled"
       ],
       "tests": [
@@ -621,14 +621,14 @@
       "deps": [
         "P03-T04"
       ],
-      "goal": "Tách redirect tested / Shopee dashboard click verified / order verified / commission approved; không suy diễn.",
+      "goal": "T\u00e1ch redirect tested / Shopee dashboard click verified / order verified / commission approved; kh\u00f4ng suy di\u1ec5n.",
       "files": [
         "packages/contracts/src/affiliate.ts",
         "src/pages/converter/"
       ],
       "acceptance": [
-        "Có 4 nhãn không đánh đồng",
-        "Audit source/time mỗi xác minh",
+        "C\u00f3 4 nh\u00e3n kh\u00f4ng \u0111\u00e1nh \u0111\u1ed3ng",
+        "Audit source/time m\u1ed7i x\u00e1c minh",
         "No fake dashboard click KPI"
       ],
       "tests": [
@@ -648,7 +648,7 @@
         "P01-T05",
         "P02-T04"
       ],
-      "goal": "Dán link/text, preview raw+clean+affiliate, variant warning, batch rows, copy/export; lỗi inline.",
+      "goal": "D\u00e1n link/text, preview raw+clean+affiliate, variant warning, batch rows, copy/export; l\u1ed7i inline.",
       "files": [
         "src/pages/converter/",
         "src/components/converter/",
@@ -657,8 +657,8 @@
       ],
       "acceptance": [
         "Converter page is reachable from its declared application route",
-        "User preview thấy đầy đủ redirects, IDs, sub_id",
-        "Bấm copy một link chính xác",
+        "User preview th\u1ea5y \u0111\u1ea7y \u0111\u1ee7 redirects, IDs, sub_id",
+        "B\u1ea5m copy m\u1ed9t link ch\u00ednh x\u00e1c",
         "Disabled action khi failed validation"
       ],
       "tests": [
@@ -678,15 +678,15 @@
         "P03-T04",
         "P03-T07"
       ],
-      "goal": "Nhận văn bản chứa nhiều URL; thay từng URL Shopee vào vị trí; giữ text do người dùng sở hữu; tránh tự sao chép nguồn.",
+      "goal": "Nh\u1eadn v\u0103n b\u1ea3n ch\u1ee9a nhi\u1ec1u URL; thay t\u1eebng URL Shopee v\u00e0o v\u1ecb tr\u00ed; gi\u1eef text do ng\u01b0\u1eddi d\u00f9ng s\u1edf h\u1eefu; tr\u00e1nh t\u1ef1 sao ch\u00e9p ngu\u1ed3n.",
       "files": [
         "packages/affiliate-core/src/message-rewriter.ts",
         "src/pages/message-converter/"
       ],
       "acceptance": [
-        "Non-Shopee URL giữ nguyên",
-        "Có dry run diff, undo/copy",
-        "Không thay nhầm URL trùng substring"
+        "Non-Shopee URL gi\u1eef nguy\u00ean",
+        "C\u00f3 dry run diff, undo/copy",
+        "Kh\u00f4ng thay nh\u1ea7m URL tr\u00f9ng substring"
       ],
       "tests": [
         "Tests multi-URL and punctuation",
@@ -710,7 +710,7 @@
         "sidecar/src/adapters/types.ts"
       ],
       "acceptance": [
-        "Không rò lớp ZCA vào domain",
+        "Kh\u00f4ng r\u00f2 l\u1edbp ZCA v\u00e0o domain",
         "Stable event_id/thread id",
         "ACK per command"
       ],
@@ -735,9 +735,9 @@
         "tests/fixtures/chat/"
       ],
       "acceptance": [
-        "Có 3 nhóm 2 account giả lập",
-        "send failure + ambiguous result mô phỏng",
-        "Không internet"
+        "C\u00f3 3 nh\u00f3m 2 account gi\u1ea3 l\u1eadp",
+        "send failure + ambiguous result m\u00f4 ph\u1ecfng",
+        "Kh\u00f4ng internet"
       ],
       "tests": [
         "Mock integration E2E",
@@ -755,16 +755,16 @@
         "P04-T01",
         "P01-T02"
       ],
-      "goal": "Chọn binary bundler compatible với zca-js; smoke load ESM, QR deps, ws & target triple; quyết định trước phát triển connector thật.",
+      "goal": "Ch\u1ecdn binary bundler compatible v\u1edbi zca-js; smoke load ESM, QR deps, ws & target triple; quy\u1ebft \u0111\u1ecbnh tr\u01b0\u1edbc ph\u00e1t tri\u1ec3n connector th\u1eadt.",
       "files": [
         "sidecar/package.json",
         "scripts/build-sidecar.*",
         "docs/decisions/ADR-003-sidecar.md"
       ],
       "acceptance": [
-        "Tạo binary x64/arm64 target dev",
-        "Chạy không cần global Node",
-        "Nếu blocker thì ADR phương án bundle runtime, không đoán"
+        "T\u1ea1o binary x64/arm64 target dev",
+        "Ch\u1ea1y kh\u00f4ng c\u1ea7n global Node",
+        "N\u1ebfu blocker th\u00ec ADR ph\u01b0\u01a1ng \u00e1n bundle runtime, kh\u00f4ng \u0111o\u00e1n"
       ],
       "tests": [
         "Run packaged binary",
@@ -777,13 +777,13 @@
     },
     {
       "id": "P04-T04",
-      "title": "IPC Rust ↔ sidecar robust",
+      "title": "IPC Rust \u2194 sidecar robust",
       "deps": [
         "P04-T02",
         "P04-T03",
         "P02-T04"
       ],
-      "goal": "JSONL stdin/stdout hoặc local socket riêng, request_id timeout, heartbeat, max payload, replay guarded; Rust launch/reap.",
+      "goal": "JSONL stdin/stdout ho\u1eb7c local socket ri\u00eang, request_id timeout, heartbeat, max payload, replay guarded; Rust launch/reap.",
       "files": [
         "src-tauri/src/sidecar/",
         "sidecar/src/transport/",
@@ -791,7 +791,7 @@
         "scripts/build-sidecar.entry.ts"
       ],
       "acceptance": [
-        "Không IPC qua HTTP public port",
+        "Kh\u00f4ng IPC qua HTTP public port",
         "Bounded queue/backpressure",
         "Sidecar restart does not lose DB queue"
       ],
@@ -1108,7 +1108,7 @@
         "P05-T04",
         "P02-T02"
       ],
-      "goal": "Rules source→destinations mode REPLY/REPUBLISH, filters, cap, schedule, approval, permission; preview evaluation.",
+      "goal": "Rules source\u2192destinations mode REPLY/REPUBLISH, filters, cap, schedule, approval, permission; preview evaluation.",
       "files": [
         "src-tauri/src/rules/",
         "packages/contracts/src/routes.ts",
@@ -1139,7 +1139,7 @@
         "P05-T05",
         "P02-T01"
       ],
-      "goal": "Enqueue per destination; states PENDING_REVIEW→APPROVED→QUEUED→SENDING→SENT/FAILED/UNKNOWN; transactions+leases.",
+      "goal": "Enqueue per destination; states PENDING_REVIEW\u2192APPROVED\u2192QUEUED\u2192SENDING\u2192SENT/FAILED/UNKNOWN; transactions+leases.",
       "files": [
         "src-tauri/src/queue/",
         "src-tauri/src/lib.rs",
@@ -1166,7 +1166,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "DONE",
-      "notes": "Ada approved exact scope: queue module, lib registration, schema-v5 migration, backup/database tests, queue-backed cancel/reconcile commands, legacy sidecar fixture, and typed/runtime IPC queue-state contracts. Migration 0005 is used because versions 0002–0004 already exist. The v4 backup compatibility finding is fixed: v4/v5 restore is supported and ambiguous legacy SENDING maps to UNKNOWN for manual reconciliation. Implementation ac7a128; backup fix 70c17c5; evidence commits c963388, bc7cb76, 9ad01a0, 84eeae9. Queue 5/5, v4 restore 1/1, Rust 92/92, contracts 8/8, typed client 12/12, root 134/134; Cargo check, typechecks, lints, build, scoped rustfmt and diff-check pass. Linus re-review PASS (53fd567f-0357-4bb5-a970-d2e73cb9cfa8); Vera QA PASS (request 7610ba89-3eaf-42d3-a31a-e5a3ed2a7e1c, reply 02f2659e-0644-4b6d-be08-4915bbf7ba1f). No live connector/account/message/credential/network; unrelated historical reports preserved. P05-T06 DONE."
+      "notes": "Ada approved exact scope: queue module, lib registration, schema-v5 migration, backup/database tests, queue-backed cancel/reconcile commands, legacy sidecar fixture, and typed/runtime IPC queue-state contracts. Migration 0005 is used because versions 0002\u20130004 already exist. The v4 backup compatibility finding is fixed: v4/v5 restore is supported and ambiguous legacy SENDING maps to UNKNOWN for manual reconciliation. Implementation ac7a128; backup fix 70c17c5; evidence commits c963388, bc7cb76, 9ad01a0, 84eeae9. Queue 5/5, v4 restore 1/1, Rust 92/92, contracts 8/8, typed client 12/12, root 134/134; Cargo check, typechecks, lints, build, scoped rustfmt and diff-check pass. Linus re-review PASS (53fd567f-0357-4bb5-a970-d2e73cb9cfa8); Vera QA PASS (request 7610ba89-3eaf-42d3-a31a-e5a3ed2a7e1c, reply 02f2659e-0644-4b6d-be08-4915bbf7ba1f). No live connector/account/message/credential/network; unrelated historical reports preserved. P05-T06 DONE."
     },
     {
       "id": "P05-T07",
@@ -1239,13 +1239,13 @@
         "Metadata links source, route, publish job"
       ],
       "tests": [
-        "Offline group A→B E2E",
+        "Offline group A\u2192B E2E",
         "Attempt unauthorized blocked"
       ],
       "phase": "P05",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "P05-T09 ownership started 2026-11-20. Ada-approved exact source scope is src-tauri/src/modes/republish.rs plus src-tauri/src/lib.rs solely to register modes::republish. Implement only with offline mock/SQLite fixtures. Require an exact source permission via the shared source guard, explicit destination opt-in, and fail closed on ambiguous account mapping; generate a new caption only from structured deal facts, never copy source text/images; queue as PENDING_REVIEW by default. Link source_message_id through the deal, route_id, and publish job. Do not use a live connector or send. Preserve unrelated historical report edits."
+      "notes": "P05-T09 ownership started 2026-11-20. Ada-approved exact source scope is src-tauri/src/modes/republish.rs plus src-tauri/src/lib.rs solely to register modes::republish. Scope/status commits a65abf5 and fd237b1 precede source edits; implementation commit 23a6aad. Offline acceptance passes: exact shared source authorization, explicit destination opt-in and ambiguity denial, fresh structured-facts caption with disclosure and no copied source text/images, durable source\u2192deal\u2192route\u2192job linkage, and PENDING_REVIEW default. Focused Rust 4/4, full Rust 110/110, cargo check, rustfmt and diff checks pass. Linus review pending, then Vera QA; remain IN_PROGRESS until both PASS. Mock/in-memory SQLite only; no live connector/account/message/credential/network/send. Preserve unrelated historical report edits."
     },
     {
       "id": "P05-T10",
@@ -1279,7 +1279,7 @@
         "P03-T07",
         "P04-T06"
       ],
-      "goal": "Steps local setup → affiliate → mock/connector → groups → route → dry-run; progress persist.",
+      "goal": "Steps local setup \u2192 affiliate \u2192 mock/connector \u2192 groups \u2192 route \u2192 dry-run; progress persist.",
       "files": [
         "src/pages/onboarding/"
       ],
@@ -1538,7 +1538,7 @@
         "P01-T03",
         "P00-T05"
       ],
-      "goal": "Khởi tạo smoke tests cho parser, contracts, queue, sidecar, UI với test data, không dùng tài khoản thật",
+      "goal": "Kh\u1edfi t\u1ea1o smoke tests cho parser, contracts, queue, sidecar, UI v\u1edbi test data, kh\u00f4ng d\u00f9ng t\u00e0i kho\u1ea3n th\u1eadt",
       "files": [
         "tests/fixtures/",
         "tests/README.md"
@@ -1645,7 +1645,7 @@
         "P07-T04",
         "P07-T03"
       ],
-      "goal": "Chỉ nhóm test thuộc quyền quản lý, user approves, validate click/commission separately; connector flag OFF default",
+      "goal": "Ch\u1ec9 nh\u00f3m test thu\u1ed9c quy\u1ec1n qu\u1ea3n l\u00fd, user approves, validate click/commission separately; connector flag OFF default",
       "files": [
         "docs/go-no-go/ZALO_SHOPEE.md"
       ],

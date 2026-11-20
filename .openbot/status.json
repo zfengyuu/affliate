@@ -5,43 +5,60 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T19:29:59+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "23a6aad",
   "acceptance": [
     {
       "criterion": "Only user-authorized exact source group content is accepted",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P05-T09.md and modes::republish::tests; focused tests 4/4, full Rust 110/110."
+      ]
     },
     {
       "criterion": "Destination group has an explicit opt-in on an exact account/channel/group tuple; ambiguous account mapping fails closed",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P05-T09.md and modes::republish::tests; focused tests 4/4, full Rust 110/110."
+      ]
     },
     {
       "criterion": "Caption is newly generated from structured deal facts and does not copy source text or images",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P05-T09.md and modes::republish::tests; focused tests 4/4, full Rust 110/110."
+      ]
     },
     {
       "criterion": "Publish jobs default to manual PENDING_REVIEW approval",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P05-T09.md and modes::republish::tests; focused tests 4/4, full Rust 110/110."
+      ]
     },
     {
       "criterion": "Durable metadata links source message, route, and publish job",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P05-T09.md and modes::republish::tests; focused tests 4/4, full Rust 110/110."
+      ]
     },
     {
       "criterion": "Offline A-to-B and unauthorized source/destination rejection tests pass",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P05-T09.md and modes::republish::tests; focused tests 4/4, full Rust 110/110."
+      ]
     }
   ],
-  "tests": [],
+  "tests": [
+    "Focused mode tests: 4/4 passed (offline temporary SQLite/mock fixtures).",
+    "Rust library suite: 110/110 passed.",
+    "Cargo check passed; scoped rustfmt and diff checks passed."
+  ],
   "evidence": [
-    "Dependencies P05-T07 and P05-T08 are DONE. Ada-approved exact source paths: src-tauri/src/modes/republish.rs and src-tauri/src/lib.rs solely for modes::republish registration; scope metadata must be committed before source edits.",
-    "Source/destination checks, job metadata and manual-review state will be validated with offline mock/temporary SQLite fixtures only. No live connector/account/message/credential/network/send. Historical dirty reports are preserved."
+    "Scope/status commits a65abf5 and fd237b1 preceded source edits; implementation commit 23a6aad contains only src-tauri/src/modes/republish.rs and src-tauri/src/lib.rs module registration.",
+    "All six acceptance criteria are covered by code and focused tests: exact authorized source, explicit/unique destination opt-in, fresh structured-only disclosed caption, PENDING_REVIEW, durable source/deal/route/job linkage, and offline A-to-B plus denial cases.",
+    "No live connector/account/message/credential/network/send. Linus review pending; Vera QA follows PASS. Existing unrelated dirty reports preserved."
   ],
   "next_task": null,
   "blocker": null
