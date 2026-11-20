@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T13:04:21+07:00",
+  "last_updated": "2026-11-20T13:06:28+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -894,9 +894,9 @@
       "blocker": null
     },
     "P05-T01": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T12:46:30+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T13:06:28+07:00",
       "commit": "a9b1963",
       "test_results": [
         "Post-Linus fix: cargo test --lib pipeline::ingest::tests --offline -> PASS: 5/5",
@@ -914,7 +914,8 @@
         "Unsupported fixture stored with quarantine marker; self and bot fixtures acknowledged without persistence",
         "Linus review 531650cb-b9a4-4360-83f1-8a14396c9b55: NOT PASS; self/bot filtering occurred after content validation",
         "Fix commit a9b19632 adds early ignore before normalization and tests oversized self content, invalid self timestamp, and invalid bot group ID",
-        "Linus re-review request 5065a714-3a8b-4752-8b3d-579b9ce3fc79 -> PASS (reply 9ba80c0d-9713-48dd-8c37-7b961a308c00); Vera QA pending"
+        "Linus re-review request 5065a714-3a8b-4752-8b3d-579b9ce3fc79 -> PASS (reply 9ba80c0d-9713-48dd-8c37-7b961a308c00)",
+        "Vera QA request a0d76890-a60c-4f5a-8609-5dced7a6325a -> PASS (reply 69f9a224-faf8-4afa-9984-768b0fd81f6f); all P05-T01 acceptance gates passed"
       ],
       "blocker": null
     },
