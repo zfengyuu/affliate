@@ -13,7 +13,9 @@ use uuid::Uuid;
 use crate::{
     backup::get_retention_policy,
     db::repositories::ChannelType,
-    pipeline::permissions::{SourcePermissionReason, check_source_permission_in_transaction},
+    pipeline::permissions::{
+        SourcePermissionReason, check_source_permission, check_source_permission_in_transaction,
+    },
 };
 
 const MAX_IDENTIFIER_CHARS: usize = 256;
@@ -134,16 +136,15 @@ where
         return Ok(disposition);
     }
 
-    let mut transaction = pool.begin().await?;
-    let permission = check_source_permission_in_transaction(
-        &mut transaction,
+    let permission = check_source_permission(
+        pool,
         event.account_id.trim(),
         event.channel,
         event.group_id.trim(),
     )
     .await?;
     if !permission.allowed {
-        commit_then_ack(transaction, acknowledge).await?;
+        commit_noop_then_ack(pool, acknowledge).await?;
         return Ok(IngestDisposition::IgnoredPermission(
             permission
                 .reason
@@ -151,6 +152,9 @@ where
         ));
     }
 
+    // Read pool-backed settings before opening the write transaction. A permission check is
+    // repeated inside the transaction below to close the revocation race without holding one
+    // pooled connection while waiting for another.
     let retention_days = get_retention_policy(pool)
         .await
         .map_err(|error| IngestError::RetentionPolicy(error.to_string()))?
@@ -171,7 +175,7 @@ where
             ));
         }
         Some(0) => {
-            commit_then_ack(transaction, acknowledge).await?;
+            commit_noop_then_ack(pool, acknowledge).await?;
             return Ok(IngestDisposition::IgnoredRetention);
         }
         Some(1) => {}
@@ -180,6 +184,23 @@ where
                 "received_at must be a valid RFC 3339 timestamp",
             ));
         }
+    }
+
+    let mut transaction = pool.begin().await?;
+    let permission = check_source_permission_in_transaction(
+        &mut transaction,
+        event.account_id.trim(),
+        event.channel,
+        event.group_id.trim(),
+    )
+    .await?;
+    if !permission.allowed {
+        commit_then_ack(transaction, acknowledge).await?;
+        return Ok(IngestDisposition::IgnoredPermission(
+            permission
+                .reason
+                .unwrap_or(SourcePermissionReason::PermissionMissing),
+        ));
     }
 
     let normalized = normalize(event)?;
@@ -367,10 +388,13 @@ mod tests {
         fs,
         path::{Path, PathBuf},
         sync::atomic::{AtomicU64, AtomicUsize, Ordering},
-        time::{SystemTime, UNIX_EPOCH},
+        time::{Duration, SystemTime, UNIX_EPOCH},
     };
 
-    use sqlx::{Row, SqlitePool};
+    use sqlx::{
+        Row, SqlitePool,
+        sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
+    };
     use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
     use super::{IncomingMessage, IngestDisposition, IngestError, MessageContent, ingest_then_ack};
@@ -447,6 +471,23 @@ mod tests {
                 .await
                 .expect("reopen same durable test database after simulated app restart");
         }
+
+        async fn restrict_to_one_connection(&mut self) {
+            let path = crate::db::database_path(self._directory.path());
+            self.pool.close().await;
+            self.pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(
+                    SqliteConnectOptions::new()
+                        .filename(path)
+                        .create_if_missing(false)
+                        .foreign_keys(true)
+                        .journal_mode(SqliteJournalMode::Wal)
+                        .busy_timeout(Duration::from_secs(5)),
+                )
+                .await
+                .expect("reopen migrated test database with a one-connection pool");
+        }
     }
 
     fn message(id: impl Into<String>) -> IncomingMessage {
@@ -516,6 +557,29 @@ mod tests {
                 .await
                 .expect("duplicate event should be acknowledged after no-op commit");
             assert_eq!(duplicate, IngestDisposition::Duplicate);
+            assert_eq!(message_count(&database.pool).await, 1);
+        });
+    }
+
+    #[test]
+    fn ingest_does_not_reenter_a_one_connection_pool_while_holding_a_transaction() {
+        tauri::async_runtime::block_on(async {
+            let mut database = TestDatabase::new().await;
+            database.restrict_to_one_connection().await;
+
+            let result = tokio::time::timeout(
+                Duration::from_secs(2),
+                ingest_then_ack(
+                    &database.pool,
+                    message("single-connection-pool"),
+                    || async { Ok(()) },
+                ),
+            )
+            .await
+            .expect("ingestion must not wait for a second pooled connection")
+            .expect("fixture event should be persisted and acknowledged");
+
+            assert_eq!(result, IngestDisposition::Stored);
             assert_eq!(message_count(&database.pool).await, 1);
         });
     }
