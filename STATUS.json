@@ -1111,8 +1111,8 @@
       "blocker": null
     },
     "P05-T09": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T19:29:59+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],

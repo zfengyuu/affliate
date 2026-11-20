@@ -1,56 +1,47 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P05-T08",
-  "status": "DONE",
-  "started_at": "2026-11-20T19:03:36+07:00",
-  "finished_at": "2026-11-20T19:25:09+07:00",
-  "commit": "31d7ea5",
+  "task_id": "P05-T09",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-20T19:29:59+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Reply only within a user-owned or explicitly authorized exact group",
-      "status": "PASS",
-      "evidence": ["Exact account/channel/group permission is checked; unowned group and revoked permission mock cases deny."]
+      "criterion": "Only user-authorized exact source group content is accepted",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Reply contains transparent affiliate disclosure",
-      "status": "PASS",
-      "evidence": ["Prepared reply includes the affiliate URL and fixed transparent disclosure; invalid non-HTTPS URL is blocked."]
+      "criterion": "Destination group has an explicit opt-in on an exact account/channel/group tuple; ambiguous account mapping fails closed",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Ignore self/bot messages and prevent echo loops",
-      "status": "PASS",
-      "evidence": ["Self, bot, and the linked account's external sender ID are ignored before reply planning."]
+      "criterion": "Caption is newly generated from structured deal facts and does not copy source text or images",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Approval is optional and original-message reference is used only when the adapter supports it",
-      "status": "PASS",
-      "evidence": ["Required approval blocks mock dispatch until explicitly approved; no adapter reply-reference capability is verified, so reply_to_message_id remains None."]
+      "criterion": "Publish jobs default to manual PENDING_REVIEW approval",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Reply mode defaults OFF until explicit enable validation",
-      "status": "PASS",
-      "evidence": ["A new route defaults disabled; the fixture must explicitly enable it before a plan can be sendable."]
+      "criterion": "Durable metadata links source message, route, and publish job",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Offline end-to-end mock verification passes; sandbox send is gated on explicit user GO/NO-GO",
-      "status": "PASS",
-      "evidence": ["Five offline mock tests passed. Sandbox send is deliberately deferred to P07-T05 after its dependencies and explicit user GO/NO-GO."]
+      "criterion": "Offline A-to-B and unauthorized source/destination rejection tests pass",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib modes::reply::tests --offline -> PASS 5/5",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS 106/106",
-    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
-    "rustfmt --check --edition 2024 src-tauri/src/modes/reply.rs src-tauri/src/lib.rs -> PASS",
-    "git diff --check -> PASS"
-  ],
+  "tests": [],
   "evidence": [
-    "Ada-approved exact source paths: src-tauri/src/modes/reply.rs and src-tauri/src/lib.rs solely to register modes::reply; scope metadata is committed before source edits.",
-    "Decision: fail-closed offline mock reply flow only, no production ingress/sidecar hook. Existing ingest has no production call site; SendInput has no verified reply-to-message capability.",
-    "Sandbox send deferred to P07-T05 after P04-T08, P07-T03, and P07-T04; requires explicit user GO/NO-GO after concrete preview/target. No live send used.",
-    "Implementation commit 31d7ea5 follows metadata scope commit 8b6a12e; exact source changes are limited to the two approved paths.",
-    "Full Rust lib suite 106/106 and focused reply module 5/5 passed; cargo check, scoped rustfmt, and diff check passed. Linus PASS (request 18d63895; reply 66df364b); Vera PASS (request 831452dc; reply 695436cb). Both reviewers confirmed the approved scope; no live send was performed."
+    "Dependencies P05-T07 and P05-T08 are DONE. Ada-approved exact source paths: src-tauri/src/modes/republish.rs and src-tauri/src/lib.rs solely for modes::republish registration; scope metadata must be committed before source edits.",
+    "Source/destination checks, job metadata and manual-review state will be validated with offline mock/temporary SQLite fixtures only. No live connector/account/message/credential/network/send. Historical dirty reports are preserved."
   ],
   "next_task": null,
   "blocker": null

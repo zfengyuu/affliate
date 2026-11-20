@@ -1230,7 +1230,8 @@
       ],
       "goal": "User-authorized source content only; generate original caption template, no copy others images/text; manual approve default.",
       "files": [
-        "src-tauri/src/modes/republish.rs"
+        "src-tauri/src/modes/republish.rs",
+        "src-tauri/src/lib.rs"
       ],
       "acceptance": [
         "Source ownership check",
@@ -1244,7 +1245,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "P05-T09 ownership started 2026-11-20. Ada-approved exact source scope is src-tauri/src/modes/republish.rs plus src-tauri/src/lib.rs solely to register modes::republish. Implement only with offline mock/SQLite fixtures. Require an exact source permission via the shared source guard, explicit destination opt-in, and fail closed on ambiguous account mapping; generate a new caption only from structured deal facts, never copy source text/images; queue as PENDING_REVIEW by default. Link source_message_id through the deal, route_id, and publish job. Do not use a live connector or send. Preserve unrelated historical report edits."
     },
     {
       "id": "P05-T10",
