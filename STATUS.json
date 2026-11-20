@@ -1125,7 +1125,7 @@
       "evidence": [
         "Approved scope metadata commits a65abf5 and fd237b1; implementation commit 23a6aad changes only the approved republish module and lib registration.",
         "Offline SQLite tests verify A-to-B durable PENDING_REVIEW job, exact source/destination authorization, ambiguity and invalid-route fail-closed behavior, structured-only caption/disclosure, and source/deal/route/job linkage.",
-        "Linus PASS (request 6f0cb50c-a090-479c-b606-0c5efc58d236; response c2db502b-4e83-4188-bd96-0224c5971394); no blocker or source edits. Vera QA is next. Task remains IN_PROGRESS until Vera PASS."
+        "Linus PASS (request 6f0cb50c; response c2db502b); Vera QA request 5c96be06-3186-45ed-9112-30514c74a2a4 queued. No blocker or source edits. Task remains IN_PROGRESS until Vera PASS."
       ],
       "blocker": null
     },
