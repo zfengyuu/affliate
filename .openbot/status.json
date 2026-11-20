@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P05-T08",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-20T19:03:36+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-20T19:25:09+07:00",
   "commit": "31d7ea5",
   "acceptance": [
     {
@@ -50,7 +50,7 @@
     "Decision: fail-closed offline mock reply flow only, no production ingress/sidecar hook. Existing ingest has no production call site; SendInput has no verified reply-to-message capability.",
     "Sandbox send deferred to P07-T05 after P04-T08, P07-T03, and P07-T04; requires explicit user GO/NO-GO after concrete preview/target. No live send used.",
     "Implementation commit 31d7ea5 follows metadata scope commit 8b6a12e; exact source changes are limited to the two approved paths.",
-    "Full Rust lib suite 106/106 and focused reply module 5/5 passed; cargo check, scoped rustfmt, and diff check passed. Linus PASS (request 18d63895; reply 66df364b); Vera QA pending."
+    "Full Rust lib suite 106/106 and focused reply module 5/5 passed; cargo check, scoped rustfmt, and diff check passed. Linus PASS (request 18d63895; reply 66df364b); Vera PASS (request 831452dc; reply 695436cb). Both reviewers confirmed the approved scope; no live send was performed."
   ],
   "next_task": null,
   "blocker": null
