@@ -89,8 +89,6 @@ struct NormalizedMessage {
     external_message_id: String,
     sender_id: String,
     sender_name: Option<String>,
-    sender_is_self: bool,
-    sender_is_bot: bool,
     received_at: String,
     raw_text_excerpt: String,
     content_hash: String,
@@ -111,6 +109,20 @@ where
     Ack: FnOnce() -> AckFuture,
     AckFuture: Future<Output = Result<(), String>>,
 {
+    let ignored = if event.sender_is_self {
+        Some(IngestDisposition::IgnoredSelf)
+    } else if event.sender_is_bot {
+        Some(IngestDisposition::IgnoredBot)
+    } else {
+        None
+    };
+    if let Some(disposition) = ignored {
+        let transaction = pool.begin().await?;
+        transaction.commit().await?;
+        acknowledge().await.map_err(IngestError::Acknowledgement)?;
+        return Ok(disposition);
+    }
+
     let normalized = normalize(event)?;
     let mut transaction = pool.begin().await?;
 
@@ -123,35 +135,29 @@ where
         "received_at must be a valid RFC 3339 timestamp",
     ))?;
 
-    let disposition = if normalized.sender_is_self {
-        IngestDisposition::IgnoredSelf
-    } else if normalized.sender_is_bot {
-        IngestDisposition::IgnoredBot
-    } else {
-        let result = sqlx::query(
-            "INSERT INTO source_messages \
-             (id, account_id, group_id, external_message_id, sender_id, sender_name, \
-              sender_is_self, raw_text_excerpt, content_hash, received_at) \
-             VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?) \
-             ON CONFLICT(account_id, group_id, external_message_id) DO NOTHING",
-        )
-        .bind(Uuid::new_v4().to_string())
-        .bind(&normalized.account_id)
-        .bind(&normalized.group_id)
-        .bind(&normalized.external_message_id)
-        .bind(&normalized.sender_id)
-        .bind(&normalized.sender_name)
-        .bind(&normalized.raw_text_excerpt)
-        .bind(&normalized.content_hash)
-        .bind(received_at)
-        .execute(&mut *transaction)
-        .await?;
+    let result = sqlx::query(
+        "INSERT INTO source_messages \
+         (id, account_id, group_id, external_message_id, sender_id, sender_name, \
+          sender_is_self, raw_text_excerpt, content_hash, received_at) \
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?) \
+         ON CONFLICT(account_id, group_id, external_message_id) DO NOTHING",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(&normalized.account_id)
+    .bind(&normalized.group_id)
+    .bind(&normalized.external_message_id)
+    .bind(&normalized.sender_id)
+    .bind(&normalized.sender_name)
+    .bind(&normalized.raw_text_excerpt)
+    .bind(&normalized.content_hash)
+    .bind(received_at)
+    .execute(&mut *transaction)
+    .await?;
 
-        if result.rows_affected() == 0 {
-            IngestDisposition::Duplicate
-        } else {
-            normalized.disposition
-        }
+    let disposition = if result.rows_affected() == 0 {
+        IngestDisposition::Duplicate
+    } else {
+        normalized.disposition
     };
 
     transaction.commit().await?;
@@ -216,8 +222,6 @@ fn normalize(event: IncomingMessage) -> Result<NormalizedMessage, IngestError> {
         external_message_id,
         sender_id,
         sender_name,
-        sender_is_self: event.sender_is_self,
-        sender_is_bot: event.sender_is_bot,
         received_at,
         raw_text_excerpt,
         content_hash,
@@ -423,6 +427,10 @@ mod tests {
             let acknowledged = AtomicUsize::new(0);
             let mut self_message = message("self-1");
             self_message.sender_is_self = true;
+            self_message.received_at = "not-a-timestamp".to_owned();
+            self_message.content = MessageContent::Text {
+                text: "x".repeat(256 * 1024 + 1),
+            };
             let disposition = ingest_then_ack(&database.pool, self_message, || async {
                 acknowledged.fetch_add(1, Ordering::SeqCst);
                 Ok(())
@@ -433,6 +441,7 @@ mod tests {
 
             let mut bot_message = message("bot-1");
             bot_message.sender_is_bot = true;
+            bot_message.group_id.clear();
             let disposition = ingest_then_ack(&database.pool, bot_message, || async {
                 acknowledged.fetch_add(1, Ordering::SeqCst);
                 Ok(())
