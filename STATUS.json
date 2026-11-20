@@ -989,9 +989,9 @@
       "blocker": null
     },
     "P05-T04": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T16:07:53+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T16:42:54+07:00",
       "commit": "44cd376",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests --offline -> PASS: 17/17",
@@ -1003,7 +1003,8 @@
       "evidence": [
         "Implementation commit 44cd376 contains only the six approved P05-T04 source/migration files.",
         "P05-T04 acceptance report: .openbot/reports/P05-T04.md; all seven implementation criteria have local mock/temporary-SQLite evidence.",
-        "Evidence/status commit e2318f0; Linus request 7775fac7-8636-490d-9ef4-5cab834c7002 PASS (reply e6753b5f-4be9-42a6-b1a9-f9eebf4f4e72); Vera QA request 9740c3e0-01a1-4e89-bd99-4352f580ccb8 queued.",
+        "Evidence/status commit e2318f0; Linus request 7775fac7-8636-490d-9ef4-5cab834c7002 PASS (reply e6753b5f-4be9-42a6-b1a9-f9eebf4f4e72); Vera request 9740c3e0-01a1-4e89-bd99-4352f580ccb8 PASS (reply 7281f8ff-ed1a-48e6-b468-65963af6754d).",
+        "P05-T04 DONE after both independent review gates; QA reported focused tests 17/17, Rust library 78/78, cargo check, scoped rustfmt, and commit diff-check passing.",
         "Unrelated dirty historical reports preserved; no live connector/account/message/credential/network used."
       ],
       "blocker": null

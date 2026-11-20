@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P05-T04",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-20T16:07:53+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-20T16:42:54+07:00",
   "commit": "44cd376",
   "acceptance": [
     {
@@ -52,7 +52,7 @@
   "evidence": [
     "P05-T03 dependency verified DONE at 7b24e01.",
     "Ada-approved exact implementation scope and no-route-schema/no-origin-column design recorded in TASKS.json before source edits.",
-    "Implementation 44cd376 and report .openbot/reports/P05-T04.md record all seven local acceptance results; evidence/status commit e2318f0; Linus request 7775fac7-8636-490d-9ef4-5cab834c7002 PASS (reply e6753b5f-4be9-42a6-b1a9-f9eebf4f4e72); Vera QA request 9740c3e0-01a1-4e89-bd99-4352f580ccb8 queued; task remains IN_PROGRESS.",
+    "Implementation 44cd376 and report .openbot/reports/P05-T04.md record all seven acceptance results; evidence/status commit e2318f0; Linus request 7775fac7-8636-490d-9ef4-5cab834c7002 PASS (reply e6753b5f-4be9-42a6-b1a9-f9eebf4f4e72); Vera request 9740c3e0-01a1-4e89-bd99-4352f580ccb8 PASS (reply 7281f8ff-ed1a-48e6-b468-65963af6754d). Task DONE; no live account/connector/network.",
     "Preserve unrelated historical report edits; use mock fixtures only, with no live connector/account/network."
   ],
   "next_task": null,
