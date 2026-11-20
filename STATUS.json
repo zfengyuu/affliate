@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T15:00:27+07:00",
+  "last_updated": "2026-11-20T15:06:28+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -951,12 +951,14 @@
       "blocker": null
     },
     "P05-T03": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T15:06:28+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Approved scope recorded in TASKS.json: src-tauri/src/pipeline/processor.rs, packages/affiliate-core/src/, and src-tauri/src/lib.rs for module registration only."
+      ],
       "blocker": null
     },
     "P05-T04": {

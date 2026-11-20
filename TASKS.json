@@ -1043,7 +1043,8 @@
       "goal": "Handle plain text, multiple links, URL shortener, nested/tracking links; attach product candidates + warnings.",
       "files": [
         "src-tauri/src/pipeline/processor.rs",
-        "packages/affiliate-core/src/"
+        "packages/affiliate-core/src/",
+        "src-tauri/src/lib.rs"
       ],
       "acceptance": [
         "Unsupported content yields diagnostic not crash",
@@ -1056,8 +1057,8 @@
       ],
       "phase": "P05",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "Ada approved on 2026-11-20: src-tauri/src/lib.rs is added only to register pipeline::processor; implementation and inline tests remain in src-tauri/src/pipeline/processor.rs and packages/affiliate-core/src/. URL resolution must be deterministic/mock in tests; reuse existing affiliate parser/resolver APIs; no live connector/account or unmocked external lookup."
     },
     {
       "id": "P05-T04",
