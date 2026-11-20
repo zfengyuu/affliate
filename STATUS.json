@@ -1071,19 +1071,21 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T18:19:21+07:00",
       "finished_at": null,
-      "commit": "2f46172c3f637d919f56555175c94c0e28792912",
+      "commit": "79ba699",
       "test_results": [
-        "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::sender::tests --offline -> PASS: 8/8",
-        "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 100/100",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::sender::tests::bounded_candidate_scan_eventually_sends_after_more_than_one_page_of_blocked_jobs --offline -> PASS: 1/1",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::sender::tests --offline -> PASS: 9/9",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 101/101",
         "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
-        "rustfmt --edition 2024 --check src-tauri/src/queue/mod.rs src-tauri/src/queue/sender.rs src-tauri/src/commands.rs src-tauri/src/commands/automation.rs src-tauri/src/lib.rs -> PASS",
+        "rustfmt --edition 2024 --check src-tauri/src/queue/sender.rs -> PASS",
         "git diff --check -> PASS"
       ],
       "evidence": [
-        "Scope metadata commit 3b464ea records the approved five source paths before implementation; implementation commit 2f46172c changes only those paths.",
+        "Scope metadata commit 3b464ea records the approved five source paths before implementation; original implementation commit 2f46172c changes only those paths. Fairness fix 79ba699 changes only src-tauri/src/queue/sender.rs.",
         "Mock/fault-injection coverage verifies gate-off/restart behavior, destination-scoped conservative limits with additive-only jitter, ACK activity persistence, definitive 429 handling, ambiguous reconnect handling, and kill-switch/cancel-all under load.",
+        "Linus review request f76558f4 returned PARTIAL (reply 41646cd7) for starvation behind the first 64 permanently ineligible jobs. Fix 79ba699 adds a bounded rotating (created_at,id) cursor; regression queues 65 rate-limited jobs before a sendable job. Re-review pending.",
         "Provider ACK is durably recorded per destination; ambiguous outcomes become UNKNOWN and are not retried. Warnings pause sending and mark the account degraded.",
-        "Dependencies P05-T06 and P04-T04 are DONE. No live connector/account/message/credential/network used. Waiting for Linus review, then Vera QA."
+        "Dependencies P05-T06 and P04-T04 are DONE. No live connector/account/message/credential/network used. Waiting for Linus re-review, then Vera QA."
       ],
       "blocker": null
     },
