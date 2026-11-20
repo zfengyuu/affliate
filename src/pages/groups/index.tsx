@@ -193,7 +193,10 @@ function GroupDetailsDrawer({
 
   return (
     <Dialog>
-      <DialogTrigger aria-label={`Chi tiết ${group.group_name}`}>
+      <DialogTrigger
+        aria-label={`Chi tiết ${group.group_name}`}
+        render={<Button size="sm" variant="outline" />}
+      >
         Chi tiết
       </DialogTrigger>
       <DialogContent
