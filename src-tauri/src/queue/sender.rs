@@ -6,7 +6,7 @@
 
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -40,6 +40,13 @@ pub struct SenderControl {
     enabled: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     slot: Arc<Semaphore>,
+    scan_cursor: Arc<Mutex<Option<CandidateCursor>>>,
+}
+
+#[derive(Clone, Debug)]
+struct CandidateCursor {
+    created_at: String,
+    id: String,
 }
 
 impl Default for SenderControl {
@@ -55,6 +62,7 @@ impl SenderControl {
             enabled: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(true)),
             slot: Arc::new(Semaphore::new(1)),
+            scan_cursor: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -94,6 +102,30 @@ impl SenderControl {
             return None;
         }
         Some(permit)
+    }
+
+    fn scan_cursor(&self) -> Option<CandidateCursor> {
+        self.scan_cursor
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    fn advance_scan_cursor(&self, job: &QueueJob) {
+        *self
+            .scan_cursor
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(CandidateCursor {
+            created_at: job.created_at.clone(),
+            id: job.id.clone(),
+        });
+    }
+
+    fn reset_scan_cursor(&self) {
+        *self
+            .scan_cursor
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 }
 
@@ -337,13 +369,17 @@ pub async fn process_next(
         return Ok(SendStep::GateClosed);
     }
 
-    let rows =
-        sqlx::query("SELECT * FROM jobs WHERE status='QUEUED' ORDER BY created_at,id LIMIT ?")
-            .bind(MAX_CANDIDATES)
-            .fetch_all(pool)
-            .await?;
+    let mut rows = fetch_candidate_page(pool, control.scan_cursor()).await?;
+    if rows.is_empty() && control.scan_cursor().is_some() {
+        // Wrap once the current ordered pass reaches the end. This keeps each poll bounded while
+        // allowing candidates skipped for offline accounts, disabled routes, or pacing to be
+        // revisited after later queued work has had a chance to run.
+        control.reset_scan_cursor();
+        rows = fetch_candidate_page(pool, None).await?;
+    }
     for row in rows {
         let candidate = decode_job(row)?;
+        control.advance_scan_cursor(&candidate);
         if !account_is_online(pool, &candidate).await? {
             continue;
         }
@@ -412,6 +448,31 @@ pub async fn process_next(
         }
     }
     Ok(SendStep::NoEligibleJob)
+}
+
+async fn fetch_candidate_page(
+    pool: &SqlitePool,
+    cursor: Option<CandidateCursor>,
+) -> Result<Vec<sqlx::sqlite::SqliteRow>, QueueError> {
+    let rows = if let Some(cursor) = cursor {
+        sqlx::query(
+            "SELECT * FROM jobs WHERE status='QUEUED' \
+             AND (created_at > ? OR (created_at = ? AND id > ?)) \
+             ORDER BY created_at,id LIMIT ?",
+        )
+        .bind(&cursor.created_at)
+        .bind(&cursor.created_at)
+        .bind(&cursor.id)
+        .bind(MAX_CANDIDATES)
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query("SELECT * FROM jobs WHERE status='QUEUED' ORDER BY created_at,id LIMIT ?")
+            .bind(MAX_CANDIDATES)
+            .fetch_all(pool)
+            .await?
+    };
+    Ok(rows)
 }
 
 async fn route_policy(
@@ -1150,6 +1211,89 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cancelled, 4);
+    }
+
+    #[tokio::test]
+    async fn bounded_candidate_scan_eventually_sends_after_more_than_one_page_of_blocked_jobs() {
+        let database = TestDatabase::new().await;
+        seed_destination(
+            &database.pool,
+            "account-blocked",
+            "group-blocked",
+            "route-blocked",
+            1,
+        )
+        .await;
+        seed_sent(
+            &database.pool,
+            "job-history-blocked",
+            "account-blocked",
+            "group-blocked",
+            "route-blocked",
+            NOW_MS - 60_000,
+        )
+        .await;
+        for index in 0..=super::MAX_CANDIDATES {
+            seed_job(
+                &database.pool,
+                &format!("job-blocked-{index:03}"),
+                "account-blocked",
+                "group-blocked",
+                "route-blocked",
+                NOW_MS + i64::from(index) * 10,
+            )
+            .await;
+        }
+        seed_destination(
+            &database.pool,
+            "account-eligible",
+            "group-eligible",
+            "route-eligible",
+            10,
+        )
+        .await;
+        seed_job(
+            &database.pool,
+            "job-eligible-later",
+            "account-eligible",
+            "group-eligible",
+            "route-eligible",
+            NOW_MS + 2_000,
+        )
+        .await;
+
+        let control = SenderControl::fail_closed();
+        enable_sender(&database.pool, &control).await;
+        let fake = Arc::new(FakeSender::new(
+            [ProviderOutcome::Acknowledged {
+                external_message_id: Some("mock-later-ack".to_owned()),
+            }],
+            Duration::ZERO,
+        ));
+
+        let first_pass = process_next(&database.pool, &control, fake.clone(), NOW_MS + 10_000)
+            .await
+            .expect("first bounded page should safely skip rate-limited jobs");
+        assert_eq!(first_pass, SendStep::NoEligibleJob);
+        assert_eq!(fake.calls(), 0);
+
+        let next_pass = process_next(&database.pool, &control, fake.clone(), NOW_MS + 10_001)
+            .await
+            .expect("next page should reach and send the later eligible job");
+        assert_eq!(
+            next_pass,
+            SendStep::Sent {
+                job_id: "job-eligible-later".to_owned()
+            }
+        );
+        assert_eq!(fake.calls(), 1);
+        assert_eq!(
+            get_job(&database.pool, "job-eligible-later")
+                .await
+                .unwrap()
+                .status,
+            QueueState::Sent
+        );
     }
 
     #[tokio::test]
