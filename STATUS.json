@@ -1041,7 +1041,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T17:25:36+07:00",
       "finished_at": null,
-      "commit": "ac7a128",
+      "commit": "70c17c5",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline -> PASS: 5/5",
         "cargo test --manifest-path src-tauri/Cargo.toml --lib schema_v4_backup_restores_into_v5_and_reconciles_inflight_jobs --offline -> PASS: 1/1",
@@ -1063,7 +1063,7 @@
         "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
         "Dependencies P05-T05 and P02-T01 are DONE; existing unrelated report edits are preserved.",
         "Queue crash-before/after-provider-ACK, lease, retry, unique-ID, and concurrent-worker acceptance tests pass; migration v5/backup and status IPC tests pass. See .openbot/reports/P05-T06.md.",
-        "Implementation commit ac7a128 and initial evidence commit c963388 contain only P05-T06 scoped files. Linus review c4c44334-537d-4fa6-8f18-98cb7b62e3ca found v4 backup compatibility issue; v4-to-v5 restore and regression are fixed in the pending scoped update, with re-review next. P05-T06 remains IN_PROGRESS. No live connector/account/message/credential/network used."
+        "Implementation commit ac7a128, initial evidence commit c963388, and v4 restore fix 70c17c5 contain only P05-T06 scoped files. Linus review c4c44334-537d-4fa6-8f18-98cb7b62e3ca found v4 backup compatibility issue; the v4-to-v5 restore fix and regression are committed. Re-review pending, then Vera QA after PASS. P05-T06 remains IN_PROGRESS; no live connector/account/message/credential/network used."
       ],
       "blocker": null
     },
