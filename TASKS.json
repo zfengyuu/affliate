@@ -1113,7 +1113,9 @@
         "src-tauri/src/rules/",
         "packages/contracts/src/routes.ts",
         "src-tauri/src/lib.rs",
-        "src-tauri/src/commands.rs"
+        "src-tauri/src/commands.rs",
+        "src-tauri/Cargo.toml",
+        "src-tauri/Cargo.lock"
       ],
       "acceptance": [
         "Deterministic priority",
@@ -1127,7 +1129,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "Ada approved exact expanded scope on 2026-11-20: src-tauri/src/rules/ and packages/contracts/src/routes.ts, plus src-tauri/src/lib.rs for module registration and src-tauri/src/commands.rs for save/dry-run wiring. Deterministic priority; explicit source/destination groups with no wildcard-all default; reject REPUBLISH when source equals destination; matrix and dry-run tests. Route processing must resolve exactly one source account from the current channel/group mapping, call P05-T02 pipeline::permissions::check_source_permission, and fail closed on zero or multiple matches. No route schema/database changes; mock fixtures only, no live accounts/connectors/network."
+      "notes": "Ada approved exact expanded scope on 2026-11-20: src-tauri/src/rules/ and packages/contracts/src/routes.ts; src-tauri/src/lib.rs for module registration; src-tauri/src/commands.rs for save/dry-run wiring, unique source-account mapping, and P05-T02 permission guard; src-tauri/Cargo.toml to enable time/local-offset for local quiet-hours; src-tauri/Cargo.lock only if Cargo updates it. Route processing fails closed on zero/multiple source accounts or unknown local offset. Deterministic priority; explicit source/destination groups, no wildcard-all default; reject REPUBLISH when endpoints are equal; matrix and dry-run tests. No route schema/database changes; mock fixtures only, no live accounts/connectors/network."
     },
     {
       "id": "P05-T06",
