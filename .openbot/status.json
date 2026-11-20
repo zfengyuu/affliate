@@ -1,55 +1,34 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P04-T05",
-  "status": "DONE",
-  "started_at": "2026-11-20T00:30:18+07:00",
-  "finished_at": "2026-11-20T01:22:36+07:00",
-  "commit": "842ed8fcf2e3f47207de12403d9396c8837b72bf",
+  "task_id": "P04-T06",
+  "status": "BLOCKED",
+  "started_at": "2026-11-20T01:28:40+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Lifecycle supports DISCONNECTED, CONNECTING, QR_WAIT, CONNECTED, LISTENING, DEGRADED, RECONNECTING, and STOPPED",
-      "status": "PASS",
-      "evidence": ["sidecar lifecycle transition, QR expiry/reconnect, STOPPED, and Rust snapshot tests passed"]
+      "criterion": "QR expiry + refresh + no session leak",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "UI/API exposes CONNECTED separately from LISTENING",
-      "status": "PASS",
-      "evidence": ["Tauri ConnectionSnapshot API preserves separate state, connected, and listening fields; Rust serialization validation passed"]
+      "criterion": "State updates reliable",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Retries are bounded and expose actionable user-facing errors",
-      "status": "PASS",
-      "evidence": ["retry simulation stopped at 3/3 attempts and returned code, message, action, and retryable fields"]
-    },
-    {
-      "criterion": "Explicit disconnect terminates the listener",
-      "status": "PASS",
-      "evidence": ["mock fixture delivery stopped after disconnect; failed disconnect stayed DEGRADED and did not claim stopped"]
-    },
-    {
-      "criterion": "Duplicate listeners are prevented per account",
-      "status": "PASS",
-      "evidence": ["concurrent listener requests produced one subscription and one delivery per fixture event"]
+      "criterion": "One-click disconnect and delete session",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "node --test sidecar/src/lifecycle/manager.test.mjs -> 9/9 passed",
-    "corepack pnpm --filter @bonbon/sidecar test -> 32/32 passed",
-    "corepack pnpm --filter @bonbon/sidecar typecheck -> passed",
-    "corepack pnpm --filter @bonbon/sidecar lint -> passed",
-    "cargo test --lib --offline -> 52/52 passed; cargo check --lib --offline -> passed",
-    "rustfmt check, esbuild bundle check, scoped git diff --check -> passed"
-  ],
+  "tests": [],
   "evidence": [
-    "Dependencies P04-T04 and P02-T03 are DONE at HEAD d45b7211a5472bb91f22deba7f9ae503e9acc519",
-    "Pre-existing unrelated report edits remain untouched and unstaged",
-    "Ada approved narrow P04-T05 glue scope in TASKS.json commit 6636ddb901da47e742433b6c4d2db6dec7df2a1b",
-    "Linus request c38f14ca-876b-47c4-9493-f665c55a9285 returned PARTIAL (reply e0319627-e311-4144-affa-c1ffce170fbc); fix commit 842ed8fcf2e3f47207de12403d9396c8837b72bf; re-review f640bd70-79be-4f8f-a12d-a62bbd633a50 PASS (reply 954bb2fc-e848-4563-9337-f43bc2d91ecc)",
-    "Vera initial request d1c4ef5d-4d4b-417c-bc32-13f8154cfd1f was blocked by the OpenCode free-model limit; at the user's direction, profile switched to codex/gpt-6-luna on the connected default account",
-    "Vera retry c3979391-56b0-40a2-ba75-3bb71f92fc0c PASS (reply 10deb03e-9458-4383-9898-610d0b8d3821); focused lifecycle/dispatcher tests 13/13",
-    "Acceptance evidence: .openbot/reports/P04-T05.md"
+    "Started from branch main at 81fce5609e4894b985ce36c59370673bdd2ecd11; dependencies P04-T05 and P01-T05 are DONE",
+    "Connections navigation exists, but src/app/router.tsx still renders PagePlaceholder for /connections",
+    "User declined scope expansion; no implementation files changed"
   ],
   "next_task": null,
-  "blocker": null
+  "blocker": "User chose to keep the original scope. /connections still renders PagePlaceholder; approval to include src/app/router.tsx and src/app/router.test.tsx is required before implementation can continue."
 }
