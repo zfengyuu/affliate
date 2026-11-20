@@ -50,7 +50,7 @@
     "Implementation commit ac7a128 and v4 restore fix 70c17c5 contain only P05-T06 approved source/test files; evidence commits c963388 and 70c17c5 are task-scoped.",
     "Verification details and acceptance mapping are in .openbot/reports/P05-T06.md; all acceptance checks pass pending independent review gates.",
     "Repository-wide cargo fmt --check still reports only pre-existing formatting in out-of-scope src-tauri/build.rs and src-tauri/src/main.rs; changed Rust files pass scoped formatting.",
-    "Linus review c4c44334-537d-4fa6-8f18-98cb7b62e3ca found v4 backup rejection; v4-to-v5 restore with UNKNOWN mapping and regression are committed in 70c17c5. Re-review pending; Vera QA follows Linus PASS."
+    "Linus review c4c44334-537d-4fa6-8f18-98cb7b62e3ca found v4 backup rejection; fix 70c17c5 and regression pass Linus re-review (reply 53fd567f-0357-4bb5-a970-d2e73cb9cfa8). Vera QA is now the remaining gate."
   ],
   "next_task": null,
   "blocker": null
