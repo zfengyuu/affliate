@@ -1202,12 +1202,20 @@
       "blocker": null
     },
     "P06-T05": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T21:12:05+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Dependencies P05-T06 and P03-T07 verified DONE",
+        "Original source scope is src/pages/queue/; no source files edited",
+        "Current /queue route still renders PagePlaceholder",
+        "Typed IPC has deal list/get/update/approve/reject and job list/get/cancel/reconcile methods, but no durable scheduling method/field",
+        "approve_deal currently only marks the deal APPROVED and returns jobs_queued=0; queue lifecycle methods exist internally but are not wired to this command",
+        "P05-T10 persisted scheduler is TODO; exact path expansion requested before any out-of-scope source edits",
+        "Mock-only work planned; no real connector, account, or message will be used"
+      ],
       "blocker": null
     },
     "P06-T06": {
