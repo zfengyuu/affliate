@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T14:02:02+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "43b64f3",
   "acceptance": [
     {"criterion": "Authorization matches exact account, channel, and group; SOURCE/BIDIRECTIONAL and enabled required", "status": "PASS", "evidence": ["permissions.rs guard binds the exact tuple; Rust ingest/command/repository tests pass"]},
     {"criterion": "Disallowed, revoked, expired, and legacy-without-expiry sources fail closed before content persistence", "status": "PASS", "evidence": ["Ingest guard runs in the write transaction before normalization; NULL expiry and other denial cases tested"]},
@@ -27,7 +27,7 @@
     "Dependencies P05-T01 and P04-T07 verified DONE",
     "Ada final scope and P05-T05 route note recorded in TASKS.json; compatibility/test scope commit e63e754",
     "Mock fixtures and temporary SQLite only; no live provider/account/message/credential/network used",
-    "Linus and Vera reviews pending; keep task IN_PROGRESS"
+    "Implementation commit 43b64f3; Linus and Vera reviews pending; keep task IN_PROGRESS"
   ],
   "next_task": null,
   "blocker": null
