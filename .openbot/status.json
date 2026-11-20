@@ -48,7 +48,8 @@
     "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched.",
     "Implementation/evidence commit ac7a128 contains only P05-T06 approved code, tests, and report/status files.",
     "Verification details and acceptance mapping are in .openbot/reports/P05-T06.md; all acceptance checks pass pending independent review gates.",
-    "Repository-wide cargo fmt --check still reports only pre-existing formatting in out-of-scope src-tauri/build.rs and src-tauri/src/main.rs; changed Rust files pass scoped formatting."
+    "Repository-wide cargo fmt --check still reports only pre-existing formatting in out-of-scope src-tauri/build.rs and src-tauri/src/main.rs; changed Rust files pass scoped formatting.",
+    "Linus review request c4c44334-537d-4fa6-8f18-98cb7b62e3ca queued; Vera QA will follow Linus PASS."
   ],
   "next_task": null,
   "blocker": null
