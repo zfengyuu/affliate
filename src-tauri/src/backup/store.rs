@@ -19,8 +19,33 @@ const BACKUP_DIRECTORY: &str = "backups";
 const EXPORT_DIRECTORY: &str = "exports";
 const BACKUP_PREFIX: &str = "bonbon-backup-";
 const BACKUP_SUFFIX: &str = ".sqlite";
+const LEGACY_MIGRATION_VERSION: i64 = 4;
 const CURRENT_MIGRATION_VERSION: i64 = 5;
 const MAX_BACKUP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+const RESTORE_V4_JOBS_SQL: &str = r#"
+INSERT INTO jobs (
+    id, deal_id, route_id, destination_channel, destination_account_id, destination_group_id,
+    status, payload_text, lease_until, lease_until_ms, lease_token, attempts, last_error,
+    sent_at, external_sent_message_id, created_at, updated_at
+)
+SELECT
+    id, deal_id, route_id, destination_channel, destination_account_id, destination_group_id,
+    CASE status
+        WHEN 'DETECTED' THEN 'PENDING_REVIEW'
+        WHEN 'PARSED' THEN 'PENDING_REVIEW'
+        WHEN 'NEEDS_REVIEW' THEN 'PENDING_REVIEW'
+        WHEN 'RETRYABLE_FAILED' THEN 'FAILED'
+        WHEN 'FATAL_FAILED' THEN 'FAILED'
+        WHEN 'UNKNOWN_RESULT' THEN 'UNKNOWN'
+        WHEN 'SENDING' THEN 'UNKNOWN'
+        ELSE status
+    END,
+    payload_text, NULL, NULL, NULL, attempts,
+    CASE WHEN status = 'SENDING' THEN COALESCE(last_error, 'Legacy SENDING outcome requires manual reconciliation') ELSE last_error END,
+    sent_at, external_sent_message_id, created_at, updated_at
+FROM restore_source.jobs
+"#;
 
 #[derive(Debug)]
 pub enum BackupError {
@@ -180,6 +205,11 @@ async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, B
             sqlx::query_scalar("SELECT COUNT(*) FROM restore_source.accounts")
                 .fetch_one(&mut *transaction)
                 .await?;
+        let source_migration_version: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(version), 0) FROM restore_source._sqlx_migrations WHERE success = 1",
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
 
         for sql in [
             "DELETE FROM jobs",
@@ -211,11 +241,22 @@ async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, B
             "INSERT INTO group_permissions SELECT * FROM restore_source.group_permissions",
             "INSERT INTO source_messages SELECT * FROM restore_source.source_messages",
             "INSERT INTO deals SELECT * FROM restore_source.deals",
-            "INSERT INTO jobs SELECT * FROM restore_source.jobs",
             "INSERT INTO activity_events (id,severity,component,event_type,message,details,created_at,cause,phase,correlation_id,trace_id,route_id,job_id) \
              SELECT id,severity,component,event_type,message,details,created_at,cause,phase,correlation_id,trace_id,route_id,job_id FROM restore_source.activity_events",
         ] {
             sqlx::query(sql).execute(&mut *transaction).await?;
+        }
+
+        if source_migration_version == LEGACY_MIGRATION_VERSION {
+            sqlx::query(RESTORE_V4_JOBS_SQL)
+                .execute(&mut *transaction)
+                .await?;
+        } else if source_migration_version == CURRENT_MIGRATION_VERSION {
+            sqlx::query("INSERT INTO jobs SELECT * FROM restore_source.jobs")
+                .execute(&mut *transaction)
+                .await?;
+        } else {
+            return Err(BackupError::InvalidDatabase);
         }
 
         let violation = sqlx::query("PRAGMA foreign_key_check")
@@ -303,7 +344,9 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
         .fetch_one(&mut connection)
         .await
         .map_err(|_| BackupError::InvalidDatabase)?;
-        if migration_version != CURRENT_MIGRATION_VERSION {
+        if migration_version != LEGACY_MIGRATION_VERSION
+            && migration_version != CURRENT_MIGRATION_VERSION
+        {
             return Err(BackupError::InvalidDatabase);
         }
         let required_tables: i64 = sqlx::query_scalar(
@@ -317,14 +360,16 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
         if required_tables != 10 {
             return Err(BackupError::InvalidDatabase);
         }
-        let required_queue_lease_columns: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token','lease_until_ms')",
-        )
-        .fetch_one(&mut connection)
-        .await
-        .map_err(|_| BackupError::InvalidDatabase)?;
-        if required_queue_lease_columns != 2 {
-            return Err(BackupError::InvalidDatabase);
+        if migration_version == CURRENT_MIGRATION_VERSION {
+            let required_queue_lease_columns: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token','lease_until_ms')",
+            )
+            .fetch_one(&mut connection)
+            .await
+            .map_err(|_| BackupError::InvalidDatabase)?;
+            if required_queue_lease_columns != 2 {
+                return Err(BackupError::InvalidDatabase);
+            }
         }
         let violation = sqlx::query("PRAGMA foreign_key_check")
             .fetch_optional(&mut connection)

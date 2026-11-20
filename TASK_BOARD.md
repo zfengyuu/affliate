@@ -61,7 +61,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P05-T03` **Content extraction & URL processing** (P0); deps: P05-T02, P03-T04; status: `DONE`; implementation `7deece6`, frame fix `4e05b21`; Linus PASS (`53613227`); Vera QA PASS (`7bd3e826`)
 - [x] `P05-T04` **Duplicate detection & loop prevention** (P0); deps: P05-T03; status: `DONE`; implementation `44cd376`; Linus PASS (`e6753b5f`); Vera PASS (`7281f8ff`)
 - [x] `P05-T05` **Routing rules engine** (P0); deps: P05-T04, P02-T02; status: `DONE`; implementation 2919d81; Linus PASS (`e65ce3e8`); Vera QA PASS (`779699ac`)
-- [ ] `P05-T06` **Durable publish queue & state machine** (P0); deps: P05-T05, P02-T01; status: `IN_PROGRESS`; implementation `ac7a128`; checks pass; Linus request `c4c44334` queued, then Vera QA
+- [ ] `P05-T06` **Durable publish queue & state machine** (P0); deps: P05-T05, P02-T01; status: `IN_PROGRESS`; implementation `ac7a128`; Linus found v4-backup compatibility issue, fix/test pass; re-review pending, then Vera QA
 - [ ] `P05-T07` **Sender, rate limit & kill switch** (P0); deps: P05-T06, P04-T04; status: `TODO`
 - [ ] `P05-T08` **In-group reply mode** (P0); deps: P05-T07; status: `TODO`
 - [ ] `P05-T09` **Cross-group republish mode** (P0); deps: P05-T07; status: `TODO`

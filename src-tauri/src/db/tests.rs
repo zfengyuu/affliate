@@ -5,7 +5,11 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
+use sqlx::{
+    Connection, SqliteConnection,
+    migrate::Migrator,
+    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
+};
 
 use super::{DATABASE_FILE_NAME, database_path, open_database_at};
 
@@ -313,5 +317,132 @@ fn schema_v5_backup_restores_with_dedupe_indexes_and_queue_leases() {
 
         source_pool.close().await;
         target_pool.close().await;
+    });
+}
+
+#[test]
+fn schema_v4_backup_restores_into_v5_and_reconciles_inflight_jobs() {
+    let source = TemporaryDatabaseDirectory::new();
+    let target = TemporaryDatabaseDirectory::new();
+
+    tauri::async_runtime::block_on(async {
+        let v4_migrations = source.path().join("v4-migrations");
+        fs::create_dir(&v4_migrations).expect("create temporary v4 migration directory");
+        let checked_in_migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+        for migration in [
+            "0001_init.sql",
+            "0002_audit_health.sql",
+            "0003_group_permissions_expires_at.sql",
+            "0004_dedupe_indexes.sql",
+        ] {
+            fs::copy(
+                checked_in_migrations.join(migration),
+                v4_migrations.join(migration),
+            )
+            .expect("copy checked-in v4 migration fixture");
+        }
+
+        let v4_database = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(database_path(source.path()))
+                    .create_if_missing(true),
+            )
+            .await
+            .expect("open simulated v4 database");
+        Migrator::new(v4_migrations)
+            .await
+            .expect("load v4 migrations")
+            .run(&v4_database)
+            .await
+            .expect("migrate simulated old app database through v4");
+
+        sqlx::query(
+            "INSERT INTO accounts (id, channel, display_name, status, is_test_account, created_at) \
+             VALUES ('legacy-backup-account', 'MOCK', 'Legacy backup fixture', 'DISCONNECTED', 1, \
+                     '2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&v4_database)
+        .await
+        .expect("insert fixture account");
+        sqlx::query(
+            "INSERT INTO routes (id, name, source_channel, source_group_id, destination_channel, \
+             destination_group_id, created_at, updated_at) VALUES \
+             ('legacy-backup-route', 'Legacy fixture route', 'MOCK', 'source', 'MOCK', 'destination', \
+              '2026-11-20T00:00:00.000Z', '2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&v4_database)
+        .await
+        .expect("insert fixture route");
+        sqlx::query(
+            "INSERT INTO deals (id, raw_url, canonical_url, shop_id, item_id, created_at, updated_at) \
+             VALUES ('legacy-backup-deal', 'https://example.invalid', 'https://example.invalid', \
+                     'shop', 'item', '2026-11-20T00:00:00.000Z', '2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&v4_database)
+        .await
+        .expect("insert fixture deal");
+        sqlx::query(
+            "INSERT INTO jobs (id, deal_id, route_id, destination_channel, destination_account_id, \
+             destination_group_id, status, payload_text, lease_until, attempts, created_at, updated_at) \
+             VALUES ('legacy-sending-job', 'legacy-backup-deal', 'legacy-backup-route', 'MOCK', \
+                     'legacy-backup-account', 'destination', 'SENDING', 'ambiguous send', \
+                     '2030-01-01T00:00:30.000Z', 2, '2026-11-20T00:00:00.000Z', \
+                     '2026-11-20T00:00:00.000Z'), \
+                    ('legacy-review-job', 'legacy-backup-deal', 'legacy-backup-route', 'MOCK', \
+                     'legacy-backup-account', 'destination', 'NEEDS_REVIEW', 'review me', NULL, 0, \
+                     '2026-11-20T00:00:00.000Z', '2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&v4_database)
+        .await
+        .expect("insert legacy queue state fixtures");
+
+        let legacy_backup = crate::backup::create_backup(&v4_database, source.path())
+            .await
+            .expect("create and validate a real schema v4 backup");
+        let current_database = open_database_at(target.path())
+            .await
+            .expect("open schema v5 restore target");
+        let restored_accounts =
+            crate::backup::restore_backup(&current_database, source.path(), &legacy_backup.id)
+                .await
+                .expect("restore v4 backup into current v5 schema");
+        assert_eq!(restored_accounts, 1);
+
+        let sending_status: String =
+            sqlx::query_scalar("SELECT status FROM jobs WHERE id='legacy-sending-job'")
+                .fetch_one(&current_database)
+                .await
+                .expect("read restored ambiguous send");
+        assert_eq!(sending_status, "UNKNOWN");
+        let sending_fields: (
+            Option<String>,
+            Option<String>,
+            Option<i64>,
+            i64,
+            Option<String>,
+        ) = sqlx::query_as(
+            "SELECT lease_until, lease_token, lease_until_ms, attempts, last_error \
+                 FROM jobs WHERE id='legacy-sending-job'",
+        )
+        .fetch_one(&current_database)
+        .await
+        .expect("read restored legacy send fields");
+        assert_eq!(sending_fields.0, None);
+        assert_eq!(sending_fields.1, None);
+        assert_eq!(sending_fields.2, None);
+        assert_eq!(sending_fields.3, 2);
+        assert!(sending_fields.4.unwrap().contains("manual reconciliation"));
+
+        let review_status: String =
+            sqlx::query_scalar("SELECT status FROM jobs WHERE id='legacy-review-job'")
+                .fetch_one(&current_database)
+                .await
+                .expect("read restored review job");
+        assert_eq!(review_status, "PENDING_REVIEW");
+
+        v4_database.close().await;
+        current_database.close().await;
     });
 }
