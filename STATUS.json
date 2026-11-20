@@ -1161,7 +1161,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T19:48:41+07:00",
       "finished_at": null,
-      "commit": "0b5cc81",
+      "commit": "608e3e4",
       "test_results": [
         "corepack pnpm test: 15 files, 139/139 passed",
         "Focused Groups tests: 10/10 passed",
@@ -1170,9 +1170,10 @@
       "evidence": [
         "Dependencies P04-T07 and P01-T05 verified DONE",
         "Approved implementation scope remains src/pages/groups/; no new path requested",
-        "Implementation commit 0b5cc81 changes only src/pages/groups/index.tsx and src/pages/groups/index.test.tsx",
+        "Implementation commits 0b5cc81 and 608e3e4 change only src/pages/groups/index.tsx and src/pages/groups/index.test.tsx",
         "Search/filter, role display/edit, consent explanation, explicit grant/revoke, keyboard drawer, and loading/empty/error states covered by mocked UI tests",
-        "Grace UX/accessibility, Linus review, and Vera QA remain pending; no real account/connector used"
+        "Grace UX/accessibility PASS in review 36cd0173-9341-4543-8bb2-0628539157ed; visual trigger suggestion addressed; Linus review and Vera QA pending",
+        "No real account/connector used"
       ],
       "blocker": null
     },
