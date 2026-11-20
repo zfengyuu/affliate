@@ -1019,7 +1019,8 @@
         "P05-T04 and P02-T02 dependencies verified DONE by Ada.",
         "Expanded exact scope approved: src-tauri/src/rules/, packages/contracts/src/routes.ts, src-tauri/src/lib.rs, and src-tauri/src/commands.rs; metadata/report commit precedes source edits.",
         "Route schema has no source account ID; dry-run integration must resolve one account from current mapping, call the P05-T02 account-scoped guard, and fail closed on zero or multiple matches.",
-        "Ada approved src-tauri/Cargo.toml for time/local-offset and src-tauri/Cargo.lock only if Cargo updates it; scheduled dry-runs fail closed if local offset is unavailable and tests inject a fixed local clock."
+        "Ada approved src-tauri/Cargo.toml for time/local-offset and src-tauri/Cargo.lock only if Cargo updates it; scheduled dry-runs fail closed if local offset is unavailable and tests inject a fixed local clock.",
+        "Ada approved packages/contracts/tests/contracts.test.ts only for route-validator regression coverage; metadata is committed before editing that test file."
       ],
       "blocker": null
     },

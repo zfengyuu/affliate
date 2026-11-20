@@ -33,7 +33,8 @@
     "P05-T04 and P02-T02 dependencies verified DONE by Ada.",
     "Expanded exact source scope approved and recorded before implementation: src-tauri/src/rules/, packages/contracts/src/routes.ts, src-tauri/src/lib.rs, src-tauri/src/commands.rs.",
     "Route processing will use unique current account mapping and the P05-T02 permission guard; ambiguous or missing mapping fails closed.",
-    "Ada approved local-offset support in src-tauri/Cargo.toml and src-tauri/Cargo.lock only if updated; quiet-hours tests use an injected clock and unknown offset fails closed."
+    "Ada approved local-offset support in src-tauri/Cargo.toml and src-tauri/Cargo.lock only if updated; quiet-hours tests use an injected clock and unknown offset fails closed.",
+    "Approved test-only addition: packages/contracts/tests/contracts.test.ts, committed in scope metadata before test edits."
   ],
   "next_task": null,
   "blocker": null
