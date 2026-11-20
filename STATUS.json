@@ -1083,9 +1083,9 @@
       "evidence": [
         "Scope metadata commit 3b464ea records the approved five source paths before implementation; original implementation commit 2f46172c changes only those paths. Fairness fix 79ba699 changes only src-tauri/src/queue/sender.rs.",
         "Mock/fault-injection coverage verifies gate-off/restart behavior, destination-scoped conservative limits with additive-only jitter, ACK activity persistence, definitive 429 handling, ambiguous reconnect handling, and kill-switch/cancel-all under load.",
-        "Linus review request f76558f4 returned PARTIAL (reply 41646cd7) for starvation behind the first 64 permanently ineligible jobs. Fix 79ba699 adds a bounded rotating (created_at,id) cursor; regression queues 65 rate-limited jobs before a sendable job. Re-review pending.",
+        "Linus request f76558f4 returned PARTIAL (reply 41646cd7) for starvation behind the first 64 permanently ineligible jobs. Fix 79ba699 adds a bounded rotating (created_at,id) cursor; regression queues 65 rate-limited jobs before a sendable job. Linus re-review PASS (request 1580ba58; reply 172224f1).",
         "Provider ACK is durably recorded per destination; ambiguous outcomes become UNKNOWN and are not retried. Warnings pause sending and mark the account degraded.",
-        "Dependencies P05-T06 and P04-T04 are DONE. No live connector/account/message/credential/network used. Waiting for Linus re-review, then Vera QA."
+        "Dependencies P05-T06 and P04-T04 are DONE. No live connector/account/message/credential/network used. Vera QA is pending; task remains IN_PROGRESS."
       ],
       "blocker": null
     },
