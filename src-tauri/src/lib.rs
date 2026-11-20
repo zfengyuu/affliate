@@ -14,6 +14,8 @@ pub mod groups;
 pub mod modes {
     #[path = "reply.rs"]
     pub mod reply;
+    #[path = "republish.rs"]
+    pub mod republish;
 }
 #[cfg(desktop)]
 pub mod pipeline {
