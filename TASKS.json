@@ -1004,7 +1004,17 @@
       ],
       "goal": "Only read/store/process allowed groups; source consent status per group/route; retention guard.",
       "files": [
-        "src-tauri/src/pipeline/permissions.rs"
+        "src-tauri/src/pipeline/permissions.rs",
+        "src-tauri/src/pipeline/ingest.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/migrations/0003_group_permissions_expires_at.sql",
+        "src-tauri/src/db/repositories/groups.rs",
+        "src-tauri/src/commands.rs",
+        "packages/contracts/src/models.ts",
+        "packages/contracts/src/ipc.ts",
+        "src/lib/tauri-client.ts",
+        "src/pages/groups/index.tsx",
+        "src/pages/groups/index.test.tsx"
       ],
       "acceptance": [
         "Disallowed source dropped before persistence of content",
@@ -1018,7 +1028,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "Ada's final scope on 2026-11-20: exact account_id/channel/group_id authorization; explicit future expires_at (no default TTL; legacy NULL fails closed); enabled SOURCE/BIDIRECTIONAL only; configured RetentionPolicy.source_messages_days; stable ignored reason with ACK-on-drop; reusable account-scoped route guard. P05-T05 must call this guard and fail closed on ambiguous account mapping; route schema is out of scope."
     },
     {
       "id": "P05-T03",
@@ -1094,7 +1104,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "The route table currently has no source account ID. Route integration must call P05-T02's account-scoped permission guard and fail closed on ambiguous account mapping. Do not change route schema under P05-T02 without a separate scope amendment."
     },
     {
       "id": "P05-T06",
