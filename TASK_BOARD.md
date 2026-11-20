@@ -57,7 +57,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 ## P05 — Automation Engine
 
 - [x] `P05-T01` **Message ingestion + durable inbox** (P0); deps: P02-T01, P04-T02, P04-T04; status: `DONE`; Linus PASS (`9ba80c0d`); Vera QA PASS (`69f9a224`)
-- [ ] `P05-T02` **Source allowlist/consent enforcement** (P0); deps: P05-T01, P04-T07; status: `IN_PROGRESS`; implementation `43b64f3`, deadlock fix `731ae14`; checks PASS; Linus re-review `9816b5a0` queued → Vera after PASS
+- [ ] `P05-T02` **Source allowlist/consent enforcement** (P0); deps: P05-T01, P04-T07; status: `IN_PROGRESS`; implementation `43b64f3`, deadlock fix `731ae14`; checks PASS; Linus PASS (`68d74129`) → Vera QA pending
 - [ ] `P05-T03` **Content extraction & URL processing** (P0); deps: P05-T02, P03-T04; status: `TODO`
 - [ ] `P05-T04` **Duplicate detection & loop prevention** (P0); deps: P05-T03; status: `TODO`
 - [ ] `P05-T05` **Routing rules engine** (P0); deps: P05-T04, P02-T02; status: `TODO`
