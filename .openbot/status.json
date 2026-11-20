@@ -5,44 +5,52 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T19:03:36+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "31d7ea5",
   "acceptance": [
     {
       "criterion": "Reply only within a user-owned or explicitly authorized exact group",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Exact account/channel/group permission is checked; unowned group and revoked permission mock cases deny."]
     },
     {
       "criterion": "Reply contains transparent affiliate disclosure",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Prepared reply includes the affiliate URL and fixed transparent disclosure; invalid non-HTTPS URL is blocked."]
     },
     {
       "criterion": "Ignore self/bot messages and prevent echo loops",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Self, bot, and the linked account's external sender ID are ignored before reply planning."]
     },
     {
       "criterion": "Approval is optional and original-message reference is used only when the adapter supports it",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Required approval blocks mock dispatch until explicitly approved; no adapter reply-reference capability is verified, so reply_to_message_id remains None."]
     },
     {
       "criterion": "Reply mode defaults OFF until explicit enable validation",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["A new route defaults disabled; the fixture must explicitly enable it before a plan can be sendable."]
     },
     {
       "criterion": "Offline end-to-end mock verification passes; sandbox send is gated on explicit user GO/NO-GO",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Five offline mock tests passed. Sandbox send is deliberately deferred to P07-T05 after its dependencies and explicit user GO/NO-GO."]
     }
   ],
-  "tests": [],
+  "tests": [
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib modes::reply::tests --offline -> PASS 5/5",
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS 106/106",
+    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+    "rustfmt --check --edition 2024 src-tauri/src/modes/reply.rs src-tauri/src/lib.rs -> PASS",
+    "git diff --check -> PASS"
+  ],
   "evidence": [
     "Ada-approved exact source paths: src-tauri/src/modes/reply.rs and src-tauri/src/lib.rs solely to register modes::reply; scope metadata is committed before source edits.",
     "Decision: fail-closed offline mock reply flow only, no production ingress/sidecar hook. Existing ingest has no production call site; SendInput has no verified reply-to-message capability.",
-    "Sandbox send deferred to P07-T05 after P04-T08, P07-T03, and P07-T04; requires explicit user GO/NO-GO after concrete preview/target. No live send used."
+    "Sandbox send deferred to P07-T05 after P04-T08, P07-T03, and P07-T04; requires explicit user GO/NO-GO after concrete preview/target. No live send used.",
+    "Implementation commit 31d7ea5 follows metadata scope commit 8b6a12e; exact source changes are limited to the two approved paths.",
+    "Full Rust lib suite 106/106 and focused reply module 5/5 passed; cargo check, scoped rustfmt, and diff check passed. Linus review and Vera QA remain pending."
   ],
   "next_task": null,
   "blocker": null
