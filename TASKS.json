@@ -1072,23 +1072,34 @@
       "deps": [
         "P05-T03"
       ],
-      "goal": "Message hash + product/window checks; own-bot id suppression; origin tag/correlation to prevent cross-group cycles.",
+      "goal": "Message-hash and product-key dedupe; suppress self, bot, and own-account echoes; prevent account/group-scoped A->B->A cycles without a persisted origin tag.",
       "files": [
-        "src-tauri/src/pipeline/dedupe.rs"
+        "src-tauri/src/pipeline/dedupe.rs",
+        "src-tauri/src/pipeline/ingest.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/migrations/0004_dedupe_indexes.sql",
+        "src-tauri/src/backup/store.rs",
+        "src-tauri/src/db/tests.rs"
       ],
       "acceptance": [
-        "No same source event processed twice",
-        "No forwarding group A->B->A",
-        "Time-window configurable"
+        "Ten deliveries with distinct provider IDs and repeated content process only once within the validated configured DedupePolicy window.",
+        "A->B may proceed, but return to a recently seen group A is suppressed using recent source_messages.content_hash and product keys, scoped by (account_id, group_id).",
+        "Equivalent content/product keys in separate accounts remain independent and are allowed.",
+        "Suppress self/bot events and messages whose sender_id matches the account's external_account_id.",
+        "DedupePolicy is explicit and validated; a custom window suppresses inside its boundary and allows beyond it.",
+        "Deduplication writes are idempotent and transactional; ACK occurs only after the durable outcome.",
+        "Migration/version 4 and backup/restore preserve the dedupe schema and indexes."
       ],
       "tests": [
-        "Cycle A-B-A test",
-        "Repeated 10x event"
+        "Cycle A-B-A with accepted A->B and suppressed return to A",
+        "Ten repeated content deliveries with distinct provider IDs process once",
+        "Account scoping, self/bot/external_account_id suppression, and custom DedupePolicy windows",
+        "Migration schema version 4 and backup/restore regression"
       ],
       "phase": "P05",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "Ada approved exact scope on 2026-11-20: src-tauri/src/pipeline/dedupe.rs; src-tauri/src/pipeline/ingest.rs; src-tauri/src/lib.rs (module registration); src-tauri/migrations/0004_dedupe_indexes.sql; src-tauri/src/backup/store.rs; src-tauri/src/db/tests.rs. No route-schema/origin-tag columns: correlate via recent source_messages.content_hash and deals product keys per (account_id, group_id), so A->B can proceed while return to recent A is suppressed. Suppress self/bot and sender_id matching accounts.external_account_id. DedupePolicy is an explicit validated input, not an unbounded query constant. One transaction/idempotent writes, ACK after durable outcome, and schema version 4 backup/restore coverage required. Mock fixtures only; no live connector/account/network."
     },
     {
       "id": "P05-T05",

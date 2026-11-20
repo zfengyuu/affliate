@@ -1,62 +1,53 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P05-T03",
-  "status": "DONE",
-  "started_at": "2026-11-20T15:06:28+07:00",
-  "finished_at": "2026-11-20T15:54:23+07:00",
-  "commit": "4e05b21",
+  "task_id": "P05-T04",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-20T16:07:53+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Unsupported content yields a diagnostic without crashing",
-      "status": "PASS",
-      "evidence": ["25 fixtures cover unsupported kinds, malformed URLs, bounds, and resolver failures; cargo test --lib --offline passed 70/70."]
+      "criterion": "Ten deliveries with distinct provider IDs and duplicate content process only once within the configured window",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "No raw affiliate URL substitution without an origin",
-      "status": "PASS",
-      "evidence": ["Origin-less affiliate wrapper fails closed with no candidate; Rust candidate persistence keeps affiliate_url NULL."]
+      "criterion": "A->B is allowed and a return to recently seen A is suppressed within the same account/group scope",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Variant issues are marked NEEDS_REVIEW",
-      "status": "PASS",
-      "evidence": ["Variant fixture emits VARIANT_SELECTION_NOT_PRESERVED and NEEDS_REVIEW; Rust validates the warning before persistence."]
+      "criterion": "Equivalent message/product keys in separate accounts remain independent",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "25 mixed-case/Unicode fixtures pass with deterministic/mock URL resolution",
-      "status": "PASS",
-      "evidence": ["Exactly 25 mock message fixtures passed; short-link resolver uses deterministic mock responses."]
+      "criterion": "Self, bot, and own external-account sender echoes are suppressed",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "Explicit validated DedupePolicy controls inside-window suppression and beyond-window allowance",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "Migration/schema version 4 and backup/restore behavior are covered",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "Writes are transactional/idempotent and ACK follows the durable outcome",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "cargo test --lib --offline -> PASS: 70/70",
-    "cargo test --lib --offline nul_heavy -> PASS: 2/2 frame-size and ACK retry regressions",
-    "cargo test --lib --offline -> PASS: 72/72 after the IPC frame-size fix",
-    "Vera QA reported focused pipeline tests 17/17 and Rust lib 72/72; cargo check and scoped rustfmt PASS",
-    "cargo check --lib --offline -> PASS after the IPC frame-size fix",
-    "cargo check --lib --offline -> PASS",
-    "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 34/34, affiliate-core 56/56",
-    "corepack pnpm -r typecheck -> PASS",
-    "corepack pnpm -r lint -> PASS",
-    "corepack pnpm test -> PASS: 133/133",
-    "corepack pnpm typecheck -> PASS",
-    "corepack pnpm lint -> PASS",
-    "corepack pnpm build -> PASS",
-    "corepack pnpm --filter @bonbon/sidecar build:sidecar -> PASS; arm64 execution passed, x64 execution unavailable on this host",
-    "Packaged PROCESS_CONTENT JSONL smoke -> PASS; canonical candidate correlated and synthetic query excluded",
-    "rustfmt --edition 2024 --check <four approved Rust files> -> PASS",
-    "Scoped git diff --check -> PASS"
-  ],
+  "tests": [],
   "evidence": [
-    "P05-T03 scope amendments are committed in e39f3ba; task start and initial scope in a1e1be8.",
-    "Implementation commit 7deece6; report: .openbot/reports/P05-T03.md.",
-    "Permission precheck and post-RPC recheck protect the account-scoped source; no database transaction is held during RPC; inbox and candidate writes commit atomically before ACK.",
-    "Linus request 34c5c859-3499-4c02-8de7-920437613424 returned PARTIAL (reply e93f679b); fix 4e05b21 preflights escaped JSON frame size, emits MESSAGE_TOO_LARGE, and regression-tests repeated delivery with ACK.",
-    "Linus re-review request aaca8750-25ae-45a4-a441-2fc25521b628 PASS (reply 53613227); Vera QA pending.",
-    "Vera QA request 15e771ce-408f-4a64-9713-3dc58463e291 queued.",
-    "Vera QA PASS (reply 7bd3e826): mock-only review confirms acceptance, scope, and report; no source edits.",
-    "Mock fixtures and synthetic local IPC only; no live connector/account/message/credential/network used.",
-    "P05-T03 DONE after Linus and Vera PASS."
+    "P05-T03 dependency verified DONE at 7b24e01.",
+    "Ada-approved exact implementation scope and no-route-schema/no-origin-column design recorded in TASKS.json before source edits.",
+    "Preserve unrelated historical report edits; use mock fixtures only, with no live connector/account/network."
   ],
   "next_task": null,
   "blocker": null

@@ -989,8 +989,8 @@
       "blocker": null
     },
     "P05-T04": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T16:07:53+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
