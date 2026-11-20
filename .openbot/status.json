@@ -24,7 +24,8 @@
     "Ada approved src-tauri/src/lib.rs solely for pipeline::ingest registration in TASKS.json commit b5e6fbe",
     "P04-T06 verified DONE at closure commit 5f784a9",
     "Implementation and tests are limited to src-tauri/src/pipeline/ingest.rs; lib.rs only registers pipeline::ingest",
-    "Linus first review NOT PASS: self/bot malformed content was rejected before ignore; fixed in a9b1963 and awaiting re-review"
+    "Linus first review NOT PASS: self/bot malformed content was rejected before ignore; fixed in a9b1963",
+    "Linus re-review PASS on a9b1963 (reply 9ba80c0d-9713-48dd-8c37-7b961a308c00); Vera QA pending"
   ],
   "next_task": null,
   "blocker": null
