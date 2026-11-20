@@ -951,13 +951,14 @@
       "blocker": null
     },
     "P05-T03": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T15:06:28+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T15:54:23+07:00",
       "commit": "4e05b21",
       "test_results": [
         "cargo test --lib --offline nul_heavy -> PASS: 2/2 IPC frame-size and ACK retry regressions",
         "cargo test --lib --offline -> PASS: 72/72 after frame-size fix",
+        "Vera QA reported focused pipeline tests 17/17 and Rust lib 72/72; cargo check and scoped rustfmt PASS",
         "cargo check --lib --offline -> PASS after frame-size fix",
         "rustfmt --edition 2024 --check src-tauri/src/lib.rs src-tauri/src/pipeline/ingest.rs src-tauri/src/pipeline/processor.rs src-tauri/src/sidecar/protocol.rs -> PASS after frame-size fix",
         "cargo test --lib --offline -> PASS: 70/70 Rust library tests",
@@ -979,10 +980,11 @@
         "Implementation commit 7deece6 covers 25 mixed-case/Unicode fixtures, reusable parser and bounded resolver, PROCESS_CONTENT IPC, and transactional persistence/ACK ordering.",
         "Permission precheck, RPC without an open SQLite transaction, transactional permission recheck and atomic inbox-plus-candidate persistence are covered by Rust regressions.",
         "Linus request 34c5c859-3499-4c02-8de7-920437613424 returned PARTIAL (reply e93f679b) for JSON-escaped control characters exceeding the frame cap; fix commit 4e05b21 returns MESSAGE_TOO_LARGE before sending and ACKs duplicate redelivery safely.",
-        "Linus re-review request aaca8750-25ae-45a4-a441-2fc25521b628 PASS (reply 53613227); Vera QA pending.",
+        "Linus re-review request aaca8750-25ae-45a4-a441-2fc25521b628 PASS (reply 53613227).",
         "Vera QA request 15e771ce-408f-4a64-9713-3dc58463e291 queued.",
+        "Vera QA PASS (reply 7bd3e826): acceptance, scope, frame-size regression, report, and checks verified; no source edits.",
         "Mock fixtures only; no live connector/account/message/credential/network used.",
-        "P05-T03 remains IN_PROGRESS pending Vera QA."
+        "P05-T03 DONE after both independent review gates passed."
       ],
       "blocker": null
     },

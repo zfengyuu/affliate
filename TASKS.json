@@ -1063,8 +1063,8 @@
       ],
       "phase": "P05",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "Ada approved on 2026-11-20: src-tauri/src/lib.rs is added only to register pipeline::processor; implementation and inline tests remain in src-tauri/src/pipeline/processor.rs and packages/affiliate-core/src/. URL resolution must be deterministic/mock in tests; reuse existing affiliate parser/resolver APIs; no live connector/account or unmocked external lookup. Ada approved integration expansion on 2026-11-20: src-tauri/src/pipeline/ingest.rs; src-tauri/src/sidecar/protocol.rs; sidecar/src/transport/protocol.ts; sidecar/src/transport/dispatcher.ts; scripts/build-sidecar.entry.ts; sidecar/src/transport/dispatcher.test.mjs. Precheck permission before RPC; do not hold a SQLite transaction during resolver/RPC work; recheck authorization and atomically persist inbox plus deals before ACK; retries must not duplicate or lose candidates. Use bounded resolver and mock-only tests."
+      "status": "DONE",
+      "notes": "Ada approved on 2026-11-20: src-tauri/src/lib.rs is added only to register pipeline::processor; implementation and inline tests remain in src-tauri/src/pipeline/processor.rs and packages/affiliate-core/src/. URL resolution must be deterministic/mock in tests; reuse existing affiliate parser/resolver APIs; no live connector/account or unmocked external lookup. Ada approved integration expansion on 2026-11-20: src-tauri/src/pipeline/ingest.rs; src-tauri/src/sidecar/protocol.rs; sidecar/src/transport/protocol.ts; sidecar/src/transport/dispatcher.ts; scripts/build-sidecar.entry.ts; sidecar/src/transport/dispatcher.test.mjs. Precheck permission before RPC; do not hold a SQLite transaction during resolver/RPC work; recheck authorization and atomically persist inbox plus deals before ACK; retries must not duplicate or lose candidates. Use bounded resolver and mock-only tests. Implementation 7deece6; frame-size fix 4e05b21; Linus re-review PASS (53613227); Vera QA PASS (7bd3e826)."
     },
     {
       "id": "P05-T04",
