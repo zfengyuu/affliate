@@ -72,7 +72,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [ ] `P06-T01` **Onboarding wizard UI** (P0); deps: P01-T05, P03-T07, P04-T06; status: `TODO`
 - [ ] `P06-T02` **Dashboard/health UI** (P0); deps: P02-T05, P04-T05, P05-T06; status: `TODO`
 - [x] `P06-T03` **Groups UI & details drawer** (P0); deps: P04-T07, P01-T05; status: `DONE` (implementation `0b5cc81`, UX fix `608e3e4`, race fix `ab184a2`; 140/140 tests; Grace UX, Linus review, Vera QA PASS; mock-only, live sync unavailable)
-- [ ] `P06-T04` **Routing rules editor UI** (P0); deps: P05-T05, P06-T03; status: `IN_PROGRESS` (implementation `94c0739`, race fix `f90f611`; 10 focused / 151 app tests; typecheck/lint/build/Prettier pass; Grace UX PASS `115b935d`, Linus PASS `bce80a50`; Vera QA pending; mock-only; build chunk advisory)
+- [ ] `P06-T04` **Routing rules editor UI** (P0); deps: P05-T05, P06-T03; status: `IN_PROGRESS` (implementation `94c0739`, race fix `f90f611`; 10 focused / 151 app tests; typecheck/lint/build/Prettier pass; Grace UX PASS `115b935d`, Linus PASS `bce80a50`; Vera QA queued `a9388339`; mock-only; build chunk advisory)
 - [ ] `P06-T05` **Deal review queue UI** (P0); deps: P05-T06, P03-T07; status: `TODO`
 - [ ] `P06-T06` **History & event timeline UI** (P0); deps: P02-T05, P05-T07; status: `TODO`
 - [ ] `P06-T07` **Settings UX & operations** (P0); deps: P02-T03, P02-T06, P05-T07; status: `TODO`

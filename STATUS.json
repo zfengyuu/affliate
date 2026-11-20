@@ -1197,7 +1197,7 @@
         "Typed list/save/delete/dryRun route client methods already exist; dryRunRoute returns matched/reason/preview/would_queue without sending",
         "Rule list, edit/create wizard, source/destination and mode validation, default-disabled rule behavior, include/exclude dry-run, and late success/error suppression are covered by mock fixture tests",
         "No typed IPC client or backend changes were needed; no real connector, account, or message was used",
-        "Grace UX/accessibility PASS in review 115b935d-b9e1-42f1-92ea-813f16544cc8; initial Linus finding e58989b2-a774-489f-a080-faebc75f96cd was fixed; Linus re-review PASS in bce80a50-d3f6-4837-97c2-23329a42d494; Vera QA pending"
+        "Grace UX/accessibility PASS in review 115b935d-b9e1-42f1-92ea-813f16544cc8; initial Linus finding e58989b2-a774-489f-a080-faebc75f96cd was fixed; Linus re-review PASS in bce80a50-d3f6-4837-97c2-23329a42d494; Vera QA queued as a9388339-6870-4d47-9573-b1e8976698fa"
       ],
       "blocker": null
     },
