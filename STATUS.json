@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T14:03:32+07:00",
+  "last_updated": "2026-11-20T14:46:51+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -942,7 +942,7 @@
         "Legacy NULL expiry, revoked, expired, disabled, wrong-role, and channel-mismatch cases fail closed before content persistence",
         "Retention uses configured RetentionPolicy.source_messages_days; unsupported content is quarantined; stable ignored reason reaches the Groups UI",
         "Mock fixtures and temporary SQLite only; no live provider/account/message/credential/network used",
-        "Implementation commit 43b64f3; Linus and Vera reviews pending; task remains IN_PROGRESS"
+        "Implementation commit 43b64f3; Linus request 52ded5c6-13ef-4bd7-8939-dcd5047f35ff queued; Vera follows PASS; task remains IN_PROGRESS"
       ],
       "blocker": null
     },

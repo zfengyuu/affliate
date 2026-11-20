@@ -27,7 +27,7 @@
     "Dependencies P05-T01 and P04-T07 verified DONE",
     "Ada final scope and P05-T05 route note recorded in TASKS.json; compatibility/test scope commit e63e754",
     "Mock fixtures and temporary SQLite only; no live provider/account/message/credential/network used",
-    "Implementation commit 43b64f3; Linus and Vera reviews pending; keep task IN_PROGRESS"
+    "Implementation commit 43b64f3; Linus request 52ded5c6-13ef-4bd7-8939-dcd5047f35ff queued; Vera follows PASS; keep task IN_PROGRESS"
   ],
   "next_task": null,
   "blocker": null
