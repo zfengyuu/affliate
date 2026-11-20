@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T12:46:30+07:00",
+  "last_updated": "2026-11-20T12:56:11+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -897,7 +897,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T12:46:30+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "437bfc6ab3a2e9349f18f9730023431c011e0b97",
       "test_results": [
         "cargo test --lib pipeline::ingest::tests --offline -> PASS: 5/5 focused ingestion tests",
         "cargo test --lib --offline -> PASS: 57/57 Rust library tests",

@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T12:46:30+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "437bfc6ab3a2e9349f18f9730023431c011e0b97",
   "acceptance": [
     {"criterion": "Duplicates ignored", "status": "PASS", "evidence": ["1000 unique fixtures replayed twice; row count remained 1000"]},
     {"criterion": "No lost messages after app restart", "status": "PASS", "evidence": ["Simulated ACK failure after commit, reopened SQLite, replayed event as duplicate, row remained present"]},
