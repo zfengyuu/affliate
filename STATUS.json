@@ -1106,7 +1106,7 @@
         "Decision: implement fail-closed offline mock reply flow only; do not add production ingress/sidecar integration. Existing ingest has no production call site; SendInput has no verified reply-to-message support.",
         "Implementation commit 31d7ea5 follows scope commit 8b6a12e. Tests cover exact permission, disabled route, disclosure, self/bot/own-account echoes, optional approval, and mock dispatch gating; original-message reference remains None because no adapter capability is verified.",
         "Sandbox send is deferred to P07-T05 after P04-T08, P07-T03, P07-T04 and explicit user GO/NO-GO on a concrete preview/target. No live account/connector/message/credential/network/send used.",
-        "Linus review and Vera QA are pending; P05-T08 remains IN_PROGRESS."
+        "Linus PASS (request 18d63895; reply 66df364b). Vera QA is pending; P05-T08 remains IN_PROGRESS."
       ],
       "blocker": null
     },
