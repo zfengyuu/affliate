@@ -848,7 +848,8 @@
         "src/pages/connections/",
         "src/components/connections/",
         "src/app/router.tsx",
-        "src/app/router.test.tsx"
+        "src/app/router.test.tsx",
+        "src/pages/page-placeholder.test.tsx"
       ],
       "acceptance": [
         "QR expiry + refresh + no session leak",
@@ -862,7 +863,7 @@
       "phase": "P04",
       "priority": "P0",
       "status": "TODO",
-      "notes": "Approved narrow scope expansion on 2026-11-20: add src/app/router.tsx to mount the Connections page and src/app/router.test.tsx to verify its route. Keep feature UI/logic under src/pages/connections/ and src/components/connections/; use mock QR states only and do not connect a real account."
+      "notes": "Approved narrow scope expansions on 2026-11-20: add src/app/router.tsx to mount the Connections page and src/app/router.test.tsx to verify its route; user additionally approved src/pages/page-placeholder.test.tsx to exclude /connections from the placeholder-only route assertion loop. Keep feature UI/logic under src/pages/connections/ and src/components/connections/; use mock QR states only and do not connect a real account."
     },
     {
       "id": "P04-T07",
