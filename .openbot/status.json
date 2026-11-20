@@ -1,56 +1,42 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P05-T06",
-  "status": "DONE",
-  "started_at": "2026-11-20T17:25:36+07:00",
-  "finished_at": "2026-11-20T18:12:12+07:00",
-  "commit": "70c17c5",
+  "task_id": "P05-T07",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-20T18:19:21+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Durable per-destination queue with required lifecycle states and transactional lease claims",
-      "status": "PASS",
-      "evidence": ["Rust queue lifecycle/lease tests; full Rust lib suite 92/92; migration v5 and v4/v5 backup restore tests."]
+      "criterion": "Conservative configurable rate limits keyed by destination account/group; randomized gap only adds pacing and never bypasses limits",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Unknown provider outcome is never retried automatically; expired lease becomes UNKNOWN and needs manual reconciliation",
-      "status": "PASS",
-      "evidence": ["Crash-after-provider-ACK test verifies UNKNOWN is not automatically resent; queue tests cover lease expiry and explicit reconciliation."]
+      "criterion": "Pause and cancel-all stop new sends under load; account warnings stop sending",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Only PENDING_REVIEW can be cancelled; queue IDs are unique",
-      "status": "PASS",
-      "evidence": ["Queue lifecycle test verifies pending-only cancellation and unique IDs; typed IPC accepts the new queue states."]
+      "criterion": "Per-destination provider ACK is durably recorded; ambiguous outcomes are never retried",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Crash-before/after-ACK and concurrent-worker regression coverage",
-      "status": "PASS",
-      "evidence": ["Queue tests verify durable QUEUED after crash-before-ACK, UNKNOWN after ACK-before-SENT, and unique claims with 8 workers over 24 jobs."]
+      "criterion": "Sending remains disabled unless an explicit gate is enabled; gate defaults OFF",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "Mock fault-injection covers 429, reconnect/ambiguous outcomes, and kill switch under load",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline: PASS 5/5",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib schema_v4_backup_restores_into_v5_and_reconciles_inflight_jobs --offline: PASS 1/1",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline: PASS 92/92",
-    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline: PASS",
-    "pnpm --filter @bonbon/contracts test: PASS 8/8",
-    "pnpm exec vitest run src/lib/tauri-client.test.ts: PASS 12/12",
-    "pnpm test: PASS 15 files / 134 tests",
-    "pnpm typecheck, pnpm lint, contracts typecheck/lint: PASS",
-    "pnpm build: PASS (Vite chunk-size advisory)",
-    "Scoped rustfmt edition 2024 and git diff --check: PASS"
-  ],
+  "tests": [],
   "evidence": [
-    "Ada approved exact scope: src-tauri/src/queue/, src-tauri/src/lib.rs (module registration), src-tauri/migrations/0005_queue.sql, src-tauri/src/backup/store.rs, src-tauri/src/db/tests.rs, and src-tauri/src/commands.rs (queue-backed cancel/reconcile IPC).",
-    "SQLx migrations 0001–0004 already exist; 0002_queue.sql would duplicate version 2. The approved migration path is 0005_queue.sql; backup/schema tests will advance from version 4.",
-    "Ada approved commands.rs only to route cancel_job and reconcile_job through the queue API; no other paths added.",
-    "Ada approved src-tauri/src/sidecar/tests.rs only to set status=QUEUED explicitly in the legacy restart fixture; production default remains PENDING_REVIEW.",
-    "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
-    "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched.",
-    "Implementation commit ac7a128 and v4 restore fix 70c17c5 contain only P05-T06 approved source/test files; evidence commits c963388 and 70c17c5 are task-scoped.",
-    "Verification details and acceptance mapping are in .openbot/reports/P05-T06.md; all acceptance checks and both independent review gates pass.",
-    "Repository-wide cargo fmt --check still reports only pre-existing formatting in out-of-scope src-tauri/build.rs and src-tauri/src/main.rs; changed Rust files pass scoped formatting.",
-    "Linus review c4c44334-537d-4fa6-8f18-98cb7b62e3ca found v4 backup rejection; fix 70c17c5 and regression pass Linus re-review (reply 53fd567f-0357-4bb5-a970-d2e73cb9cfa8). Vera QA PASS (request 7610ba89-3eaf-42d3-a31a-e5a3ed2a7e1c, reply 02f2659e-0644-4b6d-be08-4915bbf7ba1f); P05-T06 DONE."
+    "Ada approved exact implementation paths: src-tauri/src/queue/sender.rs; src-tauri/src/queue/mod.rs (sender module registration); src-tauri/src/commands/automation.rs; src-tauri/src/commands.rs (automation module registration); src-tauri/src/lib.rs (handler registration and worker lifecycle/shutdown).",
+    "Dependencies P05-T06 and P04-T04 are DONE. The sender gate will default OFF; no live connector/account/message/credential/network use."
   ],
   "next_task": null,
   "blocker": null

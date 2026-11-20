@@ -1068,12 +1068,15 @@
       "blocker": null
     },
     "P05-T07": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T18:19:21+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Ada approved src-tauri/src/queue/sender.rs and src-tauri/src/commands/automation.rs, plus src-tauri/src/queue/mod.rs, src-tauri/src/commands.rs, and src-tauri/src/lib.rs for module/command/worker lifecycle wiring.",
+        "Dependencies P05-T06 and P04-T04 are DONE. Gate defaults OFF; live connector/account sends are excluded."
+      ],
       "blocker": null
     },
     "P05-T08": {
