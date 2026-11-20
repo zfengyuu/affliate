@@ -1195,7 +1195,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "P05-T07 ownership started 2026-11-20. Ada approved exact sender scope: src-tauri/src/queue/sender.rs, src-tauri/src/queue/mod.rs, src-tauri/src/commands/automation.rs, src-tauri/src/commands.rs, and src-tauri/src/lib.rs. Scope metadata commit 3b464ea preceded implementation 2f46172c; Linus found starvation behind 64 ineligible candidates, fixed in 79ba699 with a fair bounded rotating cursor and >64-row regression. Sender tests 9/9, Rust lib 101/101, Cargo check, scoped rustfmt, and diff check pass. Linus re-review PASS (request 1580ba58-4e96-4f1d-b84f-eb93b8038eaa; reply 172224f1-fe51-4a9e-896e-3f92ad4b561e); Vera QA is pending. Task remains IN_PROGRESS. Gate defaults OFF; mock/fault injection only, no live provider/account/message/credential/network."
+      "notes": "P05-T07 DONE. Ada-approved scope is src-tauri/src/queue/sender.rs, src-tauri/src/queue/mod.rs, src-tauri/src/commands/automation.rs, src-tauri/src/commands.rs, and src-tauri/src/lib.rs. Scope metadata 3b464ea preceded implementation 2f46172c; fairness fix 79ba699 adds a bounded rotating cursor and >64-row regression. Sender tests 9/9, Rust lib 101/101, cargo check, scoped rustfmt, and diff check pass. Linus re-review PASS (request 1580ba58; reply 172224f1); Vera QA PASS (request 70a827a0; reply 9ca203c3). Report .openbot/reports/P05-T07.md. Gate defaults OFF; mock/fault injection only, no live provider/account/message/credential/network."
     },
     {
       "id": "P05-T08",

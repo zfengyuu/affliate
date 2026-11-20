@@ -1068,9 +1068,9 @@
       "blocker": null
     },
     "P05-T07": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T18:19:21+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T18:57:48+07:00",
       "commit": "79ba699",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::sender::tests::bounded_candidate_scan_eventually_sends_after_more_than_one_page_of_blocked_jobs --offline -> PASS: 1/1",
@@ -1085,7 +1085,7 @@
         "Mock/fault-injection coverage verifies gate-off/restart behavior, destination-scoped conservative limits with additive-only jitter, ACK activity persistence, definitive 429 handling, ambiguous reconnect handling, and kill-switch/cancel-all under load.",
         "Linus request f76558f4 returned PARTIAL (reply 41646cd7) for starvation behind the first 64 permanently ineligible jobs. Fix 79ba699 adds a bounded rotating (created_at,id) cursor; regression queues 65 rate-limited jobs before a sendable job. Linus re-review PASS (request 1580ba58; reply 172224f1).",
         "Provider ACK is durably recorded per destination; ambiguous outcomes become UNKNOWN and are not retried. Warnings pause sending and mark the account degraded.",
-        "Dependencies P05-T06 and P04-T04 are DONE. No live connector/account/message/credential/network used. Vera QA is pending; task remains IN_PROGRESS."
+        "Dependencies P05-T06 and P04-T04 are DONE. Linus re-review PASS (request 1580ba58; reply 172224f1); Vera QA PASS (request 70a827a0; reply 9ca203c3). No live connector/account/message/credential/network used. P05-T07 DONE."
       ],
       "blocker": null
     },

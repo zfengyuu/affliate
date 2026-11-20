@@ -62,7 +62,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P05-T04` **Duplicate detection & loop prevention** (P0); deps: P05-T03; status: `DONE`; implementation `44cd376`; Linus PASS (`e6753b5f`); Vera PASS (`7281f8ff`)
 - [x] `P05-T05` **Routing rules engine** (P0); deps: P05-T04, P02-T02; status: `DONE`; implementation 2919d81; Linus PASS (`e65ce3e8`); Vera QA PASS (`779699ac`)
 - [x] `P05-T06` **Durable publish queue & state machine** (P0); deps: P05-T05, P02-T01; status: `DONE`; implementation `ac7a128`, v4 restore fix `70c17c5`; Linus re-review PASS (`53fd567f`); Vera QA PASS (`02f2659e`)
-- [ ] `P05-T07` **Sender, rate limit & kill switch** (P0); deps: P05-T06, P04-T04; status: `IN_PROGRESS` (implementation `2f46172c`, fairness fix `79ba699`; Linus re-review PASS (`172224f1`); awaiting Vera; scope: queue/sender.rs, queue/mod.rs, commands/automation.rs, commands.rs, lib.rs)
+- [x] `P05-T07` **Sender, rate limit & kill switch** (P0); deps: P05-T06, P04-T04; status: `DONE` (implementation `2f46172c`, fairness fix `79ba699`; Linus re-review PASS (`172224f1`); Vera QA PASS (`9ca203c3`); scope: queue/sender.rs, queue/mod.rs, commands/automation.rs, commands.rs, lib.rs)
 - [ ] `P05-T08` **In-group reply mode** (P0); deps: P05-T07; status: `TODO`
 - [ ] `P05-T09` **Cross-group republish mode** (P0); deps: P05-T07; status: `TODO`
 - [ ] `P05-T10` **Schedule/quiet hours & job recovery** (P1); deps: P05-T06; status: `TODO`
