@@ -924,10 +924,25 @@
       "started_at": "2026-11-20T14:02:02+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
+      "test_results": [
+        "cargo test --lib --offline -> PASS: 60/60 Rust library tests",
+        "cargo check --lib --offline -> PASS",
+        "rustfmt --edition 2024 --config skip_children=true --check src/commands.rs src/db/repositories/groups.rs src/lib.rs src/pipeline/ingest.rs src/pipeline/permissions.rs src/backup/store.rs src/db/tests.rs -> PASS",
+        "corepack pnpm test -> PASS: 133/133 across 15 files",
+        "corepack pnpm exec vitest run src/lib/tauri-client.test.ts src/pages/groups/index.test.tsx -> PASS: 16/16",
+        "corepack pnpm typecheck -> PASS",
+        "corepack pnpm lint -> PASS",
+        "corepack pnpm build -> PASS; large chunk warning reported",
+        "git diff --check -> PASS"
+      ],
       "evidence": [
         "Dependencies P05-T01 and P04-T07 verified DONE",
-        "Ada final minimal scope recorded in TASKS.json from message ea5aaff9-3c8d-4803-8868-7949df829db1; no source implementation started"
+        "Ada final scope plus P05-T05 route guard note recorded in TASKS.json; compatibility/test scope commit e63e754",
+        "Exact account/channel/group guard is shared by ingestion and reusable for route processing; ambiguous account mapping must fail closed in P05-T05",
+        "Legacy NULL expiry, revoked, expired, disabled, wrong-role, and channel-mismatch cases fail closed before content persistence",
+        "Retention uses configured RetentionPolicy.source_messages_days; unsupported content is quarantined; stable ignored reason reaches the Groups UI",
+        "Mock fixtures and temporary SQLite only; no live provider/account/message/credential/network used",
+        "Linus and Vera reviews pending; task remains IN_PROGRESS"
       ],
       "blocker": null
     },

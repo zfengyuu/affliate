@@ -68,7 +68,15 @@ fn migrations_fresh_database_applies_schema_and_sqlite_pragmas() {
                 .fetch_one(&pool)
                 .await
                 .expect("read applied SQLx migration version");
-        assert_eq!(migration_version, 2);
+        assert_eq!(migration_version, 3);
+
+        let expires_at_column_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('group_permissions') WHERE name = 'expires_at'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("check source permission expiry column");
+        assert_eq!(expires_at_column_count, 1);
 
         let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
             .fetch_one(&pool)
@@ -142,7 +150,7 @@ fn migrations_existing_database_preserves_data_and_applies_schema() {
                 .fetch_one(&pool)
                 .await
                 .expect("count applied migrations");
-        assert_eq!(migration_count, 2);
+        assert_eq!(migration_count, 3);
         pool.close().await;
     });
 }
@@ -152,7 +160,7 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
     let temporary = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
-        for expected_migration_count in [2_i64, 2_i64] {
+        for expected_migration_count in [3_i64, 3_i64] {
             let pool = open_database_at(temporary.path())
                 .await
                 .expect("open database and apply only pending migrations");

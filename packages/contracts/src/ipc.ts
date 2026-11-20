@@ -6,13 +6,17 @@
  * and Rust Core (backend).
  */
 
-import type { IsoUtcTimestamp, PaginatedResponse, PaginationQuery } from './common.ts';
+import type {
+  IsoUtcTimestamp,
+  PaginatedResponse,
+  PaginationQuery,
+} from "./common.ts";
 import type {
   ChannelType,
   GroupRole,
   JobStatus,
   LogSeverity,
-} from './enums.ts';
+} from "./enums.ts";
 import type {
   Deal,
   Job,
@@ -23,58 +27,59 @@ import type {
   AppStatusDto,
   DryRunResultDto,
   ConversionPreviewDto,
-} from './models.ts';
+} from "./models.ts";
 
 /**
  * Canonical Tauri IPC Command Names.
  */
 export const TAURI_COMMANDS = {
-  GET_APP_STATUS: 'get_app_status',
-  SET_KILL_SWITCH: 'set_kill_switch',
-  LIST_ACCOUNTS: 'list_accounts',
-  START_LOGIN: 'start_login',
-  GET_EPHEMERAL_QR: 'get_ephemeral_qr',
-  LOGOUT_ACCOUNT: 'logout_account',
-  SYNC_GROUPS: 'sync_groups',
-  LIST_GROUPS: 'list_groups',
-  SET_GROUP_PERMISSION: 'set_group_permission',
-  LIST_ROUTES: 'list_routes',
-  SAVE_ROUTE: 'save_route',
-  DELETE_ROUTE: 'delete_route',
-  DRY_RUN_ROUTE: 'dry_run_route',
-  PREVIEW_CONVERT: 'preview_convert',
-  LIST_DEALS: 'list_deals',
-  GET_DEAL: 'get_deal',
-  UPDATE_DEAL: 'update_deal',
-  APPROVE_DEAL: 'approve_deal',
-  REJECT_DEAL: 'reject_deal',
-  LIST_JOBS: 'list_jobs',
-  GET_JOB: 'get_job',
-  RECONCILE_JOB: 'reconcile_job',
-  CANCEL_JOB: 'cancel_job',
-  LIST_ACTIVITY: 'list_activity',
-  EXPORT_ACTIVITY: 'export_activity',
-  PURGE_DATA: 'purge_data',
-  BACKUP_DATABASE: 'backup_database',
-  LIST_BACKUPS: 'list_backups',
-  RESTORE_DATABASE: 'restore_database',
-  GET_RETENTION_POLICY: 'get_retention_policy',
-  SET_RETENTION_POLICY: 'set_retention_policy',
-  RUN_RETENTION_CLEANUP: 'run_retention_cleanup',
+  GET_APP_STATUS: "get_app_status",
+  SET_KILL_SWITCH: "set_kill_switch",
+  LIST_ACCOUNTS: "list_accounts",
+  START_LOGIN: "start_login",
+  GET_EPHEMERAL_QR: "get_ephemeral_qr",
+  LOGOUT_ACCOUNT: "logout_account",
+  SYNC_GROUPS: "sync_groups",
+  LIST_GROUPS: "list_groups",
+  SET_GROUP_PERMISSION: "set_group_permission",
+  LIST_ROUTES: "list_routes",
+  SAVE_ROUTE: "save_route",
+  DELETE_ROUTE: "delete_route",
+  DRY_RUN_ROUTE: "dry_run_route",
+  PREVIEW_CONVERT: "preview_convert",
+  LIST_DEALS: "list_deals",
+  GET_DEAL: "get_deal",
+  UPDATE_DEAL: "update_deal",
+  APPROVE_DEAL: "approve_deal",
+  REJECT_DEAL: "reject_deal",
+  LIST_JOBS: "list_jobs",
+  GET_JOB: "get_job",
+  RECONCILE_JOB: "reconcile_job",
+  CANCEL_JOB: "cancel_job",
+  LIST_ACTIVITY: "list_activity",
+  EXPORT_ACTIVITY: "export_activity",
+  PURGE_DATA: "purge_data",
+  BACKUP_DATABASE: "backup_database",
+  LIST_BACKUPS: "list_backups",
+  RESTORE_DATABASE: "restore_database",
+  GET_RETENTION_POLICY: "get_retention_policy",
+  SET_RETENTION_POLICY: "set_retention_policy",
+  RUN_RETENTION_CLEANUP: "run_retention_cleanup",
 } as const;
-export type TauriCommandName = (typeof TAURI_COMMANDS)[keyof typeof TAURI_COMMANDS];
+export type TauriCommandName =
+  (typeof TAURI_COMMANDS)[keyof typeof TAURI_COMMANDS];
 
 /**
  * Canonical Tauri IPC Event Names.
  * Zero-Secret Policy: No event payload may contain cookies, tokens, or QR login text.
  */
 export const TAURI_EVENTS = {
-  APP_STATUS_CHANGED: 'bonbon://app-status-changed',
-  CONNECTOR_STATUS_CHANGED: 'bonbon://connector-status-changed',
-  DEAL_CREATED: 'bonbon://deal-created',
-  DEAL_UPDATED: 'bonbon://deal-updated',
-  JOB_STATUS_CHANGED: 'bonbon://job-status-changed',
-  ACTIVITY_LOGGED: 'bonbon://activity-logged',
+  APP_STATUS_CHANGED: "bonbon://app-status-changed",
+  CONNECTOR_STATUS_CHANGED: "bonbon://connector-status-changed",
+  DEAL_CREATED: "bonbon://deal-created",
+  DEAL_UPDATED: "bonbon://deal-updated",
+  JOB_STATUS_CHANGED: "bonbon://job-status-changed",
+  ACTIVITY_LOGGED: "bonbon://activity-logged",
 } as const;
 export type TauriEventName = (typeof TAURI_EVENTS)[keyof typeof TAURI_EVENTS];
 
@@ -100,7 +105,11 @@ export interface IpcCommandSchema {
   };
   [TAURI_COMMANDS.GET_EPHEMERAL_QR]: {
     request: { account_id: string };
-    response: { account_id: string; qr_payload: string; expires_in_seconds: number };
+    response: {
+      account_id: string;
+      qr_payload: string;
+      expires_in_seconds: number;
+    };
   };
   [TAURI_COMMANDS.LOGOUT_ACCOUNT]: {
     request: { account_id: string };
@@ -121,6 +130,7 @@ export interface IpcCommandSchema {
       role: GroupRole;
       enabled: boolean;
       notes?: string;
+      expires_at?: IsoUtcTimestamp;
     };
     response: GroupPermission;
   };
@@ -129,7 +139,7 @@ export interface IpcCommandSchema {
     response: RouteRule[];
   };
   [TAURI_COMMANDS.SAVE_ROUTE]: {
-    request: Omit<RouteRule, 'created_at' | 'updated_at'> & { id?: string };
+    request: Omit<RouteRule, "created_at" | "updated_at"> & { id?: string };
     response: RouteRule;
   };
   [TAURI_COMMANDS.DELETE_ROUTE]: {
@@ -175,7 +185,7 @@ export interface IpcCommandSchema {
   [TAURI_COMMANDS.RECONCILE_JOB]: {
     request: {
       id: string;
-      action: 'CONFIRM_SENT' | 'RETRY_DISPATCH' | 'MARK_FAILED';
+      action: "CONFIRM_SENT" | "RETRY_DISPATCH" | "MARK_FAILED";
       external_message_id?: string;
     };
     response: Job;
@@ -194,7 +204,7 @@ export interface IpcCommandSchema {
   };
   [TAURI_COMMANDS.PURGE_DATA]: {
     request: {
-      target: 'EXPIRED' | 'ALL_MESSAGES' | 'ALL_HISTORY';
+      target: "EXPIRED" | "ALL_MESSAGES" | "ALL_HISTORY";
       older_than_days?: number;
     };
     response: { rows_deleted: number; vacuum_completed: boolean };
@@ -205,7 +215,11 @@ export interface IpcCommandSchema {
   };
   [TAURI_COMMANDS.LIST_BACKUPS]: {
     request: void;
-    response: Array<{ id: string; created_at: IsoUtcTimestamp; size_bytes: number }>;
+    response: Array<{
+      id: string;
+      created_at: IsoUtcTimestamp;
+      size_bytes: number;
+    }>;
   };
   [TAURI_COMMANDS.RESTORE_DATABASE]: {
     request: { backup_id: string };
@@ -262,7 +276,7 @@ export interface IpcCommandSchema {
   };
 }
 
-export type CleanupSchedule = 'MANUAL' | 'DAILY' | 'WEEKLY';
+export type CleanupSchedule = "MANUAL" | "DAILY" | "WEEKLY";
 
 /**
  * Event Payload mappings for events emitted by Rust Core to WebView.
@@ -273,7 +287,7 @@ export interface IpcEventPayloadSchema {
   [TAURI_EVENTS.CONNECTOR_STATUS_CHANGED]: {
     account_id: string;
     channel: ChannelType;
-    status: ChannelAccount['status'];
+    status: ChannelAccount["status"];
     timestamp: IsoUtcTimestamp;
     qr_pairing_required?: boolean;
     expires_in_seconds?: number;

@@ -116,6 +116,8 @@ fn group_json(row: crate::db::repositories::GroupPermission) -> Value {
     json!({"id": row.id, "channel": row.channel.as_db_value(), "account_id": row.account_id,
         "group_id": row.group_id, "group_name": crate::security::redact_log_message(&row.group_name), "role": row.role.as_db_value(),
         "enabled": row.enabled, "authorized_at": row.authorized_at.map(|v| v.as_str().to_owned()),
+        "expires_at": row.expires_at.map(|v| v.as_str().to_owned()),
+        "source_access_reason": row.source_access_reason,
         "notes": row.notes.map(|value| crate::security::redact_log_message(&value))})
 }
 
@@ -622,6 +624,7 @@ pub struct SetGroupPermissionRequest {
     role: String,
     enabled: bool,
     notes: Option<String>,
+    expires_at: Option<String>,
 }
 
 #[tauri::command]
@@ -647,6 +650,36 @@ async fn set_group_permission_inner(
         validate_text(notes, 2_000, "notes")?;
     }
     let role = parse_group_role(&request.role)?;
+    let expires_at = if matches!(role, GroupRole::Source | GroupRole::Bidirectional) {
+        let Some(value) = request.expires_at.as_deref() else {
+            return Err(AppError::validation(
+                "Hãy đặt ngày hết hạn trong tương lai cho quyền nhận tin nguồn.",
+            ));
+        };
+        validate_text(value, 64, "expires_at")?;
+        let timestamp = UtcTimestamp::parse(value.to_owned())
+            .map_err(|_| AppError::validation("Ngày hết hạn phải là thời điểm UTC hợp lệ."))?;
+        let future: i64 = sqlx::query_scalar(
+            "SELECT CASE WHEN julianday(?) > julianday('now') THEN 1 ELSE 0 END",
+        )
+        .bind(timestamp.as_str())
+        .fetch_one(db)
+        .await
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể kiểm tra ngày hết hạn.", false))?;
+        if future != 1 {
+            return Err(AppError::validation(
+                "Ngày hết hạn phải nằm trong tương lai.",
+            ));
+        }
+        Some(timestamp)
+    } else {
+        if request.expires_at.is_some() {
+            return Err(AppError::validation(
+                "Chỉ vai trò nguồn mới có ngày hết hạn đồng ý nhận tin.",
+            ));
+        }
+        None
+    };
     let justification = if role == GroupRole::Unauthorized {
         None
     } else {
@@ -669,8 +702,9 @@ async fn set_group_permission_inner(
         ));
     }
     let rows = sqlx::query(
-        "SELECT id FROM group_permissions WHERE account_id = ? AND group_id = ? \
-         ORDER BY id LIMIT 2",
+        "SELECT gp.id FROM group_permissions AS gp \
+         INNER JOIN accounts AS a ON a.id = gp.account_id AND a.channel = gp.channel \
+         WHERE gp.account_id = ? AND gp.group_id = ? ORDER BY gp.channel, gp.account_id, gp.group_id LIMIT 2",
     )
     .bind(&request.account_id)
     .bind(&request.group_id)
@@ -694,7 +728,7 @@ async fn set_group_permission_inner(
         .map_err(repo_error)?
         .ok_or_else(|| AppError::validation("Không tìm thấy nhóm."))?;
     let updated = repo
-        .update(
+        .update_with_expiry(
             &id,
             UpdateGroupPermission {
                 group_name: current.group_name,
@@ -707,6 +741,7 @@ async fn set_group_permission_inner(
                 },
                 notes: justification,
             },
+            expires_at,
         )
         .await
         .map_err(repo_error)?
@@ -1658,6 +1693,21 @@ mod tests {
                     .expect("create same provider group ID under separate accounts");
             }
 
+            let missing_expiry = set_group_permission_inner(
+                &database.pool,
+                SetGroupPermissionRequest {
+                    account_id: "account-b".to_owned(),
+                    group_id: "shared-group-id".to_owned(),
+                    role: "SOURCE".to_owned(),
+                    enabled: true,
+                    notes: Some("The owner approved source intake".to_owned()),
+                    expires_at: None,
+                },
+            )
+            .await
+            .expect_err("source consent must include an explicit expiry");
+            assert_eq!(missing_expiry.code, "VALIDATION_FAILED");
+
             let response = set_group_permission_inner(
                 &database.pool,
                 SetGroupPermissionRequest {
@@ -1666,11 +1716,14 @@ mod tests {
                     role: "SOURCE".to_owned(),
                     enabled: true,
                     notes: Some("The owner approved source intake".to_owned()),
+                    expires_at: Some("2030-01-01T00:00:00Z".to_owned()),
                 },
             )
             .await
             .expect("update only the requested account's group");
             assert_eq!(response["account_id"], "account-b");
+            assert_eq!(response["expires_at"], "2030-01-01T00:00:00Z");
+            assert!(response["source_access_reason"].is_null());
 
             let first = groups
                 .get("row-a")

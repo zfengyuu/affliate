@@ -1,4 +1,10 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createIsoUtcTimestamp } from "@bonbon/contracts";
@@ -87,6 +93,8 @@ describe("GroupsPage", () => {
       role: "SOURCE" as const,
       enabled: true,
       authorized_at: "2026-11-18T10:05:00Z",
+      expires_at: "2030-01-01T12:00:00Z",
+      source_access_reason: null,
       notes: "The group owner approved source intake",
     };
     tauriClient.listAccounts.mockResolvedValue([account]);
@@ -110,6 +118,10 @@ describe("GroupsPage", () => {
       screen.getByLabelText("Lý do cấp quyền"),
       "The group owner approved source intake",
     );
+    expect((saveButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Hạn đồng ý nguồn"), {
+      target: { value: "2030-01-01T12:00" },
+    });
     await user.click(
       screen.getByLabelText("Cho phép ứng dụng sử dụng nhóm theo vai trò này"),
     );
@@ -122,6 +134,7 @@ describe("GroupsPage", () => {
         role: "SOURCE",
         enabled: true,
         notes: "The group owner approved source intake",
+        expires_at: new Date("2030-01-01T12:00").toISOString(),
       }),
     );
     expect(
@@ -129,6 +142,28 @@ describe("GroupsPage", () => {
     ).toBeTruthy();
     expect(screen.getByText("Đang được phép sử dụng")).toBeTruthy();
     expect(screen.getByText(/Vai trò được cấp lúc:/)).toBeTruthy();
+  });
+
+  it("shows the stable blocked reason when source consent has expired", async () => {
+    const expiredGroup = {
+      ...discoveredGroup,
+      role: "SOURCE" as const,
+      enabled: true,
+      authorized_at: "2026-11-18T10:05:00Z",
+      expires_at: "2026-11-19T10:05:00Z",
+      source_access_reason: "SOURCE_CONSENT_EXPIRED" as const,
+      notes: "The group owner approved source intake",
+    };
+    tauriClient.listAccounts.mockResolvedValue([account]);
+    tauriClient.listGroups.mockResolvedValue([expiredGroup]);
+    renderDesktopGroups();
+
+    expect(
+      await screen.findByText(
+        "Nguồn bị chặn: Đồng ý nhận tin nguồn đã hết hạn.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Nguồn đang bị chặn")).toBeTruthy();
   });
 
   it("shows connector unavailability without replacing the saved group list", async () => {

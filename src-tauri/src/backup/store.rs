@@ -19,7 +19,7 @@ const BACKUP_DIRECTORY: &str = "backups";
 const EXPORT_DIRECTORY: &str = "exports";
 const BACKUP_PREFIX: &str = "bonbon-backup-";
 const BACKUP_SUFFIX: &str = ".sqlite";
-const CURRENT_MIGRATION_VERSION: i64 = 2;
+const CURRENT_MIGRATION_VERSION: i64 = 3;
 const MAX_BACKUP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Debug)]

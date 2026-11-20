@@ -7,8 +7,14 @@
 
 use std::{error::Error, fmt, future::Future};
 
-use sqlx::SqlitePool;
+use sqlx::{Sqlite, SqlitePool, Transaction};
 use uuid::Uuid;
+
+use crate::{
+    backup::get_retention_policy,
+    db::repositories::ChannelType,
+    pipeline::permissions::{SourcePermissionReason, check_source_permission_in_transaction},
+};
 
 const MAX_IDENTIFIER_CHARS: usize = 256;
 const MAX_SENDER_NAME_CHARS: usize = 128;
@@ -18,6 +24,7 @@ const MAX_EXCERPT_CHARS: usize = 1_000;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IncomingMessage {
     pub account_id: String,
+    pub channel: ChannelType,
     pub group_id: String,
     pub external_message_id: String,
     pub sender_id: String,
@@ -45,6 +52,8 @@ pub enum IngestDisposition {
     Duplicate,
     IgnoredSelf,
     IgnoredBot,
+    IgnoredPermission(SourcePermissionReason),
+    IgnoredRetention,
     Quarantined,
 }
 
@@ -52,6 +61,7 @@ pub enum IngestDisposition {
 pub enum IngestError {
     InvalidInput(&'static str),
     Database(sqlx::Error),
+    RetentionPolicy(String),
     Acknowledgement(String),
 }
 
@@ -60,6 +70,9 @@ impl fmt::Display for IngestError {
         match self {
             Self::InvalidInput(message) => write!(formatter, "invalid inbound message: {message}"),
             Self::Database(_) => formatter.write_str("could not persist inbound message"),
+            Self::RetentionPolicy(_) => {
+                formatter.write_str("could not read the source-message retention policy")
+            }
             Self::Acknowledgement(_) => {
                 formatter.write_str("message was persisted but its acknowledgement failed")
             }
@@ -71,7 +84,7 @@ impl Error for IngestError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Database(error) => Some(error),
-            Self::InvalidInput(_) | Self::Acknowledgement(_) => None,
+            Self::InvalidInput(_) | Self::RetentionPolicy(_) | Self::Acknowledgement(_) => None,
         }
     }
 }
@@ -117,14 +130,59 @@ where
         None
     };
     if let Some(disposition) = ignored {
-        let transaction = pool.begin().await?;
-        transaction.commit().await?;
-        acknowledge().await.map_err(IngestError::Acknowledgement)?;
+        commit_noop_then_ack(pool, acknowledge).await?;
         return Ok(disposition);
     }
 
-    let normalized = normalize(event)?;
     let mut transaction = pool.begin().await?;
+    let permission = check_source_permission_in_transaction(
+        &mut transaction,
+        event.account_id.trim(),
+        event.channel,
+        event.group_id.trim(),
+    )
+    .await?;
+    if !permission.allowed {
+        commit_then_ack(transaction, acknowledge).await?;
+        return Ok(IngestDisposition::IgnoredPermission(
+            permission
+                .reason
+                .unwrap_or(SourcePermissionReason::PermissionMissing),
+        ));
+    }
+
+    let retention_days = get_retention_policy(pool)
+        .await
+        .map_err(|error| IngestError::RetentionPolicy(error.to_string()))?
+        .source_messages_days;
+    let within_retention: Option<i64> = sqlx::query_scalar(
+        "SELECT CASE WHEN julianday(?) IS NULL THEN NULL \
+                WHEN julianday(?) >= julianday('now', ?) THEN 1 ELSE 0 END",
+    )
+    .bind(event.received_at.trim())
+    .bind(event.received_at.trim())
+    .bind(format!("-{retention_days} days"))
+    .fetch_one(pool)
+    .await?;
+    match within_retention {
+        None => {
+            return Err(IngestError::InvalidInput(
+                "received_at must be a valid RFC 3339 timestamp",
+            ));
+        }
+        Some(0) => {
+            commit_then_ack(transaction, acknowledge).await?;
+            return Ok(IngestDisposition::IgnoredRetention);
+        }
+        Some(1) => {}
+        Some(_) => {
+            return Err(IngestError::InvalidInput(
+                "received_at must be a valid RFC 3339 timestamp",
+            ));
+        }
+    }
+
+    let normalized = normalize(event)?;
 
     let received_at: Option<String> =
         sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?)")
@@ -163,6 +221,30 @@ where
     transaction.commit().await?;
     acknowledge().await.map_err(IngestError::Acknowledgement)?;
     Ok(disposition)
+}
+
+async fn commit_noop_then_ack<Ack, AckFuture>(
+    pool: &SqlitePool,
+    acknowledge: Ack,
+) -> Result<(), IngestError>
+where
+    Ack: FnOnce() -> AckFuture,
+    AckFuture: Future<Output = Result<(), String>>,
+{
+    let transaction = pool.begin().await?;
+    commit_then_ack(transaction, acknowledge).await
+}
+
+async fn commit_then_ack<Ack, AckFuture>(
+    transaction: Transaction<'_, Sqlite>,
+    acknowledge: Ack,
+) -> Result<(), IngestError>
+where
+    Ack: FnOnce() -> AckFuture,
+    AckFuture: Future<Output = Result<(), String>>,
+{
+    transaction.commit().await?;
+    acknowledge().await.map_err(IngestError::Acknowledgement)
 }
 
 fn normalize(event: IncomingMessage) -> Result<NormalizedMessage, IngestError> {
@@ -289,8 +371,10 @@ mod tests {
     };
 
     use sqlx::{Row, SqlitePool};
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
     use super::{IncomingMessage, IngestDisposition, IngestError, MessageContent, ingest_then_ack};
+    use crate::{db::repositories::ChannelType, pipeline::permissions::SourcePermissionReason};
 
     static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -340,6 +424,16 @@ mod tests {
             .execute(&pool)
             .await
             .expect("seed mock account for source-message foreign key");
+            sqlx::query(
+                "INSERT INTO group_permissions \
+                 (id, channel, account_id, group_id, group_name, role, enabled, authorized_at, expires_at, notes) \
+                 VALUES ('permission-1', 'MOCK', 'account-1', 'group-1', 'Mock group', \
+                         'BIDIRECTIONAL', 1, '2026-11-20T00:00:00Z', '2035-01-01T00:00:00Z', \
+                         'fixture consent')",
+            )
+            .execute(&pool)
+            .await
+            .expect("seed explicit mock source consent");
             Self {
                 pool,
                 _directory: directory,
@@ -358,13 +452,16 @@ mod tests {
     fn message(id: impl Into<String>) -> IncomingMessage {
         IncomingMessage {
             account_id: "account-1".to_owned(),
+            channel: ChannelType::Mock,
             group_id: "group-1".to_owned(),
             external_message_id: id.into(),
             sender_id: "sender-1".to_owned(),
             sender_name: Some("Mock sender".to_owned()),
             sender_is_self: false,
             sender_is_bot: false,
-            received_at: "2026-11-20T08:30:00+07:00".to_owned(),
+            received_at: OffsetDateTime::now_utc()
+                .format(&Rfc3339)
+                .expect("format current fixture timestamp"),
             content: MessageContent::Text {
                 text: "hello from fixture".to_owned(),
             },
@@ -386,11 +483,17 @@ mod tests {
             event.account_id = " account-1 ".to_owned();
             event.group_id = " group-1 ".to_owned();
             event.sender_id = " sender-1 ".to_owned();
-            event.received_at = " 2026-11-20T08:30:00+07:00 ".to_owned();
+            event.received_at = format!(" {} ", event.received_at);
             event.content = MessageContent::Text {
                 text: "  hello\r\nworld  ".to_owned(),
             };
 
+            let expected_received_at: String =
+                sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?)")
+                    .bind(event.received_at.trim())
+                    .fetch_one(&database.pool)
+                    .await
+                    .expect("normalize RFC 3339 fixture timestamp");
             let result = ingest_then_ack(&database.pool, event.clone(), || async {
                 let row = sqlx::query(
                     "SELECT external_message_id, raw_text_excerpt, received_at, content_hash \
@@ -401,10 +504,7 @@ mod tests {
                 .map_err(|error| error.to_string())?;
                 assert_eq!(row.get::<String, _>("external_message_id"), "message-1");
                 assert_eq!(row.get::<String, _>("raw_text_excerpt"), "hello\nworld");
-                assert_eq!(
-                    row.get::<String, _>("received_at"),
-                    "2026-11-20T01:30:00.000Z"
-                );
+                assert_eq!(row.get::<String, _>("received_at"), expected_received_at);
                 assert!(row.get::<String, _>("content_hash").starts_with("text:v1:"));
                 Ok(())
             })
@@ -540,6 +640,153 @@ mod tests {
             .expect("replayed event is acknowledged after restart");
             assert_eq!(disposition, IngestDisposition::Duplicate);
             assert_eq!(message_count(&database.pool).await, 1);
+        });
+    }
+
+    #[test]
+    fn account_channel_and_group_permissions_fail_closed_with_stable_ack_reasons() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let cases = [
+                (
+                    "UNAUTHORIZED",
+                    0,
+                    None,
+                    SourcePermissionReason::PermissionRevoked,
+                ),
+                (
+                    "DESTINATION",
+                    1,
+                    Some("2035-01-01T00:00:00Z"),
+                    SourcePermissionReason::SourceRoleRequired,
+                ),
+                (
+                    "SOURCE",
+                    0,
+                    Some("2035-01-01T00:00:00Z"),
+                    SourcePermissionReason::PermissionDisabled,
+                ),
+                ("SOURCE", 1, None, SourcePermissionReason::ExpiryRequired),
+                (
+                    "SOURCE",
+                    1,
+                    Some("2000-01-01T00:00:00Z"),
+                    SourcePermissionReason::ConsentExpired,
+                ),
+                (
+                    "SOURCE",
+                    1,
+                    Some("not-a-timestamp"),
+                    SourcePermissionReason::ExpiryInvalid,
+                ),
+            ];
+            let acknowledged = AtomicUsize::new(0);
+
+            for (index, (role, enabled, expires_at, expected_reason)) in
+                cases.into_iter().enumerate()
+            {
+                sqlx::query(
+                    "UPDATE group_permissions SET role = ?, enabled = ?, expires_at = ? \
+                     WHERE account_id = 'account-1' AND channel = 'MOCK' AND group_id = 'group-1'",
+                )
+                .bind(role)
+                .bind(enabled)
+                .bind(expires_at)
+                .execute(&database.pool)
+                .await
+                .expect("set permission fixture state");
+                let disposition = ingest_then_ack(
+                    &database.pool,
+                    message(format!("blocked-{index}")),
+                    || async {
+                        acknowledged.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                )
+                .await
+                .expect("denied source messages should ACK after no-op commit");
+                assert_eq!(
+                    disposition,
+                    IngestDisposition::IgnoredPermission(expected_reason)
+                );
+            }
+
+            sqlx::query(
+                "UPDATE group_permissions SET role = 'BIDIRECTIONAL', enabled = 1, \
+                 expires_at = '2035-01-01T00:00:00Z' WHERE id = 'permission-1'",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("restore valid source consent");
+            let mut channel_mismatch = message("wrong-channel");
+            channel_mismatch.channel = ChannelType::Telegram;
+            let mismatch = ingest_then_ack(&database.pool, channel_mismatch, || async {
+                acknowledged.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect("channel mismatch should be dropped and acknowledged");
+            assert_eq!(
+                mismatch,
+                IngestDisposition::IgnoredPermission(SourcePermissionReason::ChannelMismatch)
+            );
+
+            sqlx::query(
+                "INSERT INTO accounts (id, channel, display_name, status, is_test_account, created_at) \
+                 VALUES ('account-2', 'MOCK', 'Second mock account', 'DISCONNECTED', 1, \
+                         '2026-11-20T00:00:00.000Z')",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("seed second mock account with no group authorization");
+            let mut wrong_account = message("wrong-account");
+            wrong_account.account_id = "account-2".to_owned();
+            let missing = ingest_then_ack(&database.pool, wrong_account, || async {
+                acknowledged.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect("permission on another account must not authorize this group");
+            assert_eq!(
+                missing,
+                IngestDisposition::IgnoredPermission(SourcePermissionReason::PermissionMissing)
+            );
+
+            assert_eq!(acknowledged.load(Ordering::SeqCst), cases.len() + 2);
+            assert_eq!(message_count(&database.pool).await, 0);
+        });
+    }
+
+    #[test]
+    fn configured_source_retention_cutoff_drops_old_messages_before_content_persistence() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let policy = r#"{"source_messages_days":3,"deals_days":30,"completed_jobs_days":14,"activity_events_days":30,"schedule":"MANUAL","is_default":false,"last_cleanup_at":null}"#;
+            sqlx::query(
+                "INSERT INTO app_settings (key, json_value, updated_at) VALUES \
+                 ('retention_policy', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+            )
+            .bind(policy)
+            .execute(&database.pool)
+            .await
+            .expect("configure a three-day mock retention policy");
+            let old_timestamp: String =
+                sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-4 days')")
+                    .fetch_one(&database.pool)
+                    .await
+                    .expect("create deterministic old fixture timestamp");
+            let mut old_message = message("retention-old");
+            old_message.received_at = old_timestamp;
+            let acknowledged = AtomicUsize::new(0);
+            let disposition = ingest_then_ack(&database.pool, old_message, || async {
+                acknowledged.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect("old source event should be dropped and acknowledged");
+            assert_eq!(disposition, IngestDisposition::IgnoredRetention);
+            assert_eq!(acknowledged.load(Ordering::SeqCst), 1);
+            assert_eq!(message_count(&database.pool).await, 0);
         });
     }
 }

@@ -14,6 +14,8 @@ pub mod groups;
 pub mod pipeline {
     #[path = "ingest.rs"]
     pub mod ingest;
+    #[path = "permissions.rs"]
+    pub mod permissions;
 }
 #[cfg(desktop)]
 pub mod security;

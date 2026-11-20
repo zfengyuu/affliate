@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createIsoUtcTimestamp } from "@bonbon/contracts";
 import type {
   ChannelAccount,
   GroupPermission,
@@ -23,6 +24,7 @@ type PermissionDraft = {
   role: GroupRole;
   enabled: boolean;
   notes: string;
+  expiresAtLocal: string;
 };
 
 const roleOptions: Array<{ value: GroupRole; label: string }> = [
@@ -47,7 +49,42 @@ function draftFor(group: GroupPermission): PermissionDraft {
     role: group.role,
     enabled: group.enabled,
     notes: group.notes ?? "",
+    expiresAtLocal: toLocalDateTimeValue(group.expires_at),
   };
+}
+
+function toLocalDateTimeValue(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+}
+
+function sourcePermissionReasonText(reason?: string | null): string | null {
+  switch (reason) {
+    case "ACCOUNT_MISSING":
+      return "Không tìm thấy tài khoản nguồn; tin nhắn bị chặn.";
+    case "CHANNEL_MISMATCH":
+      return "Kênh tài khoản không khớp; tin nhắn bị chặn.";
+    case "SOURCE_PERMISSION_MISSING":
+      return "Chưa cấp quyền nhận tin nguồn.";
+    case "SOURCE_PERMISSION_REVOKED":
+      return "Quyền nhận tin nguồn đã bị thu hồi.";
+    case "SOURCE_ROLE_REQUIRED":
+      return "Vai trò hiện tại không cho phép nhận tin nguồn.";
+    case "SOURCE_PERMISSION_DISABLED":
+      return "Quyền nhận tin nguồn đang tắt.";
+    case "SOURCE_EXPIRY_REQUIRED":
+      return "Thiếu thời hạn đồng ý nguồn; quyền nhận tin bị chặn.";
+    case "SOURCE_EXPIRY_INVALID":
+      return "Thời hạn đồng ý nguồn không hợp lệ; quyền nhận tin bị chặn.";
+    case "SOURCE_CONSENT_EXPIRED":
+      return "Đồng ý nhận tin nguồn đã hết hạn.";
+    default:
+      return null;
+  }
 }
 
 export function GroupsPage() {
@@ -144,9 +181,22 @@ export function GroupsPage() {
 
   async function savePermission(group: GroupPermission) {
     const draft = drafts[group.id] ?? draftFor(group);
+    const sourceRole =
+      draft.role === "SOURCE" || draft.role === "BIDIRECTIONAL";
     if (draft.role !== "UNAUTHORIZED" && !draft.notes.trim()) {
       setError("Hãy ghi rõ lý do được phép sử dụng nhóm trước khi cấp quyền.");
       return;
+    }
+    if (sourceRole) {
+      if (!draft.expiresAtLocal) {
+        setError("Hãy đặt thời điểm hết hạn cho sự đồng ý nhận tin nguồn.");
+        return;
+      }
+      const expiry = new Date(draft.expiresAtLocal);
+      if (Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+        setError("Thời điểm hết hạn đồng ý nguồn phải nằm trong tương lai.");
+        return;
+      }
     }
     if (draft.role === "UNAUTHORIZED" && draft.enabled) {
       setError("Hãy chọn vai trò trước khi bật quyền sử dụng nhóm.");
@@ -163,6 +213,9 @@ export function GroupsPage() {
         role: draft.role,
         enabled: draft.enabled,
         notes: draft.role === "UNAUTHORIZED" ? undefined : draft.notes.trim(),
+        expires_at: sourceRole
+          ? createIsoUtcTimestamp(new Date(draft.expiresAtLocal))
+          : undefined,
       });
       setGroups((current) =>
         current.map((item) => (item.id === updated.id ? updated : item)),
@@ -286,12 +339,23 @@ export function GroupsPage() {
                 const draft = drafts[group.id] ?? draftFor(group);
                 const reasonMissing =
                   draft.role !== "UNAUTHORIZED" && !draft.notes.trim();
+                const sourceRole =
+                  draft.role === "SOURCE" || draft.role === "BIDIRECTIONAL";
+                const expiryMissing = sourceRole && !draft.expiresAtLocal;
+                const sourceReason = sourcePermissionReasonText(
+                  group.source_access_reason,
+                );
+                const sourceBlocked =
+                  (group.role === "SOURCE" || group.role === "BIDIRECTIONAL") &&
+                  group.source_access_reason !== null &&
+                  group.source_access_reason !== undefined;
                 const invalidEnabled =
                   draft.role === "UNAUTHORIZED" && draft.enabled;
                 const saving = savingGroupId === group.id;
                 const roleId = `group-role-${group.id}`;
                 const enabledId = `group-enabled-${group.id}`;
                 const reasonId = `group-reason-${group.id}`;
+                const expiryId = `group-expiry-${group.id}`;
                 return (
                   <Card key={group.id} size="sm">
                     <CardHeader>
@@ -299,12 +363,20 @@ export function GroupsPage() {
                         <h2 className="font-heading text-base font-medium">
                           {group.group_name}
                         </h2>
-                        <Badge variant={group.enabled ? "default" : "outline"}>
-                          {group.enabled
+                        <Badge
+                          variant={
+                            group.enabled && !sourceBlocked
+                              ? "default"
+                              : "outline"
+                          }
+                        >
+                          {group.enabled && !sourceBlocked
                             ? "Đang được phép sử dụng"
-                            : group.role === "UNAUTHORIZED"
-                              ? "Chưa cấp quyền"
-                              : "Đã cấp vai trò · đang tắt"}
+                            : sourceBlocked
+                              ? "Nguồn đang bị chặn"
+                              : group.role === "UNAUTHORIZED"
+                                ? "Chưa cấp quyền"
+                                : "Đã cấp vai trò · đang tắt"}
                         </Badge>
                       </div>
                       <CardDescription>
@@ -323,7 +395,12 @@ export function GroupsPage() {
                               changeDraft(
                                 group.id,
                                 role === "UNAUTHORIZED"
-                                  ? { role, enabled: false, notes: "" }
+                                  ? {
+                                      role,
+                                      enabled: false,
+                                      notes: "",
+                                      expiresAtLocal: "",
+                                    }
                                   : { role },
                               );
                             }}
@@ -362,6 +439,34 @@ export function GroupsPage() {
                         </div>
                       </div>
                       <div className="space-y-2">
+                        <Label htmlFor={expiryId}>Hạn đồng ý nguồn</Label>
+                        <Input
+                          aria-describedby={`${expiryId}-help`}
+                          disabled={!sourceRole || saving}
+                          id={expiryId}
+                          onChange={(event) =>
+                            changeDraft(group.id, {
+                              expiresAtLocal: event.target.value,
+                            })
+                          }
+                          type="datetime-local"
+                          value={draft.expiresAtLocal}
+                        />
+                        <p
+                          className="text-xs text-muted-foreground"
+                          id={`${expiryId}-help`}
+                        >
+                          Vai trò Nguồn hoặc Hai chiều cần thời hạn cụ thể;
+                          không tự đặt hạn mặc định.
+                        </p>
+                        {expiryMissing ? (
+                          <p className="text-xs text-destructive">
+                            Cần đặt thời điểm hết hạn trong tương lai để cấp
+                            quyền nguồn.
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="space-y-2">
                         <div className="flex items-start gap-2">
                           <input
                             checked={draft.enabled}
@@ -369,6 +474,7 @@ export function GroupsPage() {
                             disabled={
                               draft.role === "UNAUTHORIZED" ||
                               reasonMissing ||
+                              expiryMissing ||
                               saving
                             }
                             id={enabledId}
@@ -385,15 +491,32 @@ export function GroupsPage() {
                         </div>
                         {group.authorized_at ? (
                           <p className="text-xs text-muted-foreground">
-                            Vai trò được cấp lúc: {new Date(
-                              group.authorized_at,
-                            ).toLocaleString("vi-VN")}
+                            Vai trò được cấp lúc:{" "}
+                            {new Date(group.authorized_at).toLocaleString(
+                              "vi-VN",
+                            )}
+                          </p>
+                        ) : null}
+                        {group.expires_at ? (
+                          <p className="text-xs text-muted-foreground">
+                            Đồng ý nguồn hết hạn lúc:{" "}
+                            {new Date(group.expires_at).toLocaleString("vi-VN")}
+                          </p>
+                        ) : null}
+                        {sourceReason ? (
+                          <p className="text-xs text-destructive" role="status">
+                            Nguồn bị chặn: {sourceReason}
                           </p>
                         ) : null}
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
                         <Button
-                          disabled={saving || reasonMissing || invalidEnabled}
+                          disabled={
+                            saving ||
+                            reasonMissing ||
+                            expiryMissing ||
+                            invalidEnabled
+                          }
                           onClick={() => void savePermission(group)}
                           type="button"
                         >
@@ -402,6 +525,11 @@ export function GroupsPage() {
                         {reasonMissing ? (
                           <span className="text-xs text-muted-foreground">
                             Cần có lý do trước khi chọn vai trò.
+                          </span>
+                        ) : null}
+                        {expiryMissing ? (
+                          <span className="text-xs text-muted-foreground">
+                            Cần có thời hạn đồng ý nguồn trước khi lưu.
                           </span>
                         ) : null}
                       </div>

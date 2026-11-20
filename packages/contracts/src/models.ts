@@ -3,7 +3,7 @@
  * Schema Version: 1
  */
 
-import type { IsoUtcTimestamp, AppError } from './common.ts';
+import type { IsoUtcTimestamp, AppError } from "./common.ts";
 import type {
   JobStatus,
   ChannelType,
@@ -13,7 +13,7 @@ import type {
   RouteMode,
   AttributionStatus,
   LogSeverity,
-} from './enums.ts';
+} from "./enums.ts";
 
 /**
  * Normalized source chat message stored in local SQLite database.
@@ -92,8 +92,22 @@ export interface GroupPermission {
   role: GroupRole;
   enabled: boolean;
   authorized_at?: IsoUtcTimestamp;
+  expires_at?: IsoUtcTimestamp | null;
+  source_access_reason?: SourcePermissionReason | null;
   notes?: string;
 }
+
+/** Stable fail-closed reason codes returned for the source-ingestion permission gate. */
+export type SourcePermissionReason =
+  | "ACCOUNT_MISSING"
+  | "CHANNEL_MISMATCH"
+  | "SOURCE_PERMISSION_MISSING"
+  | "SOURCE_PERMISSION_REVOKED"
+  | "SOURCE_ROLE_REQUIRED"
+  | "SOURCE_PERMISSION_DISABLED"
+  | "SOURCE_EXPIRY_REQUIRED"
+  | "SOURCE_EXPIRY_INVALID"
+  | "SOURCE_CONSENT_EXPIRED";
 
 /**
  * Channel connection account configuration and live status.
@@ -127,7 +141,7 @@ export interface RouteRule {
   send_pacing_seconds: number;
   max_posts_per_hour: number;
   quiet_hours_start?: string; // HH:mm format (e.g. "23:00")
-  quiet_hours_end?: string;   // HH:mm format (e.g. "07:00")
+  quiet_hours_end?: string; // HH:mm format (e.g. "07:00")
   keyword_filters?: string[];
   created_at: IsoUtcTimestamp;
   updated_at: IsoUtcTimestamp;

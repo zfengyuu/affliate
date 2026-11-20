@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { TAURI_COMMANDS } from '@bonbon/contracts'
+import { createIsoUtcTimestamp, TAURI_COMMANDS } from '@bonbon/contracts'
 import { createTauriClient, TauriClientError } from './tauri-client'
 
 describe('typed Tauri client', () => {
@@ -30,6 +30,7 @@ describe('typed Tauri client', () => {
   })
 
   it('requires account-scoped targeting when granting a group permission', async () => {
+    const expiresAt = createIsoUtcTimestamp(new Date('2099-01-01T00:00:00Z'))
     const invoke = vi.fn().mockResolvedValue({
       id: 'row-b',
       channel: 'MOCK',
@@ -39,6 +40,7 @@ describe('typed Tauri client', () => {
       role: 'SOURCE',
       enabled: true,
       authorized_at: '2026-11-18T10:05:00Z',
+      expires_at: expiresAt,
       notes: 'The owner approved source intake',
     })
     const client = createTauriClient(invoke, () => true)
@@ -48,6 +50,7 @@ describe('typed Tauri client', () => {
       group_id: 'shared-group-id',
       role: 'SOURCE',
       enabled: true,
+      expires_at: expiresAt,
       notes: 'The owner approved source intake',
     })).resolves.toMatchObject({ account_id: 'account-b', group_id: 'shared-group-id' })
     expect(invoke).toHaveBeenCalledWith(TAURI_COMMANDS.SET_GROUP_PERMISSION, {
@@ -56,6 +59,7 @@ describe('typed Tauri client', () => {
         group_id: 'shared-group-id',
         role: 'SOURCE',
         enabled: true,
+        expires_at: expiresAt,
         notes: 'The owner approved source intake',
       },
     })
@@ -67,6 +71,20 @@ describe('typed Tauri client', () => {
       notes: 'The owner approved source intake',
     } as never)).rejects.toThrow()
     expect(invoke).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects source consent without an explicit expiry before invoking Rust', async () => {
+    const invoke = vi.fn()
+    const client = createTauriClient(invoke, () => true)
+
+    await expect(client.setGroupPermission({
+      account_id: 'account-a',
+      group_id: 'group-a',
+      role: 'SOURCE',
+      enabled: true,
+      notes: 'The owner approved source intake',
+    })).rejects.toThrow()
+    expect(invoke).not.toHaveBeenCalled()
   })
 
   it('rejects malformed backend DTOs at runtime', async () => {
