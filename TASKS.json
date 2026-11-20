@@ -1124,8 +1124,8 @@
       ],
       "phase": "P05",
       "priority": "P0",
-      "status": "TODO",
-      "notes": "The route table currently has no source account ID. Route integration must call P05-T02's account-scoped permission guard and fail closed on ambiguous account mapping. Do not change route schema under P05-T02 without a separate scope amendment."
+      "status": "IN_PROGRESS",
+      "notes": "Ada approved initial implementation scope on 2026-11-20: src-tauri/src/rules/ and packages/contracts/src/routes.ts. Keep matching deterministic and deny implicit wildcard-all groups; reject REPUBLISH when source equals destination; provide matrix and dry-run output tests. P05-T02 requires route processing to call the reusable account-scoped source permission guard and fail closed when the current route schema cannot resolve exactly one source account. Repository review found app integration requires src-tauri/src/lib.rs module registration and src-tauri/src/commands.rs dry-run wiring; no source edits outside approved scope until Ada approves these exact additions."
     },
     {
       "id": "P05-T06",

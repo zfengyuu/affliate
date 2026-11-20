@@ -1,60 +1,39 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P05-T04",
-  "status": "DONE",
-  "started_at": "2026-11-20T16:07:53+07:00",
-  "finished_at": "2026-11-20T16:42:54+07:00",
-  "commit": "44cd376",
+  "task_id": "P05-T05",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-20T16:49:34+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Ten deliveries with distinct provider IDs and duplicate content process only once within the configured window",
-      "status": "PASS",
-      "evidence": ["ingest regression: ten distinct provider IDs, one process call, one source row, ten ACKs"]
+      "criterion": "Deterministic priority and explicit source/destination matching with no wildcard-all default",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "A->B is allowed and a return to recently seen A is suppressed within the same account/group scope",
-      "status": "PASS",
-      "evidence": ["ingest regression: group A stored, group B stored, return to A suppressed"]
+      "criterion": "REPUBLISH with identical source and destination is denied",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Equivalent message/product keys in separate accounts remain independent",
-      "status": "PASS",
-      "evidence": ["two mock accounts persisted the same text/product independently"]
+      "criterion": "Matrix rules tests and deterministic dry-run output",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Self, bot, and own external-account sender echoes are suppressed",
-      "status": "PASS",
-      "evidence": ["self/bot tests and external_account_id echo test suppress before processing and persistence"]
-    },
-    {
-      "criterion": "Explicit validated DedupePolicy controls inside-window suppression and beyond-window allowance",
-      "status": "PASS",
-      "evidence": ["explicit 90-second policy: +30 seconds suppressed, +91 seconds allowed; product window covered too"]
-    },
-    {
-      "criterion": "Migration/schema version 4 and backup/restore behavior are covered",
-      "status": "PASS",
-      "evidence": ["migration tests assert version 4 and dedupe indexes; backup/restore regression preserves them"]
-    },
-    {
-      "criterion": "Writes are transactional/idempotent and ACK follows the durable outcome",
-      "status": "PASS",
-      "evidence": ["atomic inbox/deal persistence, BEGIN IMMEDIATE recheck, post-commit ACK, rollback, and restart tests pass"]
+      "criterion": "Route processing calls the P05-T02 account-scoped guard and fails closed on ambiguous account mapping",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests --offline -> PASS: 17/17",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 78/78",
-    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
-    "Scoped rustfmt edition 2024 check, git diff --check, git show --check -> PASS"
-  ],
+  "tests": [],
   "evidence": [
-    "P05-T03 dependency verified DONE at 7b24e01.",
-    "Ada-approved exact implementation scope and no-route-schema/no-origin-column design recorded in TASKS.json before source edits.",
-    "Implementation 44cd376 and report .openbot/reports/P05-T04.md record all seven acceptance results; evidence/status commit e2318f0; Linus request 7775fac7-8636-490d-9ef4-5cab834c7002 PASS (reply e6753b5f-4be9-42a6-b1a9-f9eebf4f4e72); Vera request 9740c3e0-01a1-4e89-bd99-4352f580ccb8 PASS (reply 7281f8ff-ed1a-48e6-b468-65963af6754d). Task DONE; no live account/connector/network.",
-    "Preserve unrelated historical report edits; use mock fixtures only, with no live connector/account/network."
+    "P05-T04 and P02-T02 dependencies reported DONE.",
+    "Initial approved scope: src-tauri/src/rules/ and packages/contracts/src/routes.ts.",
+    "Required Tauri integration additions have been requested before editing."
   ],
   "next_task": null,
-  "blocker": null
+  "blocker": "Awaiting Ada approval for src-tauri/src/lib.rs and src-tauri/src/commands.rs."
 }
