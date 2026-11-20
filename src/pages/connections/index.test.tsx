@@ -219,6 +219,28 @@ describe("ConnectionsPage", () => {
     );
   });
 
+  it("keeps session deletion available when the live runtime resets but saved account status is online", async () => {
+    const user = userEvent.setup();
+    connectionApi.listAccounts.mockResolvedValue([
+      { ...account, status: "ONLINE" },
+    ]);
+    connectionApi.getState.mockResolvedValue(snapshot("DISCONNECTED"));
+    renderDesktopPage();
+
+    await screen.findByRole("heading", {
+      level: 2,
+      name: account.display_name,
+    });
+    const deleteSession = screen.getByRole("button", {
+      name: "Ngắt kết nối & xóa phiên",
+    });
+    await user.click(deleteSession);
+
+    await waitFor(() =>
+      expect(connectionApi.logoutAccount).toHaveBeenCalledWith(account.id),
+    );
+  });
+
   it("shows a safe error while keeping the last account record after refresh fails", async () => {
     const user = userEvent.setup();
     renderDesktopPage();

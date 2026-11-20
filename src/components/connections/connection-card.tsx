@@ -103,7 +103,7 @@ export function ConnectionCard({
 }: ConnectionCardProps) {
   const state = snapshot?.state ?? persistedState[account.status];
   const canRemoveSession =
-    state !== "DISCONNECTED" && account.status !== "DISCONNECTED";
+    state !== "DISCONNECTED" || account.status !== "DISCONNECTED";
   const errorLabel = safeErrorLabel(snapshot?.lastError?.code);
   const channelName =
     account.channel === "MOCK"
