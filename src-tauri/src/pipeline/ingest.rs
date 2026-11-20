@@ -13,6 +13,11 @@ use uuid::Uuid;
 use crate::{
     backup::get_retention_policy,
     db::repositories::ChannelType,
+    pipeline::dedupe::{
+        DedupePolicy, filter_new_product_candidates, find_duplicate_source_event,
+        find_duplicate_source_event_in_transaction, is_own_account_sender,
+        is_own_account_sender_in_transaction, lock_event_and_content, window_for_event,
+    },
     pipeline::permissions::{
         SourcePermissionReason, check_source_permission, check_source_permission_in_transaction,
     },
@@ -59,6 +64,7 @@ pub enum IngestDisposition {
     Duplicate,
     IgnoredSelf,
     IgnoredBot,
+    IgnoredOwnAccount,
     IgnoredPermission(SourcePermissionReason),
     IgnoredRetention,
     Quarantined,
@@ -129,11 +135,12 @@ struct NormalizedMessage {
 /// Normalize, persist, commit, and only then acknowledge one inbound event.
 ///
 /// If acknowledgement fails, the committed row remains in the inbox. A provider retry is
-/// recognized by `(account_id, group_id, external_message_id)` and acknowledged after a no-op
-/// transaction, without creating a second row.
+/// recognized by its account/group/provider key or recent content hash and acknowledged only
+/// after the duplicate is rechecked in a short immediate transaction.
 pub async fn ingest_then_ack<Ack, AckFuture>(
     pool: &SqlitePool,
     event: IncomingMessage,
+    dedupe_policy: DedupePolicy,
     acknowledge: Ack,
 ) -> Result<IngestDisposition, IngestError>
 where
@@ -143,6 +150,7 @@ where
     ingest_then_process_then_ack(
         pool,
         event,
+        dedupe_policy,
         |_| async {
             Ok(MessageProcessingResult {
                 status: ProcessingStatus::Ready,
@@ -162,6 +170,7 @@ where
 pub async fn ingest_then_process_then_ack<Ack, AckFuture, Process, ProcessFuture>(
     pool: &SqlitePool,
     event: IncomingMessage,
+    dedupe_policy: DedupePolicy,
     process: Process,
     acknowledge: Ack,
 ) -> Result<IngestDisposition, IngestError>
@@ -183,13 +192,21 @@ where
         return Ok(disposition);
     }
 
-    let permission = check_source_permission(
-        pool,
-        event.account_id.trim(),
-        event.channel,
-        event.group_id.trim(),
-    )
-    .await?;
+    let account_id = normalize_identifier(&event.account_id, "account_id")?;
+    let group_id = normalize_identifier(&event.group_id, "group_id")?;
+    let sender_id = normalize_identifier(&event.sender_id, "sender_id")?;
+    if is_own_account_sender(pool, &account_id, &sender_id).await? {
+        commit_noop_then_ack(pool, acknowledge).await?;
+        return Ok(IngestDisposition::IgnoredOwnAccount);
+    }
+
+    if event.received_at.trim().is_empty() || event.received_at.trim().len() > 64 {
+        return Err(IngestError::InvalidInput(
+            "received_at is missing or too long",
+        ));
+    }
+
+    let permission = check_source_permission(pool, &account_id, event.channel, &group_id).await?;
     if !permission.allowed {
         commit_noop_then_ack(pool, acknowledge).await?;
         return Ok(IngestDisposition::IgnoredPermission(
@@ -233,16 +250,60 @@ where
         }
     }
 
-    // Validate and normalize first, then resolve URLs without a SQLite write transaction open.
+    // Normalize and make a bounded event-key check before invoking the URL resolver. The
+    // per-key async guard suppresses concurrent same-process work; the immediate SQLite
+    // transaction below closes races across processes and after the resolver returns.
     let normalized = normalize(event.clone())?;
-    let processed = process(event.clone()).await?;
+    let window = window_for_event(pool, &normalized.received_at, dedupe_policy)
+        .await?
+        .ok_or(IngestError::InvalidInput(
+            "received_at must be a valid RFC 3339 timestamp",
+        ))?;
+    let _dedupe_guard = lock_event_and_content(
+        &normalized.account_id,
+        &normalized.group_id,
+        &normalized.external_message_id,
+        &normalized.content_hash,
+    )
+    .await;
+    if find_duplicate_source_event(
+        pool,
+        &normalized.account_id,
+        &normalized.group_id,
+        &normalized.external_message_id,
+        &normalized.content_hash,
+        &window,
+    )
+    .await?
+    .is_some()
+    {
+        let mut duplicate_transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
+        if find_duplicate_source_event_in_transaction(
+            &mut duplicate_transaction,
+            &normalized.account_id,
+            &normalized.group_id,
+            &normalized.external_message_id,
+            &normalized.content_hash,
+            &window,
+        )
+        .await?
+        .is_some()
+        {
+            commit_then_ack(duplicate_transaction, acknowledge).await?;
+            return Ok(IngestDisposition::Duplicate);
+        }
+        duplicate_transaction.rollback().await?;
+    }
 
-    let mut transaction = pool.begin().await?;
+    // URL processing stays outside the SQLite write transaction.
+    let mut processed = process(event.clone()).await?;
+
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
     let permission = check_source_permission_in_transaction(
         &mut transaction,
-        event.account_id.trim(),
+        &account_id,
         event.channel,
-        event.group_id.trim(),
+        &group_id,
     )
     .await?;
     if !permission.allowed {
@@ -252,6 +313,26 @@ where
                 .reason
                 .unwrap_or(SourcePermissionReason::PermissionMissing),
         ));
+    }
+
+    if is_own_account_sender_in_transaction(&mut transaction, &account_id, &sender_id).await? {
+        commit_then_ack(transaction, acknowledge).await?;
+        return Ok(IngestDisposition::IgnoredOwnAccount);
+    }
+
+    if find_duplicate_source_event_in_transaction(
+        &mut transaction,
+        &normalized.account_id,
+        &normalized.group_id,
+        &normalized.external_message_id,
+        &normalized.content_hash,
+        &window,
+    )
+    .await?
+    .is_some()
+    {
+        commit_then_ack(transaction, acknowledge).await?;
+        return Ok(IngestDisposition::Duplicate);
     }
 
     let received_at: Option<String> =
@@ -294,6 +375,14 @@ where
     } else {
         new_source_message_id
     };
+    processed.product_candidates = filter_new_product_candidates(
+        &mut transaction,
+        &normalized.account_id,
+        &normalized.group_id,
+        &window,
+        &processed.product_candidates,
+    )
+    .await?;
     persist_candidates(&mut transaction, &source_id, &processed).await?;
 
     let disposition = if result.rows_affected() == 0 {
@@ -312,6 +401,7 @@ where
 pub async fn ingest_with_sidecar_then_ack<Ack, AckFuture>(
     pool: &SqlitePool,
     event: IncomingMessage,
+    dedupe_policy: DedupePolicy,
     sidecar: &SidecarHandle,
     acknowledge: Ack,
 ) -> Result<IngestDisposition, IngestError>
@@ -323,6 +413,7 @@ where
     ingest_then_process_then_ack(
         pool,
         event,
+        dedupe_policy,
         move |event| async move {
             match event.content {
                 MessageContent::Text { text } => {
@@ -478,6 +569,7 @@ fn stable_hash(bytes: &[u8]) -> u64 {
 mod tests {
     use std::{
         fs,
+        future::Future,
         path::{Path, PathBuf},
         sync::atomic::{AtomicU64, AtomicUsize, Ordering},
         time::{Duration, SystemTime, UNIX_EPOCH},
@@ -490,22 +582,83 @@ mod tests {
     use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
     use super::{
-        IncomingMessage, IngestDisposition, IngestError, MessageContent, ingest_then_ack,
-        ingest_then_process_then_ack, ingest_with_sidecar_then_ack,
+        IncomingMessage, IngestDisposition, IngestError, MessageContent,
+        ingest_then_ack as ingest_then_ack_with_policy,
+        ingest_then_process_then_ack as ingest_then_process_then_ack_with_policy,
+        ingest_with_sidecar_then_ack as ingest_with_sidecar_then_ack_with_policy,
     };
     use crate::{
         db::repositories::ChannelType,
         pipeline::{
+            dedupe::DedupePolicy,
             permissions::SourcePermissionReason,
             processor::{
                 CandidateStatus, MessageProcessingResult, ProcessingStatus, ProcessingWarning,
                 ProcessorError, ProductCandidate, WarningCode,
             },
         },
-        sidecar::{SidecarConfig, SidecarManager},
+        sidecar::{SidecarConfig, SidecarHandle, SidecarManager},
     };
 
     static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+    fn test_dedupe_policy() -> DedupePolicy {
+        DedupePolicy::new(Duration::from_secs(60)).expect("valid explicit fixture policy")
+    }
+
+    async fn ingest_then_ack<Ack, AckFuture>(
+        pool: &SqlitePool,
+        event: IncomingMessage,
+        acknowledge: Ack,
+    ) -> Result<IngestDisposition, IngestError>
+    where
+        Ack: FnOnce() -> AckFuture,
+        AckFuture: Future<Output = Result<(), String>>,
+    {
+        ingest_then_ack_with_policy(pool, event, test_dedupe_policy(), acknowledge).await
+    }
+
+    async fn ingest_then_process_then_ack<Ack, AckFuture, Process, ProcessFuture>(
+        pool: &SqlitePool,
+        event: IncomingMessage,
+        process: Process,
+        acknowledge: Ack,
+    ) -> Result<IngestDisposition, IngestError>
+    where
+        Ack: FnOnce() -> AckFuture,
+        AckFuture: Future<Output = Result<(), String>>,
+        Process: FnOnce(IncomingMessage) -> ProcessFuture,
+        ProcessFuture: Future<Output = Result<MessageProcessingResult, ProcessorError>>,
+    {
+        ingest_then_process_then_ack_with_policy(
+            pool,
+            event,
+            test_dedupe_policy(),
+            process,
+            acknowledge,
+        )
+        .await
+    }
+
+    async fn ingest_with_sidecar_then_ack<Ack, AckFuture>(
+        pool: &SqlitePool,
+        event: IncomingMessage,
+        sidecar: &SidecarHandle,
+        acknowledge: Ack,
+    ) -> Result<IngestDisposition, IngestError>
+    where
+        Ack: FnOnce() -> AckFuture,
+        AckFuture: Future<Output = Result<(), String>>,
+    {
+        ingest_with_sidecar_then_ack_with_policy(
+            pool,
+            event,
+            test_dedupe_policy(),
+            sidecar,
+            acknowledge,
+        )
+        .await
+    }
 
     struct TemporaryDirectory(PathBuf);
 
@@ -811,7 +964,10 @@ mod tests {
             let database = TestDatabase::new().await;
             let acknowledgements = AtomicUsize::new(0);
             for index in 0..1_000 {
-                let event = message(format!("message-{index}"));
+                let mut event = message(format!("message-{index}"));
+                event.content = MessageContent::Text {
+                    text: format!("fixture event {index}"),
+                };
                 let disposition = ingest_then_ack(&database.pool, event, || async {
                     acknowledgements.fetch_add(1, Ordering::SeqCst);
                     Ok(())
@@ -823,7 +979,10 @@ mod tests {
             assert_eq!(message_count(&database.pool).await, 1_000);
 
             for index in 0..1_000 {
-                let event = message(format!("message-{index}"));
+                let mut event = message(format!("message-{index}"));
+                event.content = MessageContent::Text {
+                    text: format!("fixture event {index}"),
+                };
                 let disposition = ingest_then_ack(&database.pool, event, || async {
                     acknowledgements.fetch_add(1, Ordering::SeqCst);
                     Ok(())
@@ -1105,10 +1264,11 @@ mod tests {
     }
 
     #[test]
-    fn failed_ack_retry_is_idempotent_and_reconciles_all_candidates() {
+    fn failed_ack_retry_uses_the_committed_event_without_reprocessing() {
         tauri::async_runtime::block_on(async {
             let database = TestDatabase::new().await;
             let event = message("processor-ack-retry");
+            let retry_process_calls = AtomicUsize::new(0);
             let first = ingest_then_process_then_ack(
                 &database.pool,
                 event.clone(),
@@ -1122,27 +1282,27 @@ mod tests {
             assert_eq!(deal_count(&database.pool).await, 1);
 
             let ack_pool = database.pool.clone();
+            let retry_process_calls_ref = &retry_process_calls;
             let retry = ingest_then_process_then_ack(
                 &database.pool,
                 event,
-                |_| async {
-                    Ok(processing_result(vec![
-                        product_candidate("12", "34"),
-                        product_candidate("56", "78"),
-                    ]))
+                move |_| async move {
+                    retry_process_calls_ref.fetch_add(1, Ordering::SeqCst);
+                    Ok(processing_result(vec![product_candidate("56", "78")]))
                 },
                 move || async move {
                     assert_eq!(message_count(&ack_pool).await, 1);
-                    assert_eq!(deal_count(&ack_pool).await, 2);
+                    assert_eq!(deal_count(&ack_pool).await, 1);
                     Ok(())
                 },
             )
             .await
-            .expect("retry persists any missing candidate before acknowledging");
+            .expect("durably committed retry is deduplicated before processing");
 
             assert_eq!(retry, IngestDisposition::Duplicate);
             assert_eq!(message_count(&database.pool).await, 1);
-            assert_eq!(deal_count(&database.pool).await, 2);
+            assert_eq!(deal_count(&database.pool).await, 1);
+            assert_eq!(retry_process_calls.load(Ordering::SeqCst), 0);
             let same_product_count: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM deals WHERE canonical_url = 'https://shopee.vn/product-i.12.34'",
             )
@@ -1219,6 +1379,261 @@ mod tests {
             assert_eq!(acknowledged.load(Ordering::SeqCst), 0);
             assert_eq!(message_count(&database.pool).await, 0);
             assert_eq!(deal_count(&database.pool).await, 0);
+        });
+    }
+
+    #[test]
+    fn ten_distinct_provider_ids_for_recent_content_process_once_and_a_b_a_is_scoped() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let process_calls = AtomicUsize::new(0);
+            let acknowledged = AtomicUsize::new(0);
+
+            for index in 0..10 {
+                let mut event = message(format!("provider-{index}"));
+                event.content = MessageContent::Text {
+                    text: "same message content".to_owned(),
+                };
+                let disposition = ingest_then_process_then_ack(
+                    &database.pool,
+                    event,
+                    |_| {
+                        process_calls.fetch_add(1, Ordering::SeqCst);
+                        async { Ok(processing_result(Vec::new())) }
+                    },
+                    || async {
+                        acknowledged.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                )
+                .await
+                .expect("duplicate content should ACK after a durable prior outcome");
+                assert_eq!(
+                    disposition,
+                    if index == 0 {
+                        IngestDisposition::Stored
+                    } else {
+                        IngestDisposition::Duplicate
+                    }
+                );
+            }
+            assert_eq!(process_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(acknowledged.load(Ordering::SeqCst), 10);
+            assert_eq!(message_count(&database.pool).await, 1);
+
+            let mut group_b = message("group-b-a");
+            group_b.group_id = "group-b".to_owned();
+            sqlx::query(
+                "INSERT INTO group_permissions \
+                 (id, channel, account_id, group_id, group_name, role, enabled, authorized_at, expires_at) \
+                 VALUES ('permission-group-b', 'MOCK', 'account-1', 'group-b', 'Group B', \
+                         'SOURCE', 1, '2026-11-20T00:00:00Z', '2035-01-01T00:00:00Z')",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("authorize separate mock group");
+            for (event, expected) in [
+                (message("group-a-first"), IngestDisposition::Stored),
+                (group_b.clone(), IngestDisposition::Stored),
+                (message("group-a-return"), IngestDisposition::Duplicate),
+            ] {
+                assert_eq!(
+                    ingest_then_ack(&database.pool, event, || async { Ok(()) })
+                        .await
+                        .expect("A to B to A should remain group-scoped"),
+                    expected
+                );
+            }
+            let group_counts: (i64, i64) = sqlx::query_as(
+                "SELECT \
+                   (SELECT COUNT(*) FROM source_messages WHERE group_id='group-1'), \
+                   (SELECT COUNT(*) FROM source_messages WHERE group_id='group-b')",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .expect("count rows per source group");
+            assert_eq!(group_counts, (2, 1));
+        });
+    }
+
+    #[test]
+    fn account_echo_and_dedupe_are_isolated_by_account_and_product_history() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            sqlx::query(
+                "UPDATE accounts SET external_account_id='external-self-1' WHERE id='account-1'",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("configure mock provider account identity");
+            sqlx::query(
+                "INSERT INTO accounts (id, channel, external_account_id, display_name, status, is_test_account, created_at) \
+                 VALUES ('account-2', 'MOCK', 'external-self-2', 'Second mock account', 'DISCONNECTED', 1, \
+                         '2026-11-20T00:00:00.000Z')",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("seed second mock account");
+            sqlx::query(
+                "INSERT INTO group_permissions \
+                 (id, channel, account_id, group_id, group_name, role, enabled, authorized_at, expires_at) \
+                 VALUES ('permission-account-2', 'MOCK', 'account-2', 'group-1', 'Mock group', \
+                         'BIDIRECTIONAL', 1, '2026-11-20T00:00:00Z', '2035-01-01T00:00:00Z')",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("authorize same group on second account");
+
+            let process_calls = AtomicUsize::new(0);
+            let mut own_echo = message("own-echo");
+            own_echo.sender_id = "external-self-1".to_owned();
+            let own_result = ingest_then_process_then_ack(
+                &database.pool,
+                own_echo,
+                |_| {
+                    process_calls.fetch_add(1, Ordering::SeqCst);
+                    async { Ok(processing_result(vec![product_candidate("12", "34")])) }
+                },
+                || async { Ok(()) },
+            )
+            .await
+            .expect("own provider account echo should be ignored");
+            assert_eq!(own_result, IngestDisposition::IgnoredOwnAccount);
+            assert_eq!(process_calls.load(Ordering::SeqCst), 0);
+
+            for account_id in ["account-1", "account-2"] {
+                let mut event = message(format!("same-product-{account_id}"));
+                event.account_id = account_id.to_owned();
+                event.content = MessageContent::Text {
+                    text: "same content across accounts".to_owned(),
+                };
+                let disposition = ingest_then_process_then_ack(
+                    &database.pool,
+                    event,
+                    |_| async { Ok(processing_result(vec![product_candidate("12", "34")])) },
+                    || async { Ok(()) },
+                )
+                .await
+                .expect("same product must be independently processable by each account");
+                assert_eq!(disposition, IngestDisposition::Stored);
+            }
+
+            let account_deal_counts: (i64, i64) = sqlx::query_as(
+                "SELECT \
+                   (SELECT COUNT(*) FROM deals WHERE source_message_id IN \
+                     (SELECT id FROM source_messages WHERE account_id='account-1')), \
+                   (SELECT COUNT(*) FROM deals WHERE source_message_id IN \
+                     (SELECT id FROM source_messages WHERE account_id='account-2'))",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .expect("count deal dedupe by account");
+            assert_eq!(account_deal_counts, (1, 1));
+
+            let mut bot = message("flagged-bot");
+            bot.sender_is_bot = true;
+            assert_eq!(
+                ingest_then_ack(&database.pool, bot, || async { Ok(()) })
+                    .await
+                    .expect("bot event should be ignored"),
+                IngestDisposition::IgnoredBot
+            );
+            let all_source_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM source_messages")
+                .fetch_one(&database.pool)
+                .await
+                .expect("count source rows across both authorized accounts");
+            assert_eq!(all_source_rows, 2);
+        });
+    }
+
+    #[test]
+    fn explicit_custom_window_suppresses_inside_and_allows_outside_boundary() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let policy = DedupePolicy::new(Duration::from_secs(90))
+                .expect("caller supplied bounded custom dedupe window");
+            let timestamps: (String, String, String) = sqlx::query_as(
+                "SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now'), \
+                        strftime('%Y-%m-%dT%H:%M:%fZ','now','+30 seconds'), \
+                        strftime('%Y-%m-%dT%H:%M:%fZ','now','+91 seconds')",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .expect("make deterministic timestamp boundary fixtures");
+            let mut process_calls = 0;
+
+            for (id, timestamp, expected) in [
+                ("window-first", timestamps.0, IngestDisposition::Stored),
+                ("window-inside", timestamps.1, IngestDisposition::Duplicate),
+                ("window-outside", timestamps.2, IngestDisposition::Stored),
+            ] {
+                let mut event = message(id);
+                event.received_at = timestamp;
+                event.content = MessageContent::Text {
+                    text: "custom window content".to_owned(),
+                };
+                let calls = &mut process_calls;
+                let disposition = ingest_then_process_then_ack_with_policy(
+                    &database.pool,
+                    event,
+                    policy,
+                    move |_| {
+                        *calls += 1;
+                        async { Ok(processing_result(Vec::new())) }
+                    },
+                    || async { Ok(()) },
+                )
+                .await
+                .expect("event should honor custom window boundary");
+                assert_eq!(disposition, expected);
+            }
+
+            assert_eq!(process_calls, 2);
+            assert_eq!(message_count(&database.pool).await, 2);
+        });
+    }
+
+    #[test]
+    fn recent_product_dedupe_is_scoped_to_account_group_and_custom_window() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let policy = DedupePolicy::new(Duration::from_secs(90))
+                .expect("caller supplied bounded custom product window");
+            let timestamps: (String, String, String) = sqlx::query_as(
+                "SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now'), \
+                        strftime('%Y-%m-%dT%H:%M:%fZ','now','+30 seconds'), \
+                        strftime('%Y-%m-%dT%H:%M:%fZ','now','+91 seconds')",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .expect("make deterministic product dedupe timestamps");
+            for (index, (timestamp, text, expected_deals)) in [
+                (timestamps.0, "first product mention", 1),
+                (timestamps.1, "different caption same product", 1),
+                (timestamps.2, "outside product window", 2),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut event = message(format!("product-window-{index}"));
+                event.received_at = timestamp;
+                event.content = MessageContent::Text {
+                    text: text.to_owned(),
+                };
+                assert_eq!(
+                    ingest_then_process_then_ack_with_policy(
+                        &database.pool,
+                        event,
+                        policy,
+                        |_| async { Ok(processing_result(vec![product_candidate("12", "34")])) },
+                        || async { Ok(()) },
+                    )
+                    .await
+                    .expect("message and product candidate should persist atomically"),
+                    IngestDisposition::Stored
+                );
+                assert_eq!(deal_count(&database.pool).await, expected_deals);
+            }
         });
     }
 }

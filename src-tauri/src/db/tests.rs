@@ -68,7 +68,16 @@ fn migrations_fresh_database_applies_schema_and_sqlite_pragmas() {
                 .fetch_one(&pool)
                 .await
                 .expect("read applied SQLx migration version");
-        assert_eq!(migration_version, 3);
+        assert_eq!(migration_version, 4);
+
+        let dedupe_index_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN \
+             ('idx_source_messages_account_group_content_received', 'idx_deals_product_source_message')",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("check durable dedupe indexes");
+        assert_eq!(dedupe_index_count, 2);
 
         let expires_at_column_count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM pragma_table_info('group_permissions') WHERE name = 'expires_at'",
@@ -150,7 +159,7 @@ fn migrations_existing_database_preserves_data_and_applies_schema() {
                 .fetch_one(&pool)
                 .await
                 .expect("count applied migrations");
-        assert_eq!(migration_count, 3);
+        assert_eq!(migration_count, 4);
         pool.close().await;
     });
 }
@@ -160,7 +169,7 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
     let temporary = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
-        for expected_migration_count in [3_i64, 3_i64] {
+        for expected_migration_count in [4_i64, 4_i64] {
             let pool = open_database_at(temporary.path())
                 .await
                 .expect("open database and apply only pending migrations");
@@ -172,5 +181,55 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
             assert_eq!(migration_count, expected_migration_count);
             pool.close().await;
         }
+    });
+}
+
+#[test]
+fn schema_v4_backup_restores_with_dedupe_indexes() {
+    let source = TemporaryDatabaseDirectory::new();
+    let target = TemporaryDatabaseDirectory::new();
+
+    tauri::async_runtime::block_on(async {
+        let source_pool = open_database_at(source.path())
+            .await
+            .expect("open schema v4 source database");
+        sqlx::query(
+            "INSERT INTO accounts (id, channel, display_name, status, is_test_account, created_at) \
+             VALUES ('backup-account', 'MOCK', 'Backup fixture', 'DISCONNECTED', 1, \
+                     '2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&source_pool)
+        .await
+        .expect("insert mock account for backup fixture");
+        let artifact = crate::backup::create_backup(&source_pool, source.path())
+            .await
+            .expect("create validated schema v4 backup");
+
+        let target_pool = open_database_at(target.path())
+            .await
+            .expect("open schema v4 restore target");
+        let restored_accounts =
+            crate::backup::restore_backup(&target_pool, source.path(), &artifact.id)
+                .await
+                .expect("restore version 4 backup into current schema");
+        assert_eq!(restored_accounts, 1);
+
+        let dedupe_index_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN \
+             ('idx_source_messages_account_group_content_received', 'idx_deals_product_source_message')",
+        )
+        .fetch_one(&target_pool)
+        .await
+        .expect("read restored dedupe indexes");
+        assert_eq!(dedupe_index_count, 2);
+        let restored_account: String =
+            sqlx::query_scalar("SELECT id FROM accounts WHERE id='backup-account'")
+                .fetch_one(&target_pool)
+                .await
+                .expect("read restored mock account");
+        assert_eq!(restored_account, "backup-account");
+
+        source_pool.close().await;
+        target_pool.close().await;
     });
 }

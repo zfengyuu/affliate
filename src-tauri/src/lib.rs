@@ -12,6 +12,8 @@ mod desktop;
 pub mod groups;
 #[cfg(desktop)]
 pub mod pipeline {
+    #[path = "dedupe.rs"]
+    pub mod dedupe;
     #[path = "ingest.rs"]
     pub mod ingest;
     #[path = "permissions.rs"]
