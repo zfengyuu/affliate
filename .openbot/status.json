@@ -5,32 +5,50 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T15:06:28+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "7deece6",
   "acceptance": [
     {
       "criterion": "Unsupported content yields a diagnostic without crashing",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["25 fixtures cover unsupported kinds, malformed URLs, bounds, and resolver failures; cargo test --lib --offline passed 70/70."]
     },
     {
       "criterion": "No raw affiliate URL substitution without an origin",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Origin-less affiliate wrapper fails closed with no candidate; Rust candidate persistence keeps affiliate_url NULL."]
     },
     {
       "criterion": "Variant issues are marked NEEDS_REVIEW",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Variant fixture emits VARIANT_SELECTION_NOT_PRESERVED and NEEDS_REVIEW; Rust validates the warning before persistence."]
     },
     {
       "criterion": "25 mixed-case/Unicode fixtures pass with deterministic/mock URL resolution",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Exactly 25 mock message fixtures passed; short-link resolver uses deterministic mock responses."]
     }
   ],
-  "tests": [],
+  "tests": [
+    "cargo test --lib --offline -> PASS: 70/70",
+    "cargo check --lib --offline -> PASS",
+    "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 34/34, affiliate-core 56/56",
+    "corepack pnpm -r typecheck -> PASS",
+    "corepack pnpm -r lint -> PASS",
+    "corepack pnpm test -> PASS: 133/133",
+    "corepack pnpm typecheck -> PASS",
+    "corepack pnpm lint -> PASS",
+    "corepack pnpm build -> PASS",
+    "corepack pnpm --filter @bonbon/sidecar build:sidecar -> PASS; arm64 execution passed, x64 execution unavailable on this host",
+    "Packaged PROCESS_CONTENT JSONL smoke -> PASS; canonical candidate correlated and synthetic query excluded",
+    "rustfmt --edition 2024 --check <four approved Rust files> -> PASS",
+    "Scoped git diff --check -> PASS"
+  ],
   "evidence": [
-    "Approved P05-T03 scope: processor.rs, packages/affiliate-core/src/, and lib.rs only for registering pipeline::processor."
+    "P05-T03 scope amendments are committed in e39f3ba; task start and initial scope in a1e1be8.",
+    "Implementation commit 7deece6; report: .openbot/reports/P05-T03.md.",
+    "Permission precheck and post-RPC recheck protect the account-scoped source; no database transaction is held during RPC; inbox and candidate writes commit atomically before ACK.",
+    "Mock fixtures and synthetic local IPC only; no live connector/account/message/credential/network used.",
+    "P05-T03 remains IN_PROGRESS until Linus and Vera review gates pass."
   ],
   "next_task": null,
   "blocker": null

@@ -954,10 +954,28 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T15:06:28+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "commit": "7deece6",
+      "test_results": [
+        "cargo test --lib --offline -> PASS: 70/70 Rust library tests",
+        "cargo check --lib --offline -> PASS",
+        "rustfmt --edition 2024 --check src-tauri/src/lib.rs src-tauri/src/pipeline/ingest.rs src-tauri/src/pipeline/processor.rs src-tauri/src/sidecar/protocol.rs -> PASS",
+        "corepack pnpm -r test -> PASS: contracts 8/8, sidecar 34/34, affiliate-core 56/56",
+        "corepack pnpm -r typecheck -> PASS",
+        "corepack pnpm -r lint -> PASS",
+        "corepack pnpm test -> PASS: 133/133 across 15 files",
+        "corepack pnpm typecheck -> PASS",
+        "corepack pnpm lint -> PASS",
+        "corepack pnpm build -> PASS; large-chunk warning reported",
+        "corepack pnpm --filter @bonbon/sidecar build:sidecar -> PASS; arm64 smoke passed, x64 execution skipped on arm64 host without Rosetta",
+        "Packaged PROCESS_CONTENT JSONL smoke -> PASS: correlated canonical candidate; synthetic tracking query not echoed",
+        "Scoped git diff --check -> PASS"
+      ],
       "evidence": [
-        "Approved scope recorded in TASKS.json: src-tauri/src/pipeline/processor.rs, packages/affiliate-core/src/, and src-tauri/src/lib.rs for module registration only."
+        "Base scope/task start commit a1e1be8 and integration scope commit e39f3ba; exact approved paths are listed in TASKS.json.",
+        "Implementation commit 7deece6 covers 25 mixed-case/Unicode fixtures, reusable parser and bounded resolver, PROCESS_CONTENT IPC, and transactional persistence/ACK ordering.",
+        "Permission precheck, RPC without an open SQLite transaction, transactional permission recheck and atomic inbox-plus-candidate persistence are covered by Rust regressions.",
+        "Mock fixtures only; no live connector/account/message/credential/network used.",
+        "P05-T03 remains IN_PROGRESS pending Linus review then Vera QA."
       ],
       "blocker": null
     },
