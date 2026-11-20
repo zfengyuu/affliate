@@ -1178,13 +1178,18 @@
       "blocker": null
     },
     "P06-T04": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T20:35:50+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
-      "blocker": null
+      "evidence": [
+        "Dependencies P05-T05 and P06-T03 verified DONE",
+        "Original implementation scope is src/pages/routes/; no page directory exists yet",
+        "Typed list/save/delete/dryRun route client methods already exist; dryRunRoute returns matched/reason/preview/would_queue without sending",
+        "Current /routes registration renders PagePlaceholder; requesting approval before editing router and placeholder-test paths"
+      ],
+      "blocker": "Waiting for approval to add src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx so the new page can be mounted and covered by route tests."
     },
     "P06-T05": {
       "status": "TODO",
