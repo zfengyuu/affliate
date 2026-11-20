@@ -782,9 +782,9 @@
       "blocker": null
     },
     "P04-T06": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T01:28:40+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T12:38:50+07:00",
       "commit": "a4d4164",
       "test_results": [
         "corepack pnpm exec vitest run src/pages/connections/index.test.tsx src/pages/connections/connection-api.test.ts src/app/router.test.tsx -> 3 files, 23/23 passed",
@@ -792,7 +792,8 @@
         "corepack pnpm typecheck -> passed",
         "corepack pnpm lint -> passed",
         "corepack pnpm build -> passed (678.37 kB JS chunk advisory)",
-        "TASKS.json parse and git diff --check -> passed"
+        "TASKS.json parse and git diff --check -> passed",
+        "Vera QA request dedfca18-bc8f-4dee-b7bd-0ac69ca15585 returned PASS (reply 9a4f7e53-c1a2-4398-ac83-92fb93d9ccbc); focused Connections 13/13 and full app suite 131/131"
       ],
       "evidence": [
         "Started P04-T06 from branch main at 81fce5609e4894b985ce36c59370673bdd2ecd11; declared dependencies P04-T05 and P01-T05 are DONE",
@@ -802,7 +803,7 @@
         "Connections UI implements local account cards, permission acknowledgement for connect/QR/reconnect, lifecycle actions, race-safe state refresh/logs, QR expiry/refresh dialog, and payload redaction; all QR data in tests is mocked",
         "Linus PARTIAL reply b8a2c72a-89ae-4f22-af16-48c7c381b4fa found saved-session deletion hidden after runtime reset; a4d4164 fixed the condition and added a regression, 23 targeted and 131 full app tests pass",
         "The full app suite, typecheck, lint, and production build passed; see .openbot/reports/P04-T06.md for exact evidence and backend limitation",
-        "Linus re-review request 13b8ac64-ab7d-4db7-80cf-30e80761ffd9 returned PASS (reply f77dd849-2882-47c3-81db-cafaa3ae2f1f); Vera QA is next",
+        "Linus re-review request 13b8ac64-ab7d-4db7-80cf-30e80761ffd9 returned PASS (reply f77dd849-2882-47c3-81db-cafaa3ae2f1f); Vera QA request dedfca18-bc8f-4dee-b7bd-0ac69ca15585 returned PASS (reply 9a4f7e53-c1a2-4398-ac83-92fb93d9ccbc)",
         "Current .openbot/status.json tracks unrelated blocked P05-T01 work and is preserved"
       ],
       "blocker": null
