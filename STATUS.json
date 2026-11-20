@@ -1161,18 +1161,18 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T19:48:41+07:00",
       "finished_at": null,
-      "commit": "608e3e4",
+      "commit": "ab184a2",
       "test_results": [
-        "corepack pnpm test: 15 files, 139/139 passed",
-        "Focused Groups tests: 10/10 passed",
-        "typecheck, lint, build, scoped Prettier check, and git diff --check passed"
+        "corepack pnpm exec vitest run src/pages/groups/index.test.tsx: 11/11 passed",
+        "corepack pnpm test: 15 files, 140/140 passed",
+        "typecheck, lint, build, scoped Prettier check, and git diff --check passed after stale-sync fix"
       ],
       "evidence": [
         "Dependencies P04-T07 and P01-T05 verified DONE",
         "Approved implementation scope remains src/pages/groups/; no new path requested",
-        "Implementation commits 0b5cc81 and 608e3e4 change only src/pages/groups/index.tsx and src/pages/groups/index.test.tsx",
-        "Search/filter, role display/edit, consent explanation, explicit grant/revoke, keyboard drawer, and loading/empty/error states covered by mocked UI tests",
-        "Grace UX/accessibility PASS in review 36cd0173-9341-4543-8bb2-0628539157ed; visual trigger suggestion addressed; Linus review and Vera QA pending",
+        "Implementation commits 0b5cc81, 608e3e4, and ab184a2 change only src/pages/groups/index.tsx and src/pages/groups/index.test.tsx",
+        "Search/filter, role display/edit, consent explanation, explicit grant/revoke, keyboard drawer, loading/empty/error states, and account-switch stale-sync regression covered by mocked UI tests",
+        "Grace UX/accessibility PASS in review 36cd0173-9341-4543-8bb2-0628539157ed; Linus stale-sync finding from 8c1d4618-d633-44c3-a76b-041d8e5eacad fixed; Linus re-review and Vera QA pending",
         "No real account/connector used"
       ],
       "blocker": null
