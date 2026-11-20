@@ -93,6 +93,42 @@ describe('typed Tauri client', () => {
     await expect(client.getAppStatus()).rejects.toThrow()
   })
 
+  it('accepts every durable queue lifecycle state in job DTOs', async () => {
+    const queueStatuses = [
+      'PENDING_REVIEW',
+      'APPROVED',
+      'QUEUED',
+      'SENDING',
+      'SENT',
+      'FAILED',
+      'UNKNOWN',
+      'SKIPPED',
+      'CANCELLED',
+    ] as const
+
+    for (const status of queueStatuses) {
+      const client = createTauriClient(vi.fn().mockResolvedValue({
+        id: 'job-1',
+        deal_id: 'deal-1',
+        route_id: 'route-1',
+        destination_channel: 'MOCK',
+        destination_account_id: 'account-1',
+        destination_group_id: 'group-1',
+        status,
+        payload_text: 'fixture payload',
+        lease_until: null,
+        attempts: 0,
+        last_error: null,
+        sent_at: null,
+        external_sent_message_id: null,
+        created_at: '2026-11-17T00:00:00Z',
+        updated_at: '2026-11-17T00:00:00Z',
+      }), () => true)
+
+      await expect(client.getJob({ id: 'job-1' })).resolves.toMatchObject({ status })
+    }
+  })
+
   it('fails gracefully outside the Tauri WebView without fabricating data', async () => {
     const invoke = vi.fn()
     const client = createTauriClient(invoke, () => false)

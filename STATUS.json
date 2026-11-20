@@ -1042,14 +1042,27 @@
       "started_at": "2026-11-20T17:25:36+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
+      "test_results": [
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline -> PASS: 5/5",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 91/91",
+        "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+        "pnpm --filter @bonbon/contracts test -> PASS: 8/8",
+        "pnpm exec vitest run src/lib/tauri-client.test.ts -> PASS: 12/12",
+        "pnpm test -> PASS: 15 files, 134 tests",
+        "pnpm typecheck; pnpm lint; pnpm --filter @bonbon/contracts typecheck; pnpm --filter @bonbon/contracts lint -> PASS",
+        "pnpm build -> PASS (Vite >500 kB chunk advisory)",
+        "rustfmt --edition 2024 --check on changed Rust source files; git diff --check -> PASS",
+        "cargo fmt --all --check reports only pre-existing out-of-scope formatting in src-tauri/build.rs and src-tauri/src/main.rs; neither file was changed"
+      ],
       "evidence": [
         "Ada approved exact scope: src-tauri/src/queue/, src-tauri/src/lib.rs (module registration), src-tauri/migrations/0005_queue.sql, src-tauri/src/backup/store.rs, src-tauri/src/db/tests.rs, and src-tauri/src/commands.rs (queue-backed cancel/reconcile IPC).",
         "Migration 0002 is already used; migration 0004 is current. SQLx duplicate version avoided by using 0005_queue.sql; backup validation and migration tests require version 5 updates.",
         "Ada approved commands.rs only to route cancel_job and reconcile_job through the queue API; no other paths added.",
         "Ada approved src-tauri/src/sidecar/tests.rs only to set status=QUEUED explicitly in the legacy restart fixture; production default remains PENDING_REVIEW.",
         "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
-        "Dependencies P05-T05 and P02-T01 are DONE; existing unrelated report edits are preserved."
+        "Dependencies P05-T05 and P02-T01 are DONE; existing unrelated report edits are preserved.",
+        "Queue crash-before/after-provider-ACK, lease, retry, unique-ID, and concurrent-worker acceptance tests pass; migration v5/backup and status IPC tests pass. See .openbot/reports/P05-T06.md.",
+        "P05-T06 remains IN_PROGRESS pending Linus review then Vera QA. No live connector/account/message/credential/network used."
       ],
       "blocker": null
     },

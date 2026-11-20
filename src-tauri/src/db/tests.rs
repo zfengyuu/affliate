@@ -68,7 +68,15 @@ fn migrations_fresh_database_applies_schema_and_sqlite_pragmas() {
                 .fetch_one(&pool)
                 .await
                 .expect("read applied SQLx migration version");
-        assert_eq!(migration_version, 4);
+        assert_eq!(migration_version, 5);
+
+        let queue_lease_columns: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token', 'lease_until_ms')",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("check durable queue lease columns");
+        assert_eq!(queue_lease_columns, 2);
 
         let dedupe_index_count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN \
@@ -159,7 +167,7 @@ fn migrations_existing_database_preserves_data_and_applies_schema() {
                 .fetch_one(&pool)
                 .await
                 .expect("count applied migrations");
-        assert_eq!(migration_count, 4);
+        assert_eq!(migration_count, 5);
         pool.close().await;
     });
 }
@@ -169,7 +177,7 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
     let temporary = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
-        for expected_migration_count in [4_i64, 4_i64] {
+        for expected_migration_count in [5_i64, 5_i64] {
             let pool = open_database_at(temporary.path())
                 .await
                 .expect("open database and apply only pending migrations");
@@ -185,14 +193,81 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
 }
 
 #[test]
-fn schema_v4_backup_restores_with_dedupe_indexes() {
+fn queue_v5_migration_maps_inflight_jobs_to_manual_unknown_reconciliation() {
+    tauri::async_runtime::block_on(async {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("open isolated in-memory migration fixture");
+        sqlx::raw_sql(
+            "CREATE TABLE deals (id TEXT PRIMARY KEY NOT NULL); \
+             CREATE TABLE routes (id TEXT PRIMARY KEY NOT NULL); \
+             CREATE TABLE jobs ( \
+               id TEXT PRIMARY KEY NOT NULL, deal_id TEXT NOT NULL, route_id TEXT NOT NULL, \
+               destination_channel TEXT NOT NULL, destination_account_id TEXT NOT NULL, \
+               destination_group_id TEXT NOT NULL, status TEXT NOT NULL, payload_text TEXT NOT NULL, \
+               lease_until TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, sent_at TEXT, \
+               external_sent_message_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, \
+               FOREIGN KEY (deal_id) REFERENCES deals(id), FOREIGN KEY (route_id) REFERENCES routes(id) \
+             ); \
+             CREATE INDEX idx_jobs_status_lease ON jobs(status, lease_until); \
+             INSERT INTO deals(id) VALUES ('migration-deal'); \
+             INSERT INTO routes(id) VALUES ('migration-route'); \
+             INSERT INTO jobs(id, deal_id, route_id, destination_channel, destination_account_id, \
+               destination_group_id, status, payload_text, lease_until, attempts, created_at, updated_at) \
+             VALUES ('legacy-sending', 'migration-deal', 'migration-route', 'MOCK', 'account', \
+               'group', 'SENDING', 'payload', '2030-01-01T00:00:30.000Z', 3, \
+               '2026-11-20T00:00:00.000Z', '2026-11-20T00:00:00.000Z'), \
+               ('legacy-review', 'migration-deal', 'migration-route', 'MOCK', 'account', \
+               'group', 'NEEDS_REVIEW', 'payload', NULL, 0, \
+               '2026-11-20T00:00:00.000Z', '2026-11-20T00:00:00.000Z');",
+        )
+        .execute(&pool)
+        .await
+        .expect("prepare pre-queue schema with an in-flight send");
+
+        sqlx::raw_sql(include_str!("../../migrations/0005_queue.sql"))
+            .execute(&pool)
+            .await
+            .expect("apply queue migration to legacy jobs table");
+
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM jobs WHERE id='legacy-sending'")
+                .fetch_one(&pool)
+                .await
+                .expect("read migrated in-flight job");
+        assert_eq!(status, "UNKNOWN");
+        let lease_fields: (Option<String>, Option<String>, Option<i64>, i64) = sqlx::query_as(
+            "SELECT lease_until, lease_token, lease_until_ms, attempts FROM jobs WHERE id='legacy-sending'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("read migrated lease fields");
+        assert_eq!(lease_fields.0, None);
+        assert_eq!(lease_fields.1, None);
+        assert_eq!(lease_fields.2, None);
+        assert_eq!(lease_fields.3, 3);
+
+        let review_status: String =
+            sqlx::query_scalar("SELECT status FROM jobs WHERE id='legacy-review'")
+                .fetch_one(&pool)
+                .await
+                .expect("read migrated review job");
+        assert_eq!(review_status, "PENDING_REVIEW");
+        pool.close().await;
+    });
+}
+
+#[test]
+fn schema_v5_backup_restores_with_dedupe_indexes_and_queue_leases() {
     let source = TemporaryDatabaseDirectory::new();
     let target = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
         let source_pool = open_database_at(source.path())
             .await
-            .expect("open schema v4 source database");
+            .expect("open schema v5 source database");
         sqlx::query(
             "INSERT INTO accounts (id, channel, display_name, status, is_test_account, created_at) \
              VALUES ('backup-account', 'MOCK', 'Backup fixture', 'DISCONNECTED', 1, \
@@ -203,15 +278,15 @@ fn schema_v4_backup_restores_with_dedupe_indexes() {
         .expect("insert mock account for backup fixture");
         let artifact = crate::backup::create_backup(&source_pool, source.path())
             .await
-            .expect("create validated schema v4 backup");
+            .expect("create validated schema v5 backup");
 
         let target_pool = open_database_at(target.path())
             .await
-            .expect("open schema v4 restore target");
+            .expect("open schema v5 restore target");
         let restored_accounts =
             crate::backup::restore_backup(&target_pool, source.path(), &artifact.id)
                 .await
-                .expect("restore version 4 backup into current schema");
+                .expect("restore version 5 backup into current schema");
         assert_eq!(restored_accounts, 1);
 
         let dedupe_index_count: i64 = sqlx::query_scalar(
@@ -222,6 +297,13 @@ fn schema_v4_backup_restores_with_dedupe_indexes() {
         .await
         .expect("read restored dedupe indexes");
         assert_eq!(dedupe_index_count, 2);
+        let queue_lease_columns: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token', 'lease_until_ms')",
+        )
+        .fetch_one(&target_pool)
+        .await
+        .expect("read restored queue lease columns");
+        assert_eq!(queue_lease_columns, 2);
         let restored_account: String =
             sqlx::query_scalar("SELECT id FROM accounts WHERE id='backup-account'")
                 .fetch_one(&target_pool)

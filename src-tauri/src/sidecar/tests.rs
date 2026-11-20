@@ -256,7 +256,7 @@ async fn insert_queued_job(database: &SqlitePool) {
         .bind(now).bind(now).execute(database).await.unwrap();
     sqlx::query("INSERT INTO deals (id, raw_url, canonical_url, shop_id, item_id, created_at, updated_at) VALUES ('deal-test', 'https://example.invalid', 'https://example.invalid', 'shop', 'item', ?, ?)")
         .bind(now).bind(now).execute(database).await.unwrap();
-    sqlx::query("INSERT INTO jobs (id, deal_id, route_id, destination_channel, destination_account_id, destination_group_id, payload_text, created_at, updated_at) VALUES ('job-survives-restart', 'deal-test', 'route-test', 'MOCK', 'acct-test', 'dest', 'queued message', ?, ?)")
+    sqlx::query("INSERT INTO jobs (id, deal_id, route_id, destination_channel, destination_account_id, destination_group_id, status, payload_text, created_at, updated_at) VALUES ('job-survives-restart', 'deal-test', 'route-test', 'MOCK', 'acct-test', 'dest', 'QUEUED', 'queued message', ?, ?)")
         .bind(now).bind(now).execute(database).await.unwrap();
 }
 

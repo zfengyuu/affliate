@@ -9,33 +9,45 @@
   "acceptance": [
     {
       "criterion": "Durable per-destination queue with required lifecycle states and transactional lease claims",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Rust queue lifecycle/lease tests; full Rust lib suite 91/91; migration v5 and backup/restore tests."]
     },
     {
       "criterion": "Unknown provider outcome is never retried automatically; expired lease becomes UNKNOWN and needs manual reconciliation",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Crash-after-provider-ACK test verifies UNKNOWN is not automatically resent; queue tests cover lease expiry and explicit reconciliation."]
     },
     {
       "criterion": "Only PENDING_REVIEW can be cancelled; queue IDs are unique",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Queue lifecycle test verifies pending-only cancellation and unique IDs; typed IPC accepts the new queue states."]
     },
     {
       "criterion": "Crash-before/after-ACK and concurrent-worker regression coverage",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Queue tests verify durable QUEUED after crash-before-ACK, UNKNOWN after ACK-before-SENT, and unique claims with 8 workers over 24 jobs."]
     }
   ],
-  "tests": [],
+  "tests": [
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline: PASS 5/5",
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline: PASS 91/91",
+    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline: PASS",
+    "pnpm --filter @bonbon/contracts test: PASS 8/8",
+    "pnpm exec vitest run src/lib/tauri-client.test.ts: PASS 12/12",
+    "pnpm test: PASS 15 files / 134 tests",
+    "pnpm typecheck, pnpm lint, contracts typecheck/lint: PASS",
+    "pnpm build: PASS (Vite chunk-size advisory)",
+    "Scoped rustfmt edition 2024 and git diff --check: PASS"
+  ],
   "evidence": [
     "Ada approved exact scope: src-tauri/src/queue/, src-tauri/src/lib.rs (module registration), src-tauri/migrations/0005_queue.sql, src-tauri/src/backup/store.rs, src-tauri/src/db/tests.rs, and src-tauri/src/commands.rs (queue-backed cancel/reconcile IPC).",
     "SQLx migrations 0001–0004 already exist; 0002_queue.sql would duplicate version 2. The approved migration path is 0005_queue.sql; backup/schema tests will advance from version 4.",
     "Ada approved commands.rs only to route cancel_job and reconcile_job through the queue API; no other paths added.",
     "Ada approved src-tauri/src/sidecar/tests.rs only to set status=QUEUED explicitly in the legacy restart fixture; production default remains PENDING_REVIEW.",
     "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
-    "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched."
+    "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched.",
+    "Verification details and acceptance mapping are in .openbot/reports/P05-T06.md; all acceptance checks pass pending independent review gates.",
+    "Repository-wide cargo fmt --check still reports only pre-existing formatting in out-of-scope src-tauri/build.rs and src-tauri/src/main.rs; changed Rust files pass scoped formatting."
   ],
   "next_task": null,
   "blocker": null

@@ -48,6 +48,9 @@ const groupRole = z.enum([
 ]);
 const routeMode = z.enum(["CROSS_GROUP_REPUBLISH", "IN_GROUP_REPLY"]);
 const jobStatus = z.enum([
+  "PENDING_REVIEW",
+  "FAILED",
+  "UNKNOWN",
   "DETECTED",
   "PARSED",
   "NEEDS_REVIEW",

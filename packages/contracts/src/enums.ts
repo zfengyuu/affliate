@@ -7,16 +7,20 @@
  * Job lifecycle state machine.
  *
  * Happy path:
- * DETECTED -> PARSED -> NEEDS_REVIEW -> APPROVED -> QUEUED -> SENDING -> SENT
+ * PENDING_REVIEW -> APPROVED -> QUEUED -> SENDING -> SENT
  *
  * Branches:
- * - NEEDS_REVIEW -> SKIPPED (rejected by user)
- * - QUEUED / SENDING -> CANCELLED (admin cancelled before dispatch)
- * - SENDING -> RETRYABLE_FAILED (network error, clear ACK not sent)
- * - SENDING -> FATAL_FAILED (auth revoked, permission denied)
- * - SENDING -> UNKNOWN_RESULT (crash / connection dropped during flight, NO AUTO RETRY)
+ * - PENDING_REVIEW -> SKIPPED / CANCELLED (rejected or cancelled before approval)
+ * - SENDING -> FAILED (confirmed failure with known outcome)
+ * - SENDING -> UNKNOWN (crash / connection dropped during flight, NO AUTO RETRY)
+ *
+ * Legacy status aliases remain accepted by shared mocks and older persisted records.
  */
 export const JobStatus = {
+  PENDING_REVIEW: 'PENDING_REVIEW',
+  FAILED: 'FAILED',
+  UNKNOWN: 'UNKNOWN',
+  // Legacy statuses retained for compatibility with existing fixtures/data.
   DETECTED: 'DETECTED',
   PARSED: 'PARSED',
   NEEDS_REVIEW: 'NEEDS_REVIEW',

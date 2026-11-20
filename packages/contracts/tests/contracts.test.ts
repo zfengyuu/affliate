@@ -83,6 +83,9 @@ test('Result Pattern ok and err Factories', () => {
 
 test('Domain Enums Completeness and Validity', () => {
   // JobStatus
+  assert.equal(JobStatus.PENDING_REVIEW, 'PENDING_REVIEW');
+  assert.equal(JobStatus.FAILED, 'FAILED');
+  assert.equal(JobStatus.UNKNOWN, 'UNKNOWN');
   assert.ok(JobStatus.DETECTED);
   assert.ok(JobStatus.PARSED);
   assert.ok(JobStatus.NEEDS_REVIEW);

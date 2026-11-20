@@ -18,6 +18,7 @@ use crate::{
         GroupRole, PageRequest, RepositoryError, UpdateAccount, UpdateGroupPermission,
         UtcTimestamp,
     },
+    queue::{self, ManualResolution, QueueError},
     security::SecretService,
     sidecar::{SidecarHandle, SidecarState},
 };
@@ -75,6 +76,24 @@ fn repo_error(error: RepositoryError) -> AppError {
             "Không thể hoàn tất thao tác dữ liệu.",
             false,
         ),
+    }
+}
+
+fn queue_error(error: QueueError) -> AppError {
+    match error {
+        QueueError::Database(_) | QueueError::InvalidStoredState => AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể cập nhật trạng thái công việc.",
+            false,
+        ),
+        QueueError::Conflict => {
+            AppError::validation("ID công việc đã tồn tại hoặc dữ liệu liên kết không hợp lệ.")
+        }
+        QueueError::InvalidInput => AppError::validation("Dữ liệu công việc không hợp lệ."),
+        QueueError::NotFound => AppError::validation("Không tìm thấy công việc."),
+        QueueError::InvalidTransition { .. } | QueueError::StaleLease => {
+            AppError::validation("Công việc đã đổi trạng thái hoặc không còn lease hợp lệ.")
+        }
     }
 }
 
@@ -1021,16 +1040,13 @@ fn validate_job_status(status: &str) -> IpcResult<()> {
     validate_enum(
         status,
         &[
-            "DETECTED",
-            "PARSED",
-            "NEEDS_REVIEW",
+            "PENDING_REVIEW",
             "APPROVED",
             "QUEUED",
             "SENDING",
             "SENT",
-            "RETRYABLE_FAILED",
-            "FATAL_FAILED",
-            "UNKNOWN_RESULT",
+            "FAILED",
+            "UNKNOWN",
             "SKIPPED",
             "CANCELLED",
         ],
@@ -1193,29 +1209,27 @@ pub async fn reconcile_job(
     if let Some(id) = request.external_message_id.as_deref() {
         validate_text(id, 512, "external_message_id")?;
     }
-    let (status, external) = if request.action == "CONFIRM_SENT" {
-        ("SENT", request.external_message_id)
+    let resolution = if request.action == "CONFIRM_SENT" {
+        ManualResolution::ConfirmedSent {
+            external_message_id: request.external_message_id,
+        }
     } else {
-        ("FATAL_FAILED", None)
+        ManualResolution::ConfirmedNotSent {
+            reason: "Operator confirmed the message was not delivered".to_owned(),
+        }
     };
-    let result=sqlx::query("UPDATE jobs SET status=?,external_sent_message_id=COALESCE(?,external_sent_message_id),sent_at=CASE WHEN ?='SENT' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE sent_at END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='UNKNOWN_RESULT'").bind(status).bind(external).bind(status).bind(&request.id).execute(&*db).await.map_err(|_|AppError::new("INTERNAL_ERROR","Không thể đối soát công việc.",false))?;
-    if result.rows_affected() == 0 {
-        return Err(AppError::validation(
-            "Chỉ công việc UNKNOWN_RESULT có thể được đối soát.",
-        ));
-    }
+    queue::reconcile_unknown(&db, &request.id, &resolution, queue::current_time_ms())
+        .await
+        .map_err(queue_error)?;
     get_job(IdRequest { id: request.id }, db).await
 }
 
 #[tauri::command]
 pub async fn cancel_job(request: IdRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
     validate_id(&request.id)?;
-    let result=sqlx::query("UPDATE jobs SET status='CANCELLED',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('APPROVED','QUEUED')").bind(&request.id).execute(&*db).await.map_err(|_|AppError::new("INTERNAL_ERROR","Không thể hủy công việc.",false))?;
-    if result.rows_affected() == 0 {
-        return Err(AppError::validation(
-            "Công việc không tồn tại hoặc đã được dispatch.",
-        ));
-    }
+    queue::cancel_pending_job(&db, &request.id, queue::current_time_ms())
+        .await
+        .map_err(queue_error)?;
     get_job(IdRequest { id: request.id }, db).await
 }
 

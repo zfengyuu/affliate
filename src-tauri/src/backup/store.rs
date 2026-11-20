@@ -19,7 +19,7 @@ const BACKUP_DIRECTORY: &str = "backups";
 const EXPORT_DIRECTORY: &str = "exports";
 const BACKUP_PREFIX: &str = "bonbon-backup-";
 const BACKUP_SUFFIX: &str = ".sqlite";
-const CURRENT_MIGRATION_VERSION: i64 = 4;
+const CURRENT_MIGRATION_VERSION: i64 = 5;
 const MAX_BACKUP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -315,6 +315,15 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
         .await
         .map_err(|_| BackupError::InvalidDatabase)?;
         if required_tables != 10 {
+            return Err(BackupError::InvalidDatabase);
+        }
+        let required_queue_lease_columns: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token','lease_until_ms')",
+        )
+        .fetch_one(&mut connection)
+        .await
+        .map_err(|_| BackupError::InvalidDatabase)?;
+        if required_queue_lease_columns != 2 {
             return Err(BackupError::InvalidDatabase);
         }
         let violation = sqlx::query("PRAGMA foreign_key_check")
