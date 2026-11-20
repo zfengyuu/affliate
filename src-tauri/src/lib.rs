@@ -11,6 +11,11 @@ mod desktop;
 #[cfg(desktop)]
 pub mod groups;
 #[cfg(desktop)]
+pub mod modes {
+    #[path = "reply.rs"]
+    pub mod reply;
+}
+#[cfg(desktop)]
 pub mod pipeline {
     #[path = "dedupe.rs"]
     pub mod dedupe;
