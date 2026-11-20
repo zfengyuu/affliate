@@ -5,38 +5,45 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T18:19:21+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "2f46172c3f637d919f56555175c94c0e28792912",
   "acceptance": [
     {
       "criterion": "Conservative configurable rate limits keyed by destination account/group; randomized gap only adds pacing and never bypasses limits",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["queue::sender::tests verifies account/group-keyed configurable conservative limits and additive-only jitter; cargo test --lib queue::sender::tests --offline 8/8"]
     },
     {
       "criterion": "Pause and cancel-all stop new sends under load; account warnings stop sending",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Mock kill-switch-under-load and cancel-all tests pass; account warning pauses the sender; cargo test --lib queue::sender::tests --offline 8/8"]
     },
     {
       "criterion": "Per-destination provider ACK is durably recorded; ambiguous outcomes are never retried",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["ACK and destination activity are committed atomically; ambiguous reconnect outcome persists UNKNOWN with no automatic retry; mock tests pass"]
     },
     {
       "criterion": "Sending remains disabled unless an explicit gate is enabled; gate defaults OFF",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Gate-off and restart-reset tests pass; worker does not claim/send unless explicitly enabled"]
     },
     {
       "criterion": "Mock fault-injection covers 429, reconnect/ambiguous outcomes, and kill switch under load",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["Fault-injection covers definitive provider 429, reconnect/ambiguous outcome, and kill switch under in-flight load; 8/8 sender tests pass"]
     }
   ],
-  "tests": [],
+  "tests": [
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::sender::tests --offline -> PASS: 8/8",
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 100/100",
+    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+    "rustfmt --edition 2024 --check src-tauri/src/queue/mod.rs src-tauri/src/queue/sender.rs src-tauri/src/commands.rs src-tauri/src/commands/automation.rs src-tauri/src/lib.rs -> PASS",
+    "git diff --check -> PASS"
+  ],
   "evidence": [
     "Ada approved exact implementation paths: src-tauri/src/queue/sender.rs; src-tauri/src/queue/mod.rs (sender module registration); src-tauri/src/commands/automation.rs; src-tauri/src/commands.rs (automation module registration); src-tauri/src/lib.rs (handler registration and worker lifecycle/shutdown).",
-    "Dependencies P05-T06 and P04-T04 are DONE. The sender gate will default OFF; no live connector/account/message/credential/network use."
+    "Dependencies P05-T06 and P04-T04 are DONE. Implementation commit 2f46172c3f637d919f56555175c94c0e28792912 changes only the approved five paths. The sender gate defaults OFF and resets OFF at startup; mock fixtures only, no live connector/account/message/credential/network.",
+    "Local acceptance and checks pass; Linus review then Vera QA are pending, so status stays IN_PROGRESS."
   ],
   "next_task": null,
   "blocker": null
