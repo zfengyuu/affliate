@@ -491,7 +491,7 @@ mod tests {
 
     use super::{
         IncomingMessage, IngestDisposition, IngestError, MessageContent, ingest_then_ack,
-        ingest_then_process_then_ack,
+        ingest_then_process_then_ack, ingest_with_sidecar_then_ack,
     };
     use crate::{
         db::repositories::ChannelType,
@@ -502,6 +502,7 @@ mod tests {
                 ProcessorError, ProductCandidate, WarningCode,
             },
         },
+        sidecar::{SidecarConfig, SidecarManager},
     };
 
     static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
@@ -1054,6 +1055,52 @@ mod tests {
             assert_eq!(row.get::<String, _>("status"), "NEEDS_REVIEW");
             assert!(row.get::<String, _>("variant_warning").contains("SKU"));
             assert!(row.get::<Option<String>, _>("affiliate_url").is_none());
+        });
+    }
+
+    #[test]
+    fn nul_heavy_content_is_acknowledged_and_duplicate_delivery_does_not_retry_forever() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../sidecar/src/transport/test-fixtures/fake-sidecar.mjs");
+            let mut config = SidecarConfig::new("node");
+            config.args = vec![fixture.into_os_string(), "normal".into()];
+            config.heartbeat_interval = Duration::from_secs(60);
+            let manager = SidecarManager::spawn(config).expect("spawn local fake sidecar");
+            let sidecar = manager.handle();
+
+            let mut event = message("nul-heavy-ipc-frame");
+            event.content = MessageContent::Text {
+                text: "\0".repeat(44 * 1024),
+            };
+            let acknowledged = AtomicUsize::new(0);
+
+            for expected in [IngestDisposition::Stored, IngestDisposition::Duplicate] {
+                let disposition = ingest_with_sidecar_then_ack(
+                    &database.pool,
+                    event.clone(),
+                    &sidecar,
+                    || async {
+                        acknowledged.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                )
+                .await
+                .expect("oversized serialized content must persist a diagnostic and ACK");
+                assert_eq!(disposition, expected);
+            }
+
+            assert_eq!(acknowledged.load(Ordering::SeqCst), 2);
+            assert_eq!(message_count(&database.pool).await, 1);
+            assert_eq!(deal_count(&database.pool).await, 0);
+            assert!(
+                sidecar
+                    .heartbeat()
+                    .expect("fake sidecar remains healthy")
+                    .ok
+            );
+            manager.stop().expect("stop local fake sidecar");
         });
     }
 

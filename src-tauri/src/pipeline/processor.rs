@@ -9,10 +9,12 @@ use uuid::Uuid;
 
 use crate::{
     db::repositories::ChannelType,
-    sidecar::{SidecarError, SidecarHandle},
+    sidecar::{ProtocolError, SidecarError, SidecarHandle, SidecarRequest},
 };
 
 const PROCESS_CONTENT_TIMEOUT: Duration = Duration::from_secs(12);
+const PROCESS_CONTENT_MAX_FRAME_BYTES: usize = 256 * 1024;
+const FRAME_TIMESTAMP_VARIANCE_BYTES: usize = 64;
 const MAX_PROCESSING_LINKS: usize = 64;
 const VARIANT_REVIEW_MESSAGE: &str =
     "URL normalization may not preserve the selected SKU; review the variant.";
@@ -143,6 +145,18 @@ pub async fn process_text(
     let account_id = account_id.to_owned();
     let channel = channel.as_db_value().to_owned();
     let payload: Value = json!({ "content": { "kind": "text", "text": text } });
+    let preflight = SidecarRequest::new(
+        "PROCESS_CONTENT",
+        Some(&account_id),
+        Some(&channel),
+        payload.clone(),
+    );
+    match preflight.encode(PROCESS_CONTENT_MAX_FRAME_BYTES - FRAME_TIMESTAMP_VARIANCE_BYTES) {
+        Ok(_) => {}
+        Err(ProtocolError::FrameTooLarge) => return Ok(message_too_large_result()),
+        Err(_) => return Err(ProcessorError::Sidecar),
+    }
+
     let response = tokio::task::spawn_blocking(move || {
         sidecar.request(
             "PROCESS_CONTENT",
@@ -153,7 +167,15 @@ pub async fn process_text(
         )
     })
     .await
-    .map_err(|_| ProcessorError::Sidecar)??;
+    .map_err(|_| ProcessorError::Sidecar)?;
+    let response = match response {
+        Ok(response) => response,
+        // Also handle a custom lower SidecarConfig limit without making a provider retry loop.
+        Err(SidecarError::Protocol(ProtocolError::FrameTooLarge)) => {
+            return Ok(message_too_large_result());
+        }
+        Err(error) => return Err(error.into()),
+    };
 
     if !response.ok {
         return Err(ProcessorError::Sidecar);
@@ -171,6 +193,19 @@ pub fn unsupported_content_result() -> MessageProcessingResult {
         product_candidates: Vec::new(),
         diagnostics: vec![ProcessingDiagnostic {
             code: DiagnosticCode::UnsupportedContentType,
+            start: None,
+            end: None,
+        }],
+        links_seen: 0,
+    }
+}
+
+fn message_too_large_result() -> MessageProcessingResult {
+    MessageProcessingResult {
+        status: ProcessingStatus::Unsupported,
+        product_candidates: Vec::new(),
+        diagnostics: vec![ProcessingDiagnostic {
+            code: DiagnosticCode::MessageTooLarge,
             start: None,
             end: None,
         }],
@@ -286,9 +321,12 @@ pub async fn source_message_id(
 #[cfg(test)]
 mod tests {
     use super::{
-        CandidateStatus, DiagnosticCode, MessageProcessingResult, ProcessingDiagnostic,
-        ProcessingStatus, ProcessingWarning, ProductCandidate, WarningCode, validate_result,
+        CandidateStatus, DiagnosticCode, FRAME_TIMESTAMP_VARIANCE_BYTES, MessageProcessingResult,
+        PROCESS_CONTENT_MAX_FRAME_BYTES, ProcessingDiagnostic, ProcessingStatus, ProcessingWarning,
+        ProductCandidate, WarningCode, message_too_large_result, validate_result,
     };
+    use crate::sidecar::{ProtocolError, SidecarRequest};
+    use serde_json::json;
 
     fn candidate(status: CandidateStatus, warning: bool) -> ProductCandidate {
         ProductCandidate {
@@ -355,5 +393,26 @@ mod tests {
             links_seen: 1,
         };
         assert!(validate_result(&result).is_ok());
+    }
+
+    #[test]
+    fn nul_heavy_text_is_classified_before_it_can_overflow_the_ipc_frame() {
+        let text = "\0".repeat(44 * 1024);
+        let payload = json!({ "content": { "kind": "text", "text": text } });
+        let request = SidecarRequest::new(
+            "PROCESS_CONTENT",
+            Some("mock-account"),
+            Some("MOCK"),
+            payload,
+        );
+
+        assert!(matches!(
+            request.encode(PROCESS_CONTENT_MAX_FRAME_BYTES - FRAME_TIMESTAMP_VARIANCE_BYTES),
+            Err(ProtocolError::FrameTooLarge)
+        ));
+        let result = message_too_large_result();
+        assert_eq!(result.status, ProcessingStatus::Unsupported);
+        assert_eq!(result.diagnostics[0].code, DiagnosticCode::MessageTooLarge);
+        assert!(result.product_candidates.is_empty());
     }
 }
