@@ -1031,8 +1031,8 @@
         "Implementation commit 2919d81 changes only approved P05-T05 source/test paths.",
         "Route matrix covers exact endpoints, wildcard rejection, reply/republish semantics, priority specificity/tie-break, filters, cap, approval, quiet-hours, and deterministic dry-run serialization.",
         "Command integration fixtures prove unresolved and ambiguous source account mappings fail closed, valid exact permission permits preview, and expired permission denies it.",
-        "Mock/temp SQLite only; no live connector/account/message/credential/network. Linus review pending, Vera QA follows after Linus PASS.",
-        "Linus review request b1b5c469-fe3c-4dd0-89b0-3ceaefac55b5 queued; P05-T05 remains IN_PROGRESS pending Linus then Vera."
+        "Mock/temp SQLite only; no live connector/account/message/credential/network. Linus review PASS (reply e65ce3e8-0f8d-4996-a02a-3465c63188dd).",
+        "Vera QA request queued next; P05-T05 remains IN_PROGRESS pending QA PASS."
       ],
       "blocker": null
     },

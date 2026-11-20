@@ -66,7 +66,7 @@
     "Source permission uses P05-T02 exact account/channel/group guard; zero or multiple account mappings fail closed.",
     "Quiet-hours use local offset; unavailable offset denies scheduled routes. Tests inject fixed minute values; dry-run has no send side effects.",
     "No live connector, account, message, credential, or network used.",
-    "Linus review request b1b5c469-fe3c-4dd0-89b0-3ceaefac55b5 queued; task remains IN_PROGRESS until Linus and Vera both PASS."
+    "Linus review request b1b5c469-fe3c-4dd0-89b0-3ceaefac55b5 PASS (reply e65ce3e8-0f8d-4996-a02a-3465c63188dd); Vera QA is next; task remains IN_PROGRESS until QA PASS."
   ],
   "next_task": null,
   "blocker": null

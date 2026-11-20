@@ -60,7 +60,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P05-T02` **Source allowlist/consent enforcement** (P0); deps: P05-T01, P04-T07; status: `DONE`; implementation `43b64f3`, deadlock fix `731ae14`; Linus PASS (`68d74129`); Vera PASS (`8f4d4f9b`)
 - [x] `P05-T03` **Content extraction & URL processing** (P0); deps: P05-T02, P03-T04; status: `DONE`; implementation `7deece6`, frame fix `4e05b21`; Linus PASS (`53613227`); Vera QA PASS (`7bd3e826`)
 - [x] `P05-T04` **Duplicate detection & loop prevention** (P0); deps: P05-T03; status: `DONE`; implementation `44cd376`; Linus PASS (`e6753b5f`); Vera PASS (`7281f8ff`)
-- [ ] `P05-T05` **Routing rules engine** (P0); deps: P05-T04, P02-T02; status: `IN_PROGRESS`; implementation 2919d81; Linus review request b1b5c469-fe3c-4dd0-89b0-3ceaefac55b5 pending
+- [ ] `P05-T05` **Routing rules engine** (P0); deps: P05-T04, P02-T02; status: `IN_PROGRESS`; implementation 2919d81; Linus PASS (`e65ce3e8`); Vera QA pending
 - [ ] `P05-T06` **Durable publish queue & state machine** (P0); deps: P05-T05, P02-T01; status: `TODO`
 - [ ] `P05-T07` **Sender, rate limit & kill switch** (P0); deps: P05-T06, P04-T04; status: `TODO`
 - [ ] `P05-T08` **In-group reply mode** (P0); deps: P05-T07; status: `TODO`
