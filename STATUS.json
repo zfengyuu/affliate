@@ -802,7 +802,7 @@
         "Connections UI implements local account cards, permission acknowledgement for connect/QR/reconnect, lifecycle actions, race-safe state refresh/logs, QR expiry/refresh dialog, and payload redaction; all QR data in tests is mocked",
         "Linus PARTIAL reply b8a2c72a-89ae-4f22-af16-48c7c381b4fa found saved-session deletion hidden after runtime reset; a4d4164 fixed the condition and added a regression, 23 targeted and 131 full app tests pass",
         "The full app suite, typecheck, lint, and production build passed; see .openbot/reports/P04-T06.md for exact evidence and backend limitation",
-        "Linus re-review is pending; Vera QA remains gated on PASS",
+        "Linus re-review request 13b8ac64-ab7d-4db7-80cf-30e80761ffd9 returned PASS (reply f77dd849-2882-47c3-81db-cafaa3ae2f1f); Vera QA is next",
         "Current .openbot/status.json tracks unrelated blocked P05-T01 work and is preserved"
       ],
       "blocker": null
