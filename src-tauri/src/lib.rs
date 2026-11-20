@@ -22,6 +22,8 @@ pub mod pipeline {
     pub mod processor;
 }
 #[cfg(desktop)]
+pub mod rules;
+#[cfg(desktop)]
 pub mod security;
 #[cfg(desktop)]
 pub mod sidecar;

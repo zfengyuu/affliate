@@ -818,11 +818,6 @@ pub async fn save_route(request: SaveRouteRequest, db: State<'_, SqlitePool>) ->
     validate_text(&request.name, 200, "name")?;
     validate_id(&request.source_group_id)?;
     validate_id(&request.destination_group_id)?;
-    if request.source_group_id == request.destination_group_id
-        && request.source_channel == request.destination_channel
-    {
-        return Err(AppError::validation("Nguồn và đích không được trùng nhau."));
-    }
     for channel in [&request.source_channel, &request.destination_channel] {
         validate_enum(
             channel,
@@ -835,6 +830,21 @@ pub async fn save_route(request: SaveRouteRequest, db: State<'_, SqlitePool>) ->
         &["CROSS_GROUP_REPUBLISH", "IN_GROUP_REPLY"],
         "mode",
     )?;
+    if let Err(reason) = crate::rules::validate_route_endpoints(
+        &request.source_channel,
+        &request.source_group_id,
+        &request.destination_channel,
+        &request.destination_group_id,
+        &request.mode,
+    ) {
+        let message = match reason {
+            "ROUTE_GROUP_REQUIRED" => "Phải chọn rõ nhóm nguồn và nhóm đích.",
+            "REPUBLISH_SAME_ENDPOINT" => "Không thể đăng lại vào cùng nhóm nguồn.",
+            "REPLY_ENDPOINT_MISMATCH" => "Chế độ trả lời chỉ dùng trong đúng nhóm nguồn.",
+            _ => "Cấu hình tuyến không hợp lệ.",
+        };
+        return Err(AppError::validation(message));
+    }
     if request.send_pacing_seconds == 0
         || request.send_pacing_seconds > 86_400
         || request.max_posts_per_hour == 0
@@ -931,20 +941,27 @@ pub struct DryRunRequest {
 
 #[tauri::command]
 pub async fn dry_run_route(request: DryRunRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
+    dry_run_route_inner(&db, request).await
+}
+
+async fn dry_run_route_inner(db: &SqlitePool, request: DryRunRequest) -> IpcResult<Value> {
     validate_id(&request.route_id)?;
     validate_text(&request.sample_text, MAX_TEXT, "sample_text")?;
-    let enabled: Option<i64> = sqlx::query_scalar("SELECT enabled FROM routes WHERE id = ?")
-        .bind(request.route_id)
-        .fetch_optional(&*db)
-        .await
-        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể chạy thử tuyến.", false))?;
-    let Some(enabled) = enabled else {
-        return Err(AppError::validation("Không tìm thấy tuyến."));
-    };
-    let matched = enabled != 0;
-    Ok(
-        json!({"matched": matched, "reason": if matched { "Tuyến đang bật; bộ định tuyến chưa được triển khai nên đây chưa phải kết quả dispatch." } else { "Tuyến đang tắt." }, "parsed_urls": [], "would_queue": false}),
+    let result = crate::rules::dry_run_route(
+        db,
+        &request.route_id,
+        &request.sample_text,
+        crate::rules::current_local_minute_of_day(),
     )
+    .await
+    .map_err(|error| match error {
+        crate::rules::RouteEngineError::NotFound => AppError::validation("Không tìm thấy tuyến."),
+        crate::rules::RouteEngineError::Database(_) => {
+            AppError::new("INTERNAL_ERROR", "Không thể chạy thử tuyến.", false)
+        }
+    })?;
+    serde_json::to_value(result)
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể tạo kết quả chạy thử.", false))
 }
 
 #[derive(Deserialize)]
@@ -1534,6 +1551,58 @@ mod tests {
         }
     }
 
+    async fn seed_mock_account(pool: &SqlitePool, id: &str) {
+        sqlx::query(
+            "INSERT INTO accounts (id, channel, display_name, is_test_account, created_at) \
+             VALUES (?, 'MOCK', 'P05-T05 fixture', 1, '2026-01-01T00:00:00Z')",
+        )
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("insert mock account fixture");
+    }
+
+    async fn seed_source_group(
+        pool: &SqlitePool,
+        id: &str,
+        account_id: &str,
+        group_id: &str,
+        role: &str,
+        enabled: bool,
+        expires_at: &str,
+    ) {
+        sqlx::query(
+            "INSERT INTO group_permissions \
+             (id, channel, account_id, group_id, group_name, role, enabled, authorized_at, expires_at) \
+             VALUES (?, 'MOCK', ?, ?, 'P05-T05 fixture', ?, ?, '2026-01-01T00:00:00Z', ?)",
+        )
+        .bind(id)
+        .bind(account_id)
+        .bind(group_id)
+        .bind(role)
+        .bind(i64::from(enabled))
+        .bind(expires_at)
+        .execute(pool)
+        .await
+        .expect("insert source permission fixture");
+    }
+
+    async fn seed_mock_route(pool: &SqlitePool, id: &str, source: &str, destination: &str) {
+        sqlx::query(
+            "INSERT INTO routes (id, name, source_channel, source_group_id, destination_channel, \
+             destination_group_id, mode, enabled, requires_approval, send_pacing_seconds, \
+             max_posts_per_hour, created_at, updated_at) \
+             VALUES (?, 'P05-T05 fixture', 'MOCK', ?, 'MOCK', ?, 'CROSS_GROUP_REPUBLISH', \
+             1, 0, 5, 20, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .bind(id)
+        .bind(source)
+        .bind(destination)
+        .execute(pool)
+        .await
+        .expect("insert route fixture");
+    }
+
     #[test]
     fn rejects_malformed_ids_and_bounds() {
         assert!(validate_id("ok-id.1").is_ok());
@@ -1646,6 +1715,125 @@ mod tests {
             assert_eq!(
                 long.expect_err("oversized input must be rejected").code,
                 "VALIDATION_FAILED"
+            );
+        });
+    }
+
+    #[test]
+    fn dry_run_wires_source_permission_and_fails_closed_on_ambiguous_account_mapping() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            seed_mock_route(
+                &database.pool,
+                "route-dry-run",
+                "route-source",
+                "route-destination",
+            )
+            .await;
+            let unresolved = dry_run_route_inner(
+                &database.pool,
+                DryRunRequest {
+                    route_id: "route-dry-run".to_owned(),
+                    sample_text: "fixture message".to_owned(),
+                },
+            )
+            .await
+            .expect("unresolved source mapping returns a dry-run denial");
+            assert_eq!(unresolved["matched"], false);
+            assert_eq!(unresolved["would_queue"], false);
+            assert!(
+                unresolved["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("SOURCE_ACCOUNT_UNRESOLVED")
+            );
+
+            seed_mock_account(&database.pool, "route-account-a").await;
+            seed_source_group(
+                &database.pool,
+                "route-permission-a",
+                "route-account-a",
+                "route-source",
+                "SOURCE",
+                true,
+                "2035-01-01T00:00:00Z",
+            )
+            .await;
+            let allowed = dry_run_route_inner(
+                &database.pool,
+                DryRunRequest {
+                    route_id: "route-dry-run".to_owned(),
+                    sample_text: "fixture message".to_owned(),
+                },
+            )
+            .await
+            .expect("authorized unique source account runs dry-run");
+            assert_eq!(allowed["matched"], true);
+            assert_eq!(allowed["would_queue"], true);
+
+            seed_mock_account(&database.pool, "route-account-b").await;
+            seed_source_group(
+                &database.pool,
+                "route-permission-b",
+                "route-account-b",
+                "route-source",
+                "SOURCE",
+                true,
+                "2035-01-01T00:00:00Z",
+            )
+            .await;
+            let ambiguous = dry_run_route_inner(
+                &database.pool,
+                DryRunRequest {
+                    route_id: "route-dry-run".to_owned(),
+                    sample_text: "fixture message".to_owned(),
+                },
+            )
+            .await
+            .expect("ambiguous account mapping returns a dry-run denial");
+            assert_eq!(ambiguous["matched"], false);
+            assert_eq!(ambiguous["would_queue"], false);
+            assert!(
+                ambiguous["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("SOURCE_ACCOUNT_AMBIGUOUS")
+            );
+        });
+    }
+
+    #[test]
+    fn dry_run_uses_expiry_guard_and_never_queues_expired_source_consent() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            seed_mock_account(&database.pool, "expired-route-account").await;
+            seed_source_group(
+                &database.pool,
+                "expired-route-permission",
+                "expired-route-account",
+                "expired-source",
+                "SOURCE",
+                true,
+                "2000-01-01T00:00:00Z",
+            )
+            .await;
+            seed_mock_route(&database.pool, "expired-route", "expired-source", "dest").await;
+            let result = dry_run_route_inner(
+                &database.pool,
+                DryRunRequest {
+                    route_id: "expired-route".to_owned(),
+                    sample_text: "fixture message".to_owned(),
+                },
+            )
+            .await
+            .expect("expired consent yields a dry-run denial");
+            assert_eq!(result["matched"], false);
+            assert_eq!(result["would_queue"], false);
+            assert!(
+                result["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("SOURCE_CONSENT_EXPIRED")
             );
         });
     }

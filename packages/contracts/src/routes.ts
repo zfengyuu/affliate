@@ -21,14 +21,32 @@ export function validateRouteSafety(route: RouteValidationConstraint): {
   valid: boolean;
   error?: string;
 } {
-  if (
-    route.mode === 'CROSS_GROUP_REPUBLISH' &&
+  const hasExplicitGroups =
+    /^[A-Za-z0-9_.:-]{1,128}$/.test(route.sourceGroupId) &&
+    /^[A-Za-z0-9_.:-]{1,128}$/.test(route.destGroupId);
+
+  if (!hasExplicitGroups) {
+    return {
+      valid: false,
+      error: '[ROUTE_GROUP_REQUIRED] Nguồn và đích phải chỉ rõ từng nhóm.',
+    };
+  }
+
+  const sameEndpoint =
     route.sourceChannel === route.destChannel &&
-    route.sourceGroupId === route.destGroupId
-  ) {
+    route.sourceGroupId === route.destGroupId;
+
+  if (route.mode === 'CROSS_GROUP_REPUBLISH' && sameEndpoint) {
     return {
       valid: false,
       error: `[ROUTE_CYCLE] Nguồn và đích không được trùng nhau đối với chế độ CROSS_GROUP_REPUBLISH (${route.sourceGroupId}).`,
+    };
+  }
+
+  if (route.mode === 'IN_GROUP_REPLY' && !sameEndpoint) {
+    return {
+      valid: false,
+      error: '[REPLY_GROUP_MISMATCH] Chế độ trả lời chỉ dùng trong đúng nhóm nguồn.',
     };
   }
 

@@ -205,6 +205,36 @@ test('Route Safety & Cycle Detection Rules', () => {
     mode: RouteMode.IN_GROUP_REPLY,
   });
   assert.equal(replyResult.valid, true);
+
+  const emptyGroupResult = validateRouteSafety({
+    sourceChannel: ChannelType.ZALO_PERSONAL,
+    sourceGroupId: '',
+    destChannel: ChannelType.ZALO_PERSONAL,
+    destGroupId: 'grp_002',
+    mode: RouteMode.CROSS_GROUP_REPUBLISH,
+  });
+  assert.equal(emptyGroupResult.valid, false);
+  assert.match(emptyGroupResult.error ?? '', /ROUTE_GROUP_REQUIRED/);
+
+  const wildcardGroupResult = validateRouteSafety({
+    sourceChannel: ChannelType.ZALO_PERSONAL,
+    sourceGroupId: 'grp_*',
+    destChannel: ChannelType.ZALO_PERSONAL,
+    destGroupId: 'grp_002',
+    mode: RouteMode.CROSS_GROUP_REPUBLISH,
+  });
+  assert.equal(wildcardGroupResult.valid, false);
+  assert.match(wildcardGroupResult.error ?? '', /ROUTE_GROUP_REQUIRED/);
+
+  const mismatchedReplyResult = validateRouteSafety({
+    sourceChannel: ChannelType.ZALO_PERSONAL,
+    sourceGroupId: 'grp_001',
+    destChannel: ChannelType.ZALO_PERSONAL,
+    destGroupId: 'grp_002',
+    mode: RouteMode.IN_GROUP_REPLY,
+  });
+  assert.equal(mismatchedReplyResult.valid, false);
+  assert.match(mismatchedReplyResult.error ?? '', /REPLY_GROUP_MISMATCH/);
 });
 
 test('Security Gate: Zero Secrets and Zero QR login text in Events', () => {
