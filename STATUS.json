@@ -1090,13 +1090,17 @@
       "blocker": null
     },
     "P05-T08": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T19:03:36+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
-      "blocker": null
+      "evidence": [
+        "Dependency P05-T07 is DONE. Initial approved source scope is src-tauri/src/modes/reply.rs; scope/status metadata is recorded before source implementation.",
+        "Inspection: src-tauri/src/modes/ does not exist; src-tauri/src/lib.rs uses explicit module declarations. Current sidecar SendInput supports thread_id but has no reply-to-message reference field.",
+        "No sandbox send is authorized. Offline mock implementation may proceed after any required wiring scope is approved; user GO/NO-GO is required after preview/target is ready."
+      ],
+      "blocker": "Requesting narrow Ada scope decision for src-tauri/src/lib.rs module registration; actual production ingest dispatch has no current call site, so additional integration scope may be needed."
     },
     "P05-T09": {
       "status": "TODO",

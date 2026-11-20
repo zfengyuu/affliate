@@ -1218,8 +1218,8 @@
       ],
       "phase": "P05",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "P05-T08 ownership started 2026-11-20. Current approved source scope is src-tauri/src/modes/reply.rs. Repository inspection found no src-tauri/src/modes/ directory and lib.rs uses explicit module registration; Ada approval is requested for the minimum wiring path before source edits. The existing ingest functions have no production call site, and the current sidecar SendInput has no reply-to-message field; do not claim unsupported provider threading. All implementation checks are offline/mock. The required sandbox send is held until the user gives explicit GO/NO-GO after reviewing a concrete preview and target. Preserve unrelated historical report changes."
     },
     {
       "id": "P05-T09",

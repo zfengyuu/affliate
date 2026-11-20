@@ -1,51 +1,49 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P05-T07",
-  "status": "DONE",
-  "started_at": "2026-11-20T18:19:21+07:00",
-  "finished_at": "2026-11-20T18:57:48+07:00",
-  "commit": "79ba699",
+  "task_id": "P05-T08",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-20T19:03:36+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Conservative configurable rate limits keyed by destination account/group; randomized gap only adds pacing and never bypasses limits",
-      "status": "PASS",
-      "evidence": ["queue::sender::tests verifies account/group-keyed configurable conservative limits and additive-only jitter; cargo test --lib queue::sender::tests --offline 9/9"]
+      "criterion": "Reply only within a user-owned or explicitly authorized exact group",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Pause and cancel-all stop new sends under load; account warnings stop sending",
-      "status": "PASS",
-      "evidence": ["Mock kill-switch-under-load and cancel-all tests pass; account warning pauses the sender; cargo test --lib queue::sender::tests --offline 8/8"]
+      "criterion": "Reply contains transparent affiliate disclosure",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Per-destination provider ACK is durably recorded; ambiguous outcomes are never retried",
-      "status": "PASS",
-      "evidence": ["ACK and destination activity are committed atomically; ambiguous reconnect outcome persists UNKNOWN with no automatic retry; mock tests pass"]
+      "criterion": "Ignore self/bot messages and prevent echo loops",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Sending remains disabled unless an explicit gate is enabled; gate defaults OFF",
-      "status": "PASS",
-      "evidence": ["Gate-off and restart-reset tests pass; worker does not claim/send unless explicitly enabled"]
+      "criterion": "Approval is optional and original-message reference is used only when the adapter supports it",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Mock fault-injection covers 429, reconnect/ambiguous outcomes, and kill switch under load",
-      "status": "PASS",
-      "evidence": ["Fault-injection covers definitive provider 429, reconnect/ambiguous outcome, and kill switch under in-flight load; 9/9 sender tests pass"]
+      "criterion": "Reply mode defaults OFF until explicit enable validation",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "Offline end-to-end mock verification passes; sandbox send is gated on explicit user GO/NO-GO",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::sender::tests::bounded_candidate_scan_eventually_sends_after_more_than_one_page_of_blocked_jobs --offline -> PASS: 1/1",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::sender::tests --offline -> PASS: 9/9",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 101/101",
-    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
-    "rustfmt --edition 2024 --check src-tauri/src/queue/sender.rs -> PASS",
-    "git diff --check -> PASS"
-  ],
+  "tests": [],
   "evidence": [
-    "Ada approved exact implementation paths: src-tauri/src/queue/sender.rs; src-tauri/src/queue/mod.rs (sender module registration); src-tauri/src/commands/automation.rs; src-tauri/src/commands.rs (automation module registration); src-tauri/src/lib.rs (handler registration and worker lifecycle/shutdown).",
-    "Dependencies P05-T06 and P04-T04 are DONE. Original implementation 2f46172c changes only the approved five paths; fairness fix 79ba699 changes only src-tauri/src/queue/sender.rs. Gate defaults OFF and resets OFF at startup; mocks only, no live connector/account/message/credential/network.",
-    "Linus request f76558f4 found starvation behind 64 ineligible jobs. Regression proves a later eligible job is sent after 65 older rate-limited jobs; fix is in 79ba699. Linus re-review PASS (request 1580ba58; reply 172224f1). Vera QA PASS (request 70a827a0; reply 9ca203c3); task is DONE."
+    "Initial approved source scope from TASKS.json: src-tauri/src/modes/reply.rs. No source edits made before scope/status metadata.",
+    "Repository inspection: src-tauri/src/modes/ is absent; lib.rs has explicit module registration. Current SendInput has thread_id but no reply_to_message_id field.",
+    "Existing ingest API has no production call site. No live account, connector, credentials, messages, network, or send used."
   ],
   "next_task": null,
-  "blocker": null
+  "blocker": "Awaiting Ada's narrow scope decision for module registration and whether the existing ingest pipeline needs to be included for invocation."
 }
