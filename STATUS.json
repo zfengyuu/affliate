@@ -1181,7 +1181,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T20:35:50+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "94c0739d01c33d898a6a0d13b25d6509206d6345",
       "test_results": [
         "corepack pnpm exec vitest run src/pages/routes/index.test.tsx --reporter=dot -> PASS (1 file, 8 tests)",
         "corepack pnpm test -- --reporter=dot -> PASS (16 files, 149 tests)",
@@ -1196,7 +1196,7 @@
         "Typed list/save/delete/dryRun route client methods already exist; dryRunRoute returns matched/reason/preview/would_queue without sending",
         "Rule list, edit/create wizard, source/destination and mode validation, default-disabled rule behavior, and include/exclude dry-run are covered by mock fixture tests",
         "No typed IPC client or backend changes were needed; no real connector, account, or message was used",
-        "Grace UX/accessibility, Linus review, and Vera QA are pending"
+        "Grace UX/accessibility PASS in review 115b935d-b9e1-42f1-92ea-813f16544cc8; Linus review and Vera QA are pending"
       ],
       "blocker": null
     },
