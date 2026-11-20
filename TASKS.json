@@ -1374,8 +1374,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "User approved exact P06-T04 scope expansion on 2026-11-20: src/app/router.tsx to register the real /routes page, src/app/router.test.tsx to assert route navigation, and src/pages/page-placeholder.test.tsx to exclude /routes from placeholder-only assertions. The typed IPC methods already exist; do not modify src/lib/tauri-client.ts or backend paths. Mock/fixture tests only; no live connector/account. Implementation commit 94c0739d01c33d898a6a0d13b25d6509206d6345; stale dry-run race fix f90f611dcc0f3815db8e07a107eef654bae2284a. Focused 10/10 and app 151/151 tests, typecheck/lint/build/Prettier pass. Grace UX PASS 115b935d-b9e1-42f1-92ea-813f16544cc8; Linus re-review PASS bce80a50-d3f6-4837-97c2-23329a42d494; Vera QA queued a9388339-6870-4d47-9573-b1e8976698fa."
+      "status": "DONE",
+      "notes": "User approved exact P06-T04 scope expansion on 2026-11-20: src/app/router.tsx to register the real /routes page, src/app/router.test.tsx to assert route navigation, and src/pages/page-placeholder.test.tsx to exclude /routes from placeholder-only assertions. The typed IPC methods already exist; no IPC/backend paths changed. Mock/fixture tests only; no live connector/account. Implementation commit 94c0739d01c33d898a6a0d13b25d6509206d6345; stale dry-run race fix f90f611dcc0f3815db8e07a107eef654bae2284a. Focused Routes 10/10; Vera QA route+router 21/21 and full app 151/151; typecheck/lint/build/Prettier pass. Grace UX PASS 115b935d-b9e1-42f1-92ea-813f16544cc8; Linus PASS bce80a50-d3f6-4837-97c2-23329a42d494; Vera QA PASS c1710802-c537-4a52-a0aa-44e45b273c81."
     },
     {
       "id": "P06-T05",
