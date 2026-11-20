@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 const MAX_LEASE_TTL_MS: i64 = 15 * 60 * 1_000;
 
+pub mod sender;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum QueueState {
     PendingReview,
@@ -418,6 +420,7 @@ async fn update_leased_job(
 ) -> Result<QueueJob, QueueError> {
     let now = format_timestamp(now_ms)?;
     let mut transaction = pool.begin().await?;
+    let is_sent = matches!(&completion, LeaseCompletion::Sent(_));
     let result = match completion {
         LeaseCompletion::Sent(external_message_id) => {
             sqlx::query(
@@ -459,6 +462,24 @@ async fn update_leased_job(
         });
     }
     let job = load_job_tx(&mut transaction, id).await?;
+    if is_sent {
+        let details = serde_json::json!({
+            "job_id": job.id,
+            "destination_channel": job.destination_channel,
+            "destination_account_id": job.destination_account_id,
+            "destination_group_id": job.destination_group_id,
+            "external_message_id": job.external_sent_message_id,
+        });
+        sqlx::query(
+            "INSERT INTO activity_events(id, severity, component, event_type, message, details, created_at) \
+             VALUES(?, 'INFO', 'queue.sender', 'DESTINATION_ACK', 'Provider acknowledged destination send', ?, ?)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(serde_json::to_string(&details).map_err(|_| QueueError::InvalidInput)?)
+        .bind(&now)
+        .execute(&mut *transaction)
+        .await?;
+    }
     transaction.commit().await?;
     Ok(job)
 }

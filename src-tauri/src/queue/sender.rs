@@ -1,0 +1,1237 @@
+//! Fail-closed queue sender with account/group pacing and explicit outcome handling.
+//!
+//! Route limits are read from the existing route configuration and applied to a composite
+//! `(destination_account_id, destination_group_id)` key. The fixed ceiling and randomized
+//! additive delay are safety controls; jitter can only make the wait longer.
+
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+use serde_json::{Value, json};
+use sqlx::{Row, SqlitePool};
+use tauri::async_runtime::JoinHandle;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use tokio::sync::{Semaphore, watch};
+use uuid::Uuid;
+
+use super::{
+    QueueError, QueueJob, QueueLease, current_time_ms, decode_job, expire_leases, format_timestamp,
+    mark_confirmed_failure, mark_sent,
+};
+use crate::sidecar::{SidecarError, SidecarHandle};
+
+const POLL_INTERVAL: Duration = Duration::from_millis(250);
+const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+const LEASE_TTL_MS: i64 = 60_000;
+const MAX_CANDIDATES: i64 = 64;
+const MIN_PACING_SECONDS: u64 = 10;
+const MAX_POSTS_PER_HOUR: u32 = 20;
+const MAX_ADDITIVE_JITTER_SECONDS: u64 = 5;
+const SETTING_SEND_ENABLED: &str = "send_enabled";
+const SETTING_IS_PAUSED: &str = "is_paused";
+
+#[derive(Clone)]
+pub struct SenderControl {
+    enabled: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
+    slot: Arc<Semaphore>,
+}
+
+impl Default for SenderControl {
+    fn default() -> Self {
+        Self::fail_closed()
+    }
+}
+
+impl SenderControl {
+    /// A fresh runtime cannot send until its explicit gate is enabled.
+    pub fn fail_closed() -> Self {
+        Self {
+            enabled: Arc::new(AtomicBool::new(false)),
+            paused: Arc::new(AtomicBool::new(true)),
+            slot: Arc::new(Semaphore::new(1)),
+        }
+    }
+
+    pub async fn load_settings(&self, pool: &SqlitePool) -> Result<(), QueueError> {
+        self.enabled.store(false, Ordering::Release);
+        self.paused.store(true, Ordering::Release);
+        let paused = read_bool_setting(pool, SETTING_IS_PAUSED, false).await?;
+        // The gate is an explicit per-run arm. A restart can never resume sending merely
+        // because the previous process had enabled the persisted setting.
+        store_bool_setting(pool, SETTING_SEND_ENABLED, false).await?;
+        self.enabled.store(false, Ordering::Release);
+        self.paused.store(paused, Ordering::Release);
+        Ok(())
+    }
+
+    pub fn can_send(&self) -> bool {
+        self.enabled.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire)
+    }
+
+    fn pause_now(&self) {
+        self.paused.store(true, Ordering::Release);
+    }
+
+    async fn wait_for_active_send(&self) {
+        if let Ok(permit) = self.slot.clone().acquire_owned().await {
+            drop(permit);
+        }
+    }
+
+    async fn enter_send_slot(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        if !self.can_send() {
+            return None;
+        }
+        let permit = self.slot.clone().acquire_owned().await.ok()?;
+        if !self.can_send() {
+            drop(permit);
+            return None;
+        }
+        Some(permit)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RateLimitPolicy {
+    pub minimum_interval_seconds: u64,
+    pub posts_per_hour: u32,
+    pub additive_jitter_max_seconds: u64,
+}
+
+impl RateLimitPolicy {
+    fn from_route(pacing_seconds: i64, posts_per_hour: i64) -> Option<Self> {
+        let configured_interval = u64::try_from(pacing_seconds).ok()?;
+        let configured_cap = u32::try_from(posts_per_hour).ok()?;
+        if configured_interval == 0 || configured_cap == 0 {
+            return None;
+        }
+        Some(Self {
+            minimum_interval_seconds: configured_interval.max(MIN_PACING_SECONDS),
+            posts_per_hour: configured_cap.min(MAX_POSTS_PER_HOUR),
+            additive_jitter_max_seconds: MAX_ADDITIVE_JITTER_SECONDS,
+        })
+    }
+
+    /// Returns a delay that is never shorter than the configured conservative interval.
+    pub fn delay_seconds(self, jitter_seconds: u64) -> u64 {
+        self.minimum_interval_seconds
+            .saturating_add(jitter_seconds.min(self.additive_jitter_max_seconds))
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ProviderOutcome {
+    Acknowledged {
+        external_message_id: Option<String>,
+    },
+    /// The provider explicitly confirmed that it did not deliver the message (HTTP 429).
+    RateLimitedNotDelivered,
+    /// The account returned a warning, with no reliable delivery disposition.
+    AccountWarning,
+    /// Timeout, reconnect, or any response that cannot prove delivery or non-delivery.
+    Ambiguous,
+}
+
+pub trait ProviderSender: Send + Sync + 'static {
+    fn send(&self, job: &QueueJob) -> ProviderOutcome;
+}
+
+#[derive(Clone)]
+pub struct SidecarProviderSender {
+    sidecar: SidecarHandle,
+}
+
+impl SidecarProviderSender {
+    pub fn new(sidecar: SidecarHandle) -> Self {
+        Self { sidecar }
+    }
+}
+
+impl ProviderSender for SidecarProviderSender {
+    fn send(&self, job: &QueueJob) -> ProviderOutcome {
+        let response = self.sidecar.request(
+            "SEND_MESSAGE",
+            Some(&job.destination_account_id),
+            Some(&job.destination_channel),
+            json!({
+                "group_id": job.destination_group_id,
+                "thread_id": job.destination_group_id,
+                "text": job.payload_text,
+                "idempotency_key": job.id,
+            }),
+            Some(SEND_TIMEOUT),
+        );
+        match response {
+            Ok(response) if response.ok => {
+                let external_message_id = response.result.and_then(|result| {
+                    result
+                        .get("message_id")
+                        .or_else(|| result.get("messageId"))
+                        .or_else(|| result.get("external_message_id"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                });
+                ProviderOutcome::Acknowledged {
+                    external_message_id,
+                }
+            }
+            Ok(response) => {
+                let code = response.error.map(|error| error.code).unwrap_or_default();
+                match code.as_str() {
+                    "PROVIDER_429_NOT_SENT" => ProviderOutcome::RateLimitedNotDelivered,
+                    "ACCOUNT_WARNING" | "ACCOUNT_RESTRICTED" | "AUTH_EXPIRED" => {
+                        ProviderOutcome::AccountWarning
+                    }
+                    _ => ProviderOutcome::Ambiguous,
+                }
+            }
+            Err(SidecarError::Timeout | SidecarError::Unavailable | SidecarError::Io(_)) => {
+                ProviderOutcome::Ambiguous
+            }
+            Err(
+                SidecarError::Backpressure
+                | SidecarError::Stopped
+                | SidecarError::Protocol(_)
+                | SidecarError::Response(_),
+            ) => {
+                // The transport cannot prove that the provider did not receive a frame.
+                ProviderOutcome::Ambiguous
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SendStep {
+    GateClosed,
+    NoEligibleJob,
+    Sent { job_id: String },
+    Failed { job_id: String },
+    Unknown { job_id: String },
+}
+
+#[derive(Clone)]
+pub struct SenderWorker {
+    stop: watch::Sender<bool>,
+    task: Arc<tokio::sync::Mutex<Option<JoinHandle<()>>>>,
+}
+
+impl SenderWorker {
+    pub fn start(
+        pool: SqlitePool,
+        provider: Arc<dyn ProviderSender>,
+        control: SenderControl,
+    ) -> Self {
+        let (stop, mut stop_rx) = watch::channel(false);
+        let task = tauri::async_runtime::spawn(async move {
+            loop {
+                if *stop_rx.borrow() {
+                    break;
+                }
+                tokio::select! {
+                    changed = stop_rx.changed() => {
+                        if changed.is_err() || *stop_rx.borrow() { break; }
+                    }
+                    _ = tokio::time::sleep(POLL_INTERVAL) => {}
+                }
+                if *stop_rx.borrow() {
+                    break;
+                }
+                if let Err(_error) =
+                    process_next(&pool, &control, provider.clone(), current_time_ms()).await
+                {
+                    // Do not log provider payloads, credentials, or free-form account errors.
+                    log::warn!("queue sender iteration failed; queue remains durable");
+                }
+            }
+        });
+        Self {
+            stop,
+            task: Arc::new(tokio::sync::Mutex::new(Some(task))),
+        }
+    }
+
+    pub async fn stop(&self) -> Result<(), String> {
+        let _ = self.stop.send(true);
+        let task = self.task.lock().await.take();
+        if let Some(task) = task {
+            task.await
+                .map_err(|_| "sender worker task failed to stop".to_owned())?;
+        }
+        Ok(())
+    }
+}
+
+pub async fn set_send_gate(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    enabled: bool,
+) -> Result<(), QueueError> {
+    if !enabled {
+        control.enabled.store(false, Ordering::Release);
+        control.wait_for_active_send().await;
+    }
+    store_bool_setting(pool, SETTING_SEND_ENABLED, enabled).await?;
+    if enabled {
+        control.enabled.store(true, Ordering::Release);
+    }
+    Ok(())
+}
+
+pub async fn set_pause_state(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    paused: bool,
+) -> Result<(), QueueError> {
+    if paused {
+        control.pause_now();
+    }
+    let write_result = store_bool_setting(pool, SETTING_IS_PAUSED, paused).await;
+    if paused {
+        control.wait_for_active_send().await;
+    }
+    write_result?;
+    if !paused {
+        control.paused.store(false, Ordering::Release);
+    }
+    Ok(())
+}
+
+pub async fn cancel_all_queued(
+    pool: &SqlitePool,
+    control: &SenderControl,
+) -> Result<u64, QueueError> {
+    set_pause_state(pool, control, true).await?;
+    let now = format_timestamp(current_time_ms())?;
+    let mut transaction = pool.begin().await?;
+    let result = sqlx::query(
+        "UPDATE jobs SET status='CANCELLED', lease_until=NULL, lease_until_ms=NULL, lease_token=NULL, updated_at=? \
+         WHERE status IN ('PENDING_REVIEW','APPROVED','QUEUED')",
+    )
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(result.rows_affected())
+}
+
+/// Sends at most one eligible job. The semaphore is held from preflight through durable outcome
+/// persistence so a successful pause waits for the active provider result to be recorded.
+pub async fn process_next(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    provider: Arc<dyn ProviderSender>,
+    now_ms: i64,
+) -> Result<SendStep, QueueError> {
+    let Some(_slot) = control.enter_send_slot().await else {
+        return Ok(SendStep::GateClosed);
+    };
+    expire_leases(pool, now_ms).await?;
+    if !control.can_send() {
+        return Ok(SendStep::GateClosed);
+    }
+
+    let rows =
+        sqlx::query("SELECT * FROM jobs WHERE status='QUEUED' ORDER BY created_at,id LIMIT ?")
+            .bind(MAX_CANDIDATES)
+            .fetch_all(pool)
+            .await?;
+    for row in rows {
+        let candidate = decode_job(row)?;
+        if !account_is_online(pool, &candidate).await? {
+            continue;
+        }
+        let Some(policy) = route_policy(pool, &candidate).await? else {
+            continue;
+        };
+        if !within_rate_limit(pool, &candidate, policy, now_ms).await? {
+            continue;
+        }
+        let Some(lease) = claim_job(pool, &candidate.id, now_ms).await? else {
+            continue;
+        };
+        if !control.can_send() {
+            release_unsent_lease(pool, &lease, now_ms).await?;
+            return Ok(SendStep::GateClosed);
+        }
+
+        let job_id = lease.job.id.clone();
+        let provider_outcome = match tokio::task::spawn_blocking({
+            let job = lease.job.clone();
+            let provider = provider.clone();
+            move || provider.send(&job)
+        })
+        .await
+        {
+            Ok(outcome) => outcome,
+            Err(_) => ProviderOutcome::Ambiguous,
+        };
+
+        match provider_outcome {
+            ProviderOutcome::Acknowledged {
+                external_message_id,
+            } => {
+                mark_sent(
+                    pool,
+                    &lease.job.id,
+                    &lease.token,
+                    external_message_id.as_deref(),
+                    now_ms,
+                )
+                .await?;
+                return Ok(SendStep::Sent { job_id });
+            }
+            ProviderOutcome::RateLimitedNotDelivered => {
+                mark_confirmed_failure(
+                    pool,
+                    &lease.job.id,
+                    &lease.token,
+                    "PROVIDER_429_NOT_DELIVERED",
+                    now_ms,
+                )
+                .await?;
+                persist_account_warning(pool, control, &lease, "PROVIDER_429").await?;
+                return Ok(SendStep::Failed { job_id });
+            }
+            ProviderOutcome::AccountWarning => {
+                mark_unknown(pool, &lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await?;
+                persist_account_warning(pool, control, &lease, "ACCOUNT_WARNING").await?;
+                return Ok(SendStep::Unknown { job_id });
+            }
+            ProviderOutcome::Ambiguous => {
+                mark_unknown(pool, &lease, "SEND_OUTCOME_UNKNOWN", now_ms).await?;
+                persist_account_warning(pool, control, &lease, "SEND_OUTCOME_UNKNOWN").await?;
+                return Ok(SendStep::Unknown { job_id });
+            }
+        }
+    }
+    Ok(SendStep::NoEligibleJob)
+}
+
+async fn route_policy(
+    pool: &SqlitePool,
+    job: &QueueJob,
+) -> Result<Option<RateLimitPolicy>, QueueError> {
+    let route_exists: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM routes WHERE id=? AND enabled=1 AND destination_channel=? AND destination_group_id=?",
+    )
+    .bind(&job.route_id)
+    .bind(&job.destination_channel)
+    .bind(&job.destination_group_id)
+    .fetch_optional(pool)
+    .await?;
+    if route_exists.is_none() {
+        return Ok(None);
+    }
+    let row = sqlx::query(
+        "SELECT MAX(send_pacing_seconds) AS send_pacing_seconds, \
+         MIN(max_posts_per_hour) AS max_posts_per_hour FROM routes \
+         WHERE enabled=1 AND destination_channel=? AND destination_group_id=?",
+    )
+    .bind(&job.destination_channel)
+    .bind(&job.destination_group_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(Some(
+        RateLimitPolicy::from_route(
+            row.try_get("send_pacing_seconds")?,
+            row.try_get("max_posts_per_hour")?,
+        )
+        .ok_or(QueueError::InvalidInput)?,
+    ))
+}
+
+async fn account_is_online(pool: &SqlitePool, job: &QueueJob) -> Result<bool, QueueError> {
+    let status =
+        sqlx::query_scalar::<_, String>("SELECT status FROM accounts WHERE id=? AND channel=?")
+            .bind(&job.destination_account_id)
+            .bind(&job.destination_channel)
+            .fetch_optional(pool)
+            .await?;
+    Ok(status.as_deref() == Some("ONLINE"))
+}
+
+async fn within_rate_limit(
+    pool: &SqlitePool,
+    job: &QueueJob,
+    policy: RateLimitPolicy,
+    now_ms: i64,
+) -> Result<bool, QueueError> {
+    let cutoff = format_timestamp(now_ms.saturating_sub(60 * 60 * 1_000))?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM jobs WHERE destination_account_id=? AND destination_group_id=? \
+         AND status='SENT' AND sent_at>=?",
+    )
+    .bind(&job.destination_account_id)
+    .bind(&job.destination_group_id)
+    .bind(cutoff)
+    .fetch_one(pool)
+    .await?;
+    if count >= i64::from(policy.posts_per_hour) {
+        return Ok(false);
+    }
+    let latest: Option<String> = sqlx::query_scalar(
+        "SELECT MAX(sent_at) FROM jobs WHERE destination_account_id=? AND destination_group_id=? \
+         AND status='SENT' AND sent_at IS NOT NULL",
+    )
+    .bind(&job.destination_account_id)
+    .bind(&job.destination_group_id)
+    .fetch_one(pool)
+    .await?;
+    let Some(latest) = latest else {
+        return Ok(true);
+    };
+    let latest = OffsetDateTime::parse(&latest, &Rfc3339)
+        .map_err(|_| QueueError::InvalidStoredState)?
+        .unix_timestamp_nanos()
+        / 1_000_000;
+    let jitter = additive_jitter_seconds(&job.id, policy.additive_jitter_max_seconds);
+    let delay_ms = i128::from(policy.delay_seconds(jitter)) * 1_000;
+    Ok(i128::from(now_ms) >= latest.saturating_add(delay_ms))
+}
+
+fn additive_jitter_seconds(job_id: &str, maximum: u64) -> u64 {
+    if maximum == 0 {
+        return 0;
+    }
+    // Job IDs are random UUIDs in production. A stable hash keeps retries of the same job from
+    // drawing a fresh gap on every poll while retaining deterministic tests.
+    let hash = job_id.bytes().fold(2_166_136_261_u64, |hash, byte| {
+        hash.wrapping_mul(16_777_619) ^ u64::from(byte)
+    });
+    hash % maximum.saturating_add(1)
+}
+
+async fn claim_job(
+    pool: &SqlitePool,
+    id: &str,
+    now_ms: i64,
+) -> Result<Option<QueueLease>, QueueError> {
+    let lease_until_ms = now_ms
+        .checked_add(LEASE_TTL_MS)
+        .ok_or(QueueError::InvalidInput)?;
+    let now = format_timestamp(now_ms)?;
+    let lease_until = format_timestamp(lease_until_ms)?;
+    let token = Uuid::new_v4().to_string();
+    let mut transaction = pool.begin().await?;
+    let row = sqlx::query(
+        "UPDATE jobs SET status='SENDING',lease_until=?,lease_until_ms=?,lease_token=?, \
+         attempts=attempts+1,updated_at=? WHERE id=? AND status='QUEUED' RETURNING *",
+    )
+    .bind(lease_until)
+    .bind(lease_until_ms)
+    .bind(&token)
+    .bind(now)
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    row.map(|row| {
+        Ok(QueueLease {
+            job: decode_job(row)?,
+            token,
+        })
+    })
+    .transpose()
+}
+
+async fn release_unsent_lease(
+    pool: &SqlitePool,
+    lease: &QueueLease,
+    now_ms: i64,
+) -> Result<(), QueueError> {
+    let now = format_timestamp(now_ms)?;
+    sqlx::query(
+        "UPDATE jobs SET status='QUEUED',lease_until=NULL,lease_until_ms=NULL,lease_token=NULL, \
+         attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END,updated_at=? \
+         WHERE id=? AND status='SENDING' AND lease_token=?",
+    )
+    .bind(now)
+    .bind(&lease.job.id)
+    .bind(&lease.token)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn mark_unknown(
+    pool: &SqlitePool,
+    lease: &QueueLease,
+    reason: &str,
+    now_ms: i64,
+) -> Result<(), QueueError> {
+    let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin().await?;
+    let result = sqlx::query(
+        "UPDATE jobs SET status='UNKNOWN',lease_until=NULL,lease_until_ms=NULL,lease_token=NULL, \
+         last_error=?,updated_at=? WHERE id=? AND status='SENDING' AND lease_token=?",
+    )
+    .bind(reason)
+    .bind(now.clone())
+    .bind(&lease.job.id)
+    .bind(&lease.token)
+    .execute(&mut *transaction)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(QueueError::StaleLease);
+    }
+    sqlx::query(
+        "INSERT INTO activity_events(id,severity,component,event_type,message,details,created_at) \
+         VALUES(?,'WARN','queue.sender','SEND_OUTCOME_UNKNOWN','Send outcome requires manual reconciliation',?,?)",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(json!({"job_id":lease.job.id,"destination_account_id":lease.job.destination_account_id,"destination_group_id":lease.job.destination_group_id,"reason":reason}).to_string())
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+async fn persist_account_warning(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    lease: &QueueLease,
+    reason: &str,
+) -> Result<(), QueueError> {
+    control.pause_now();
+    let now = format_timestamp(current_time_ms())?;
+    let mut transaction = pool.begin().await?;
+    sqlx::query("UPDATE accounts SET status='DEGRADED',last_error=?,last_heartbeat=? WHERE id=?")
+        .bind(reason)
+        .bind(&now)
+        .bind(&lease.job.destination_account_id)
+        .execute(&mut *transaction)
+        .await?;
+    write_bool_setting_tx(&mut transaction, SETTING_IS_PAUSED, true, &now).await?;
+    sqlx::query(
+        "INSERT INTO activity_events(id,severity,component,event_type,message,details,created_at) \
+         VALUES(?,'WARN','queue.sender','ACCOUNT_WARNING','Sending paused after provider warning',?,?)",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(json!({"job_id":lease.job.id,"destination_account_id":lease.job.destination_account_id,"reason":reason}).to_string())
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+async fn read_bool_setting(
+    pool: &SqlitePool,
+    key: &str,
+    default: bool,
+) -> Result<bool, sqlx::Error> {
+    let raw = sqlx::query_scalar::<_, String>("SELECT json_value FROM app_settings WHERE key=?")
+        .bind(key)
+        .fetch_optional(pool)
+        .await?;
+    Ok(raw
+        .as_deref()
+        .and_then(|value| serde_json::from_str::<bool>(value).ok())
+        .unwrap_or(default))
+}
+
+async fn store_bool_setting(pool: &SqlitePool, key: &str, value: bool) -> Result<(), QueueError> {
+    let now = format_timestamp(current_time_ms())?;
+    let mut transaction = pool.begin().await?;
+    write_bool_setting_tx(&mut transaction, key, value, &now).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+async fn write_bool_setting_tx(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    key: &str,
+    value: bool,
+    now: &str,
+) -> Result<(), QueueError> {
+    sqlx::query(
+        "INSERT INTO app_settings(key,json_value,updated_at) VALUES(?,?,?) \
+         ON CONFLICT(key) DO UPDATE SET json_value=excluded.json_value,updated_at=excluded.updated_at",
+    )
+    .bind(key)
+    .bind(serde_json::to_string(&value).map_err(|_| QueueError::InvalidInput)?)
+    .bind(now)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        collections::VecDeque,
+        fs,
+        path::PathBuf,
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
+
+    use sqlx::{SqlitePool, query_scalar};
+    use uuid::Uuid;
+
+    use crate::queue::{
+        NewQueueJob, QueueState, approve_pending_job, create_pending_job, enqueue_approved_job,
+        get_job,
+    };
+
+    use super::{
+        ProviderOutcome, ProviderSender, RateLimitPolicy, SendStep, SenderControl,
+        additive_jitter_seconds, cancel_all_queued, process_next, set_pause_state, set_send_gate,
+        within_rate_limit,
+    };
+
+    const NOW_MS: i64 = 1_800_000_000_000;
+
+    struct TestDatabase {
+        path: PathBuf,
+        pool: SqlitePool,
+    }
+
+    impl TestDatabase {
+        async fn new() -> Self {
+            let parent = std::env::temp_dir().join("bonbon-p05-t07-tests");
+            fs::create_dir_all(&parent).expect("create isolated sender test directory");
+            let path = parent.join(Uuid::new_v4().to_string());
+            fs::create_dir(&path).expect("create isolated sender test database");
+            let pool = crate::db::open_database_at(&path)
+                .await
+                .expect("open fully migrated mock database");
+            seed_deal(&pool).await;
+            Self { path, pool }
+        }
+    }
+
+    impl Drop for TestDatabase {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    async fn seed_deal(pool: &SqlitePool) {
+        sqlx::query(
+            "INSERT INTO deals(id,raw_url,canonical_url,shop_id,item_id,created_at,updated_at) \
+             VALUES('deal-sender','https://fixture.invalid/item','https://fixture.invalid/item', \
+             'shop-fixture','item-fixture','2027-01-01T00:00:00Z','2027-01-01T00:00:00Z')",
+        )
+        .execute(pool)
+        .await
+        .expect("insert mock deal for sender jobs");
+    }
+
+    async fn seed_destination(
+        pool: &SqlitePool,
+        account_id: &str,
+        group_id: &str,
+        route_id: &str,
+        cap: i64,
+    ) {
+        let external_id = format!("external-{account_id}");
+        sqlx::query(
+            "INSERT OR IGNORE INTO accounts(id,channel,external_account_id,display_name,status, \
+             is_test_account,created_at) VALUES(?,'MOCK',?,'Mock sender','ONLINE',1,'2027-01-01T00:00:00Z')",
+        )
+        .bind(account_id)
+        .bind(external_id)
+        .execute(pool)
+        .await
+        .expect("insert online mock account");
+        sqlx::query(
+            "INSERT INTO routes(id,name,source_channel,source_group_id,destination_channel, \
+             destination_group_id,mode,enabled,requires_approval,send_pacing_seconds,max_posts_per_hour, \
+             created_at,updated_at) VALUES(?, 'Mock sender route','MOCK','source','MOCK',?, \
+             'CROSS_GROUP_REPUBLISH',1,1,10,?,'2027-01-01T00:00:00Z','2027-01-01T00:00:00Z')",
+        )
+        .bind(route_id)
+        .bind(group_id)
+        .bind(cap)
+        .execute(pool)
+        .await
+        .expect("insert enabled route with explicit limits");
+    }
+
+    async fn seed_job(
+        pool: &SqlitePool,
+        id: &str,
+        account_id: &str,
+        group_id: &str,
+        route_id: &str,
+        now_ms: i64,
+    ) {
+        let input = NewQueueJob {
+            id: id.to_owned(),
+            deal_id: "deal-sender".to_owned(),
+            route_id: route_id.to_owned(),
+            destination_channel: "MOCK".to_owned(),
+            destination_account_id: account_id.to_owned(),
+            destination_group_id: group_id.to_owned(),
+            payload_text: format!("fixture message for {id}"),
+        };
+        create_pending_job(pool, &input, now_ms)
+            .await
+            .expect("create pending fixture job");
+        approve_pending_job(pool, id, now_ms + 1)
+            .await
+            .expect("approve fixture job");
+        enqueue_approved_job(pool, id, now_ms + 2)
+            .await
+            .expect("queue fixture job");
+    }
+
+    async fn seed_sent(
+        pool: &SqlitePool,
+        id: &str,
+        account_id: &str,
+        group_id: &str,
+        route_id: &str,
+        sent_at_ms: i64,
+    ) {
+        seed_job(pool, id, account_id, group_id, route_id, sent_at_ms - 5).await;
+        let sent_at = super::format_timestamp(sent_at_ms).expect("format fixture sent time");
+        sqlx::query("UPDATE jobs SET status='SENT',sent_at=? WHERE id=?")
+            .bind(sent_at)
+            .bind(id)
+            .execute(pool)
+            .await
+            .expect("mark fixture job sent for rate history");
+    }
+
+    #[derive(Clone)]
+    struct FakeSender {
+        outcomes: Arc<Mutex<VecDeque<ProviderOutcome>>>,
+        calls: Arc<AtomicUsize>,
+        delay: Duration,
+    }
+
+    impl FakeSender {
+        fn new(outcomes: impl IntoIterator<Item = ProviderOutcome>, delay: Duration) -> Self {
+            Self {
+                outcomes: Arc::new(Mutex::new(outcomes.into_iter().collect())),
+                calls: Arc::new(AtomicUsize::new(0)),
+                delay,
+            }
+        }
+
+        fn calls(&self) -> usize {
+            self.calls.load(Ordering::Acquire)
+        }
+    }
+
+    impl ProviderSender for FakeSender {
+        fn send(&self, _job: &super::QueueJob) -> ProviderOutcome {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            std::thread::sleep(self.delay);
+            self.outcomes
+                .lock()
+                .expect("mock outcome queue lock")
+                .pop_front()
+                .unwrap_or(ProviderOutcome::Ambiguous)
+        }
+    }
+
+    async fn enable_sender(pool: &SqlitePool, control: &SenderControl) {
+        set_pause_state(pool, control, false)
+            .await
+            .expect("clear mock sender pause");
+        set_send_gate(pool, control, true)
+            .await
+            .expect("explicitly enable mock sender gate");
+    }
+
+    #[tokio::test]
+    async fn sender_gate_defaults_closed_and_does_not_claim_or_send() {
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 10).await;
+        seed_job(
+            &database.pool,
+            "job-gate-default",
+            "account-a",
+            "group-a",
+            "route-a",
+            NOW_MS,
+        )
+        .await;
+        let control = SenderControl::fail_closed();
+        let fake = Arc::new(FakeSender::new(
+            [ProviderOutcome::Acknowledged {
+                external_message_id: Some("mock-ack".to_owned()),
+            }],
+            Duration::ZERO,
+        ));
+
+        let result = process_next(&database.pool, &control, fake.clone(), NOW_MS)
+            .await
+            .expect("closed gate should be a safe no-op");
+
+        assert_eq!(result, SendStep::GateClosed);
+        assert_eq!(fake.calls(), 0);
+        assert_eq!(
+            get_job(&database.pool, "job-gate-default")
+                .await
+                .unwrap()
+                .status,
+            QueueState::Queued
+        );
+    }
+
+    #[tokio::test]
+    async fn restarting_resets_the_persisted_sender_gate_to_off() {
+        let database = TestDatabase::new().await;
+        let first_runtime = SenderControl::fail_closed();
+        enable_sender(&database.pool, &first_runtime).await;
+        assert!(first_runtime.can_send());
+
+        let restarted_runtime = SenderControl::fail_closed();
+        restarted_runtime
+            .load_settings(&database.pool)
+            .await
+            .expect("load settings and reset the runtime gate");
+
+        assert!(!restarted_runtime.can_send());
+        let saved_gate: bool =
+            super::read_bool_setting(&database.pool, super::SETTING_SEND_ENABLED, true)
+                .await
+                .expect("read reset send gate");
+        assert!(!saved_gate);
+    }
+
+    #[tokio::test]
+    async fn provider_ack_and_destination_are_logged_atomically() {
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 10).await;
+        seed_job(
+            &database.pool,
+            "job-ack",
+            "account-a",
+            "group-a",
+            "route-a",
+            NOW_MS,
+        )
+        .await;
+        let control = SenderControl::fail_closed();
+        enable_sender(&database.pool, &control).await;
+        let fake = Arc::new(FakeSender::new(
+            [ProviderOutcome::Acknowledged {
+                external_message_id: Some("mock-ack-42".to_owned()),
+            }],
+            Duration::ZERO,
+        ));
+
+        let result = process_next(&database.pool, &control, fake.clone(), NOW_MS + 10)
+            .await
+            .expect("mock provider ACK should persist");
+
+        assert_eq!(
+            result,
+            SendStep::Sent {
+                job_id: "job-ack".to_owned()
+            }
+        );
+        let job = get_job(&database.pool, "job-ack").await.unwrap();
+        assert_eq!(job.status, QueueState::Sent);
+        assert_eq!(job.external_sent_message_id.as_deref(), Some("mock-ack-42"));
+        let (event_type, details): (String, String) = sqlx::query_as(
+            "SELECT event_type,details FROM activity_events WHERE event_type='DESTINATION_ACK'",
+        )
+        .fetch_one(&database.pool)
+        .await
+        .expect("destination ACK activity is committed with SENT state");
+        let details: serde_json::Value = serde_json::from_str(&details).unwrap();
+        assert_eq!(event_type, "DESTINATION_ACK");
+        assert_eq!(details["destination_account_id"], "account-a");
+        assert_eq!(details["destination_group_id"], "group-a");
+        assert_eq!(details["external_message_id"], "mock-ack-42");
+    }
+
+    #[tokio::test]
+    async fn confirmed_429_is_failed_once_and_pauses_the_account() {
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 10).await;
+        seed_job(
+            &database.pool,
+            "job-429",
+            "account-a",
+            "group-a",
+            "route-a",
+            NOW_MS,
+        )
+        .await;
+        let control = SenderControl::fail_closed();
+        enable_sender(&database.pool, &control).await;
+        let fake = Arc::new(FakeSender::new(
+            [ProviderOutcome::RateLimitedNotDelivered],
+            Duration::ZERO,
+        ));
+
+        let result = process_next(&database.pool, &control, fake.clone(), NOW_MS + 10)
+            .await
+            .expect("confirmed 429 should persist as a definitive failure");
+
+        assert_eq!(
+            result,
+            SendStep::Failed {
+                job_id: "job-429".to_owned()
+            }
+        );
+        assert_eq!(
+            get_job(&database.pool, "job-429").await.unwrap().status,
+            QueueState::Failed
+        );
+        let account_status: String =
+            sqlx::query_scalar("SELECT status FROM accounts WHERE id='account-a'")
+                .fetch_one(&database.pool)
+                .await
+                .unwrap();
+        assert_eq!(account_status, "DEGRADED");
+        assert!(!control.can_send());
+        assert_eq!(fake.calls(), 1);
+        assert_eq!(
+            process_next(&database.pool, &control, fake.clone(), NOW_MS + 20)
+                .await
+                .unwrap(),
+            SendStep::GateClosed
+        );
+        assert_eq!(fake.calls(), 1, "a 429 must not be retried automatically");
+    }
+
+    #[tokio::test]
+    async fn reconnect_or_timeout_outcome_becomes_unknown_and_is_never_retried() {
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 10).await;
+        seed_job(
+            &database.pool,
+            "job-reconnect",
+            "account-a",
+            "group-a",
+            "route-a",
+            NOW_MS,
+        )
+        .await;
+        let control = SenderControl::fail_closed();
+        enable_sender(&database.pool, &control).await;
+        let fake = Arc::new(FakeSender::new(
+            [ProviderOutcome::Ambiguous],
+            Duration::ZERO,
+        ));
+
+        let result = process_next(&database.pool, &control, fake.clone(), NOW_MS + 10)
+            .await
+            .expect("ambiguous reconnect outcome should become UNKNOWN");
+
+        assert_eq!(
+            result,
+            SendStep::Unknown {
+                job_id: "job-reconnect".to_owned()
+            }
+        );
+        let job = get_job(&database.pool, "job-reconnect").await.unwrap();
+        assert_eq!(job.status, QueueState::Unknown);
+        assert_eq!(job.attempts, 1);
+        assert!(!control.can_send());
+        assert_eq!(fake.calls(), 1);
+        assert_eq!(
+            process_next(&database.pool, &control, fake.clone(), NOW_MS + 20)
+                .await
+                .unwrap(),
+            SendStep::GateClosed
+        );
+        assert_eq!(
+            fake.calls(),
+            1,
+            "UNKNOWN must never be retried automatically"
+        );
+    }
+
+    #[tokio::test]
+    async fn kill_switch_waits_for_inflight_send_and_prevents_later_sends() {
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 10).await;
+        for index in 0..3 {
+            seed_job(
+                &database.pool,
+                &format!("job-load-{index}"),
+                "account-a",
+                "group-a",
+                "route-a",
+                NOW_MS + i64::from(index) * 10,
+            )
+            .await;
+        }
+        let control = SenderControl::fail_closed();
+        enable_sender(&database.pool, &control).await;
+        let fake = Arc::new(FakeSender::new(
+            [ProviderOutcome::Acknowledged {
+                external_message_id: Some("mock-load-ack".to_owned()),
+            }],
+            Duration::from_millis(250),
+        ));
+        let provider: Arc<dyn ProviderSender> = fake.clone();
+        let send_task = tokio::spawn({
+            let pool = database.pool.clone();
+            let control = control.clone();
+            async move { process_next(&pool, &control, provider, NOW_MS + 100).await }
+        });
+        for _ in 0..100 {
+            if fake.calls() > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(fake.calls(), 1, "first mock send should be in flight");
+        let pause_task = tokio::spawn({
+            let pool = database.pool.clone();
+            let control = control.clone();
+            async move { set_pause_state(&pool, &control, true).await }
+        });
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        assert!(
+            !pause_task.is_finished(),
+            "pause waits for in-flight provider result to persist"
+        );
+
+        assert!(matches!(
+            send_task.await.unwrap().unwrap(),
+            SendStep::Sent { .. }
+        ));
+        pause_task
+            .await
+            .unwrap()
+            .expect("pause persisted after current send settled");
+        assert_eq!(
+            process_next(&database.pool, &control, fake.clone(), NOW_MS + 500,)
+                .await
+                .unwrap(),
+            SendStep::GateClosed
+        );
+        assert_eq!(fake.calls(), 1, "kill switch prevents the next queued send");
+        let remaining: i64 = query_scalar("SELECT COUNT(*) FROM jobs WHERE status='QUEUED'")
+            .fetch_one(&database.pool)
+            .await
+            .unwrap();
+        assert_eq!(remaining, 2);
+    }
+
+    #[tokio::test]
+    async fn cancel_all_pauses_before_cancelling_all_not_started_jobs() {
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 10).await;
+        for index in 0..4 {
+            seed_job(
+                &database.pool,
+                &format!("job-cancel-{index}"),
+                "account-a",
+                "group-a",
+                "route-a",
+                NOW_MS + i64::from(index) * 10,
+            )
+            .await;
+        }
+        let control = SenderControl::fail_closed();
+        enable_sender(&database.pool, &control).await;
+
+        let count = cancel_all_queued(&database.pool, &control)
+            .await
+            .expect("cancel-all pauses first and cancels durable queued work");
+
+        assert_eq!(count, 4);
+        assert!(!control.can_send());
+        let cancelled: i64 = query_scalar("SELECT COUNT(*) FROM jobs WHERE status='CANCELLED'")
+            .fetch_one(&database.pool)
+            .await
+            .unwrap();
+        assert_eq!(cancelled, 4);
+    }
+
+    #[tokio::test]
+    async fn destination_limits_are_scoped_configurable_and_jitter_only_adds_delay() {
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 1).await;
+        seed_destination(&database.pool, "account-a", "group-b", "route-b", 2).await;
+        seed_destination(&database.pool, "account-b", "group-a", "route-c", 1).await;
+        seed_sent(
+            &database.pool,
+            "job-history-a",
+            "account-a",
+            "group-a",
+            "route-a",
+            NOW_MS - 60_000,
+        )
+        .await;
+        seed_job(
+            &database.pool,
+            "job-candidate-a",
+            "account-a",
+            "group-a",
+            "route-a",
+            NOW_MS,
+        )
+        .await;
+        seed_job(
+            &database.pool,
+            "job-candidate-b",
+            "account-a",
+            "group-b",
+            "route-b",
+            NOW_MS,
+        )
+        .await;
+        seed_job(
+            &database.pool,
+            "job-candidate-account-b",
+            "account-b",
+            "group-a",
+            "route-c",
+            NOW_MS,
+        )
+        .await;
+        let job_a = get_job(&database.pool, "job-candidate-a").await.unwrap();
+        let job_b = get_job(&database.pool, "job-candidate-b").await.unwrap();
+        let job_account_b = get_job(&database.pool, "job-candidate-account-b")
+            .await
+            .unwrap();
+        let cap_one = RateLimitPolicy::from_route(5, 1).unwrap();
+        assert!(
+            !within_rate_limit(&database.pool, &job_a, cap_one, NOW_MS)
+                .await
+                .unwrap()
+        );
+        assert!(
+            within_rate_limit(&database.pool, &job_b, cap_one, NOW_MS)
+                .await
+                .unwrap()
+        );
+        assert!(
+            within_rate_limit(&database.pool, &job_account_b, cap_one, NOW_MS)
+                .await
+                .unwrap()
+        );
+
+        let cap_two = RateLimitPolicy::from_route(5, 2).unwrap();
+        assert!(
+            within_rate_limit(&database.pool, &job_a, cap_two, NOW_MS)
+                .await
+                .unwrap(),
+            "route config can explicitly raise a destination cap within the safe ceiling"
+        );
+        assert_eq!(cap_two.minimum_interval_seconds, 10);
+        assert!(cap_two.delay_seconds(0) >= cap_two.minimum_interval_seconds);
+        assert!(cap_two.delay_seconds(5) > cap_two.minimum_interval_seconds);
+        assert!(additive_jitter_seconds(&job_a.id, 5) <= 5);
+        assert_eq!(
+            RateLimitPolicy::from_route(1, 1_000)
+                .unwrap()
+                .posts_per_hour,
+            20
+        );
+    }
+}

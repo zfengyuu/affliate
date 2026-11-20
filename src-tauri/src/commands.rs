@@ -4,6 +4,8 @@
 //! module/repositories; request values are bounded before they reach SQL. Provider connectors
 //! remain fail-closed until concrete adapter implementations are available.
 
+pub mod automation;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{Row, SqlitePool};
@@ -272,11 +274,11 @@ pub struct PausedRequest {
 pub async fn set_kill_switch(
     request: PausedRequest,
     db: State<'_, SqlitePool>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<Value> {
-    let value = serde_json::to_string(&request.paused)
-        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật trạng thái.", false))?;
-    sqlx::query("INSERT INTO app_settings(key,json_value,updated_at) VALUES('is_paused',?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(key) DO UPDATE SET json_value=excluded.json_value, updated_at=excluded.updated_at")
-        .bind(value).execute(&*db).await.map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật trạng thái.", false))?;
+    queue::sender::set_pause_state(&db, &sender, request.paused)
+        .await
+        .map_err(queue_error)?;
     get_app_status(db).await
 }
 

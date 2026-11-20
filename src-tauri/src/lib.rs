@@ -43,6 +43,7 @@ pub fn run() {
             desktop::tray::show_main_window(app);
         }));
         builder = builder.manage(desktop::DesktopState::default());
+        builder = builder.manage(queue::sender::SenderControl::fail_closed());
     }
 
     #[cfg(desktop)]
@@ -50,6 +51,8 @@ pub fn run() {
         builder = builder.invoke_handler(tauri::generate_handler![
             commands::get_app_status,
             commands::set_kill_switch,
+            commands::automation::set_sender_gate,
+            commands::automation::cancel_all_jobs,
             commands::list_accounts,
             commands::start_login,
             commands::start_listening,
@@ -104,8 +107,18 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 let database = tauri::async_runtime::block_on(db::open_app_database(app.handle()))?;
+                let sender_control = app
+                    .handle()
+                    .state::<queue::sender::SenderControl>()
+                    .inner()
+                    .clone();
+                if tauri::async_runtime::block_on(sender_control.load_settings(&database)).is_err()
+                {
+                    // Keep the fail-closed default when settings cannot be read.
+                    log::warn!("sender settings could not be loaded; sending remains disabled");
+                }
                 backup::start_retention_scheduler(database.clone());
-                app.manage(database);
+                app.manage(database.clone());
                 app.manage(security::SecretService::platform());
 
                 let executable = resolve_sidecar_executable(app.handle())?;
@@ -114,6 +127,22 @@ pub fn run() {
                 let manager = std::sync::Arc::new(
                     sidecar::SidecarManager::spawn(config).map_err(std::io::Error::other)?,
                 );
+                let sidecar_handle = manager.handle();
+                app.manage(sidecar::SidecarState(sidecar_handle.clone()));
+                let sender_worker = queue::sender::SenderWorker::start(
+                    database,
+                    std::sync::Arc::new(queue::sender::SidecarProviderSender::new(sidecar_handle)),
+                    sender_control,
+                );
+                let shutdown_sender = sender_worker.clone();
+                app.handle()
+                    .state::<desktop::DesktopState>()
+                    .shutdown
+                    .register_worker(move || {
+                        let sender = shutdown_sender.clone();
+                        async move { sender.stop().await }
+                    })
+                    .map_err(std::io::Error::other)?;
                 let shutdown_manager = manager.clone();
                 app.handle()
                     .state::<desktop::DesktopState>()
@@ -128,7 +157,6 @@ pub fn run() {
                         }
                     })
                     .map_err(std::io::Error::other)?;
-                app.manage(sidecar::SidecarState(manager.handle()));
                 app.manage(manager);
             }
 
