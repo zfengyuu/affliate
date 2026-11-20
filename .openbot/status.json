@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T12:46:30+07:00",
   "finished_at": null,
-  "commit": "437bfc6ab3a2e9349f18f9730023431c011e0b97",
+  "commit": "a9b1963",
   "acceptance": [
     {"criterion": "Duplicates ignored", "status": "PASS", "evidence": ["1000 unique fixtures replayed twice; row count remained 1000"]},
     {"criterion": "No lost messages after app restart", "status": "PASS", "evidence": ["Simulated ACK failure after commit, reopened SQLite, replayed event as duplicate, row remained present"]},
@@ -16,13 +16,15 @@
     "cargo test --lib --offline -> PASS 57/57",
     "cargo check --lib --offline -> PASS",
     "rustfmt --edition 2024 --config skip_children=true --check src/lib.rs src/pipeline/ingest.rs -> PASS",
-    "git diff --check -> PASS"
+    "git diff --check -> PASS",
+    "Post-Linus fix commit a9b1963; focused 5/5 and full Rust 57/57 rerun PASS"
   ],
   "evidence": [
     "Dependencies P02-T01, P04-T02, and P04-T04 verified DONE",
     "Ada approved src-tauri/src/lib.rs solely for pipeline::ingest registration in TASKS.json commit b5e6fbe",
     "P04-T06 verified DONE at closure commit 5f784a9",
-    "Implementation and tests are limited to src-tauri/src/pipeline/ingest.rs; lib.rs only registers pipeline::ingest"
+    "Implementation and tests are limited to src-tauri/src/pipeline/ingest.rs; lib.rs only registers pipeline::ingest",
+    "Linus first review NOT PASS: self/bot malformed content was rejected before ignore; fixed in a9b1963 and awaiting re-review"
   ],
   "next_task": null,
   "blocker": null

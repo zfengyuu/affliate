@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T12:56:11+07:00",
+  "last_updated": "2026-11-20T13:02:52+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -897,12 +897,12 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T12:46:30+07:00",
       "finished_at": null,
-      "commit": "437bfc6ab3a2e9349f18f9730023431c011e0b97",
+      "commit": "a9b1963",
       "test_results": [
-        "cargo test --lib pipeline::ingest::tests --offline -> PASS: 5/5 focused ingestion tests",
-        "cargo test --lib --offline -> PASS: 57/57 Rust library tests",
-        "cargo check --lib --offline -> PASS",
-        "rustfmt --edition 2024 --config skip_children=true --check src/lib.rs src/pipeline/ingest.rs -> PASS",
+        "Post-Linus fix: cargo test --lib pipeline::ingest::tests --offline -> PASS: 5/5",
+        "Post-Linus fix: cargo test --lib --offline -> PASS: 57/57 Rust library tests",
+        "Post-Linus fix: cargo check --lib --offline -> PASS",
+        "Post-Linus fix: rustfmt --edition 2024 --config skip_children=true --check src/lib.rs src/pipeline/ingest.rs -> PASS",
         "git diff --check -> PASS"
       ],
       "evidence": [
@@ -911,7 +911,9 @@
         "P04-T06 verified DONE at closure commit 5f784a9",
         "1000 unique mock events replayed twice; durable row count remained 1000",
         "ACK failure simulated after commit, database closed/reopened, and replay deduplicated without message loss",
-        "Unsupported fixture stored with quarantine marker; self and bot fixtures acknowledged without persistence"
+        "Unsupported fixture stored with quarantine marker; self and bot fixtures acknowledged without persistence",
+        "Linus review 531650cb-b9a4-4360-83f1-8a14396c9b55: NOT PASS; self/bot filtering occurred after content validation",
+        "Fix commit a9b19632 adds early ignore before normalization and tests oversized self content, invalid self timestamp, and invalid bot group ID"
       ],
       "blocker": null
     },
