@@ -1244,8 +1244,8 @@
       ],
       "phase": "P05",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "P05-T09 ownership started 2026-11-20. Ada-approved exact source scope: src-tauri/src/modes/republish.rs and src-tauri/src/lib.rs solely for modes::republish registration. Scope/status commits a65abf5 and fd237b1 preceded source edits; implementation commit 23a6aad. Offline acceptance passes: exact shared source authorization, explicit destination opt-in and ambiguity denial, fresh structured-facts caption with disclosure and no copied source text/images, durable source/deal/route/job linkage, and PENDING_REVIEW default. Focused Rust 4/4, full Rust 110/110, cargo check, rustfmt and diff checks pass. Linus PASS (request 6f0cb50c-a090-479c-b606-0c5efc58d236, response c2db502b-4e83-4188-bd96-0224c5971394); Vera QA request 5c96be06-3186-45ed-9112-30514c74a2a4 queued; remain IN_PROGRESS until both PASS. Mock/in-memory SQLite only; no live connector/account/message/credential/network/send. Preserve unrelated historical report edits."
+      "status": "DONE",
+      "notes": "P05-T09 completed 2026-11-20. Ada-approved source scope: src-tauri/src/modes/republish.rs and src-tauri/src/lib.rs solely for modes::republish registration. Scope/status commits a65abf5/fd237b1; implementation 23a6aad. Acceptance and verification are recorded in .openbot/reports/P05-T09.md: exact source permission, explicit destination opt-in, fresh structured-facts caption with disclosure, durable source/deal/route/job linkage, PENDING_REVIEW default; offline A-to-B/denial tests 4/4, Rust lib 110/110, cargo check, rustfmt and diff checks pass. Linus PASS c2db502b-4e83-4188-bd96-0224c5971394; Vera PASS 57cee1f8-3b2e-4f0b-8d04-6b08e7626950. Mock/in-memory SQLite only; no live connector/account/message/credential/network/send. Preserve unrelated historical report edits."
     },
     {
       "id": "P05-T10",
