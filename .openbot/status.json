@@ -58,7 +58,7 @@
   "evidence": [
     "Scope/status commits a65abf5 and fd237b1 preceded source edits; implementation commit 23a6aad contains only src-tauri/src/modes/republish.rs and src-tauri/src/lib.rs module registration.",
     "All six acceptance criteria are covered by code and focused tests: exact authorized source, explicit/unique destination opt-in, fresh structured-only disclosed caption, PENDING_REVIEW, durable source/deal/route/job linkage, and offline A-to-B plus denial cases.",
-    "No live connector/account/message/credential/network/send. Linus review pending; Vera QA follows PASS. Existing unrelated dirty reports preserved."
+    "Linus review request 6f0cb50c-a090-479c-b606-0c5efc58d236 queued; Vera QA follows PASS. No live connector/account/message/credential/network/send. Existing unrelated dirty reports preserved."
   ],
   "next_task": null,
   "blocker": null
