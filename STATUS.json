@@ -980,6 +980,7 @@
         "Permission precheck, RPC without an open SQLite transaction, transactional permission recheck and atomic inbox-plus-candidate persistence are covered by Rust regressions.",
         "Linus request 34c5c859-3499-4c02-8de7-920437613424 returned PARTIAL (reply e93f679b) for JSON-escaped control characters exceeding the frame cap; fix commit 4e05b21 returns MESSAGE_TOO_LARGE before sending and ACKs duplicate redelivery safely.",
         "Linus re-review request aaca8750-25ae-45a4-a441-2fc25521b628 PASS (reply 53613227); Vera QA pending.",
+        "Vera QA request 15e771ce-408f-4a64-9713-3dc58463e291 queued.",
         "Mock fixtures only; no live connector/account/message/credential/network used.",
         "P05-T03 remains IN_PROGRESS pending Vera QA."
       ],

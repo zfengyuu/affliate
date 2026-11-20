@@ -52,6 +52,7 @@
     "Permission precheck and post-RPC recheck protect the account-scoped source; no database transaction is held during RPC; inbox and candidate writes commit atomically before ACK.",
     "Linus request 34c5c859-3499-4c02-8de7-920437613424 returned PARTIAL (reply e93f679b); fix 4e05b21 preflights escaped JSON frame size, emits MESSAGE_TOO_LARGE, and regression-tests repeated delivery with ACK.",
     "Linus re-review request aaca8750-25ae-45a4-a441-2fc25521b628 PASS (reply 53613227); Vera QA pending.",
+    "Vera QA request 15e771ce-408f-4a64-9713-3dc58463e291 queued.",
     "Mock fixtures and synthetic local IPC only; no live connector/account/message/credential/network used.",
     "P05-T03 remains IN_PROGRESS pending Vera QA."
   ],
