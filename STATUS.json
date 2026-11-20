@@ -1096,11 +1096,11 @@
       "commit": null,
       "test_results": [],
       "evidence": [
-        "Dependency P05-T07 is DONE. Initial approved source scope is src-tauri/src/modes/reply.rs; scope/status metadata is recorded before source implementation.",
-        "Inspection: src-tauri/src/modes/ does not exist; src-tauri/src/lib.rs uses explicit module declarations. Current sidecar SendInput supports thread_id but has no reply-to-message reference field.",
-        "No sandbox send is authorized. Offline mock implementation may proceed after any required wiring scope is approved; user GO/NO-GO is required after preview/target is ready."
+        "Dependency P05-T07 is DONE. Ada-approved exact source paths: src-tauri/src/modes/reply.rs and src-tauri/src/lib.rs solely for modes::reply registration; this scope update is committed before source edits.",
+        "Decision: implement fail-closed offline mock reply flow only; do not add production ingress/sidecar integration. Existing ingest has no production call site; SendInput has no verified reply-to-message support.",
+        "Original-message reference is only allowed if adapter capability/semantics are verified. Sandbox send is deferred to P07-T05 after P04-T08, P07-T03, P07-T04 and explicit user GO/NO-GO on a concrete preview/target."
       ],
-      "blocker": "Requesting narrow Ada scope decision for src-tauri/src/lib.rs module registration; actual production ingest dispatch has no current call site, so additional integration scope may be needed."
+      "blocker": null
     },
     "P05-T09": {
       "status": "TODO",

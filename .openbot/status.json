@@ -40,10 +40,10 @@
   ],
   "tests": [],
   "evidence": [
-    "Initial approved source scope from TASKS.json: src-tauri/src/modes/reply.rs. No source edits made before scope/status metadata.",
-    "Repository inspection: src-tauri/src/modes/ is absent; lib.rs has explicit module registration. Current SendInput has thread_id but no reply_to_message_id field.",
-    "Existing ingest API has no production call site. No live account, connector, credentials, messages, network, or send used."
+    "Ada-approved exact source paths: src-tauri/src/modes/reply.rs and src-tauri/src/lib.rs solely to register modes::reply; scope metadata is committed before source edits.",
+    "Decision: fail-closed offline mock reply flow only, no production ingress/sidecar hook. Existing ingest has no production call site; SendInput has no verified reply-to-message capability.",
+    "Sandbox send deferred to P07-T05 after P04-T08, P07-T03, and P07-T04; requires explicit user GO/NO-GO after concrete preview/target. No live send used."
   ],
   "next_task": null,
-  "blocker": "Awaiting Ada's narrow scope decision for module registration and whether the existing ingest pipeline needs to be included for invocation."
+  "blocker": null
 }

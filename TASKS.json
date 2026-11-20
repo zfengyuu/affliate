@@ -1205,7 +1205,8 @@
       ],
       "goal": "Only within owned/authorized group; format transparent affiliate disclosure; ignore self; optional approval.",
       "files": [
-        "src-tauri/src/modes/reply.rs"
+        "src-tauri/src/modes/reply.rs",
+        "src-tauri/src/lib.rs"
       ],
       "acceptance": [
         "Reply references original message when platform supports",
@@ -1213,13 +1214,13 @@
         "Default off until click validation"
       ],
       "tests": [
-        "Offline end-to-end",
-        "1 sandbox send"
+        "Offline end-to-end with mock permission and sender boundaries",
+        "Sandbox send deferred to P07-T05 after P04-T08, P07-T03, and P07-T04, with an explicit user GO/NO-GO"
       ],
       "phase": "P05",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "P05-T08 ownership started 2026-11-20. Current approved source scope is src-tauri/src/modes/reply.rs. Repository inspection found no src-tauri/src/modes/ directory and lib.rs uses explicit module registration; Ada approval is requested for the minimum wiring path before source edits. The existing ingest functions have no production call site, and the current sidecar SendInput has no reply-to-message field; do not claim unsupported provider threading. All implementation checks are offline/mock. The required sandbox send is held until the user gives explicit GO/NO-GO after reviewing a concrete preview and target. Preserve unrelated historical report changes."
+      "notes": "P05-T08 ownership started 2026-11-20. Ada approved exact source scope src-tauri/src/modes/reply.rs plus src-tauri/src/lib.rs solely to register modes::reply. Implement a fail-closed offline reply planner/mock flow; do not add a production ingest/sidecar hook because current ingest has no production call site and sidecar SendInput has no reply-to-message capability. Use original message reference only if adapter capability/semantics are verified; do not invent a protocol field. Sandbox send is deferred to P07-T05 after P04-T08, P07-T03, and P07-T04 with explicit user GO/NO-GO and a concrete preview/target. Preserve unrelated historical report changes."
     },
     {
       "id": "P05-T09",
@@ -1659,7 +1660,7 @@
       "phase": "P07",
       "priority": "P1",
       "status": "TODO",
-      "notes": ""
+      "notes": "Owns the sandbox GO/NO-GO gate, including any P05-T08 sandbox send deferred until P04-T08, P07-T03, and P07-T04 are complete and the user explicitly approves the concrete preview and target."
     },
     {
       "id": "P07-T06",
