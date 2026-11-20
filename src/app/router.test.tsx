@@ -148,7 +148,9 @@ describe("P01-T04 app shell", () => {
       expect(
         screen.getByRole("heading", { level: 1, name: "Chuyển đổi tin nhắn" }),
       ).toBeTruthy();
-      expect(screen.getByRole("textbox", { name: "Tin nhắn của bạn" })).toBeTruthy();
+      expect(
+        screen.getByRole("textbox", { name: "Tin nhắn của bạn" }),
+      ).toBeTruthy();
     });
   });
 
@@ -160,6 +162,19 @@ describe("P01-T04 app shell", () => {
       expect(screen.getByTestId("groups-page")).toBeTruthy();
       expect(
         screen.getByRole("heading", { level: 1, name: "Nhóm và quyền" }),
+      ).toBeTruthy();
+      expect(screen.getByText("Cần ứng dụng desktop")).toBeTruthy();
+    });
+  });
+
+  it("P04-T06: renders the Connections UI at its declared route", async () => {
+    const { router } = renderApp("/connections");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/connections");
+      expect(screen.getByTestId("connections-page")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Kết nối" }),
       ).toBeTruthy();
       expect(screen.getByText("Cần ứng dụng desktop")).toBeTruthy();
     });

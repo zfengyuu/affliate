@@ -24,7 +24,9 @@ describe("mock-backed placeholder screens", () => {
   it("shows placeholders on data pages and the storage controls on settings", async () => {
     vi.stubEnv("DEV", true);
 
-    for (const page of appPages.filter((item) => item.path !== "/groups")) {
+    for (const page of appPages.filter(
+      (item) => item.path !== "/groups" && item.path !== "/connections",
+    )) {
       const { unmount } = renderPage(page.path);
       expect(
         await screen.findByRole("heading", { level: 1, name: page.title }),

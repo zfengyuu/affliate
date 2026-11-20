@@ -782,17 +782,27 @@
       "blocker": null
     },
     "P04-T06": {
-      "status": "BLOCKED",
+      "status": "IN_PROGRESS",
       "started_at": "2026-11-20T01:28:40+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
+      "test_results": [
+        "corepack pnpm exec vitest run src/pages/connections/index.test.tsx src/pages/connections/connection-api.test.ts src/app/router.test.tsx -> 3 files, 22/22 passed",
+        "corepack pnpm test -> 15 files, 130/130 passed",
+        "corepack pnpm typecheck -> passed",
+        "corepack pnpm lint -> passed",
+        "corepack pnpm build -> passed (678.37 kB JS chunk advisory)",
+        "TASKS.json parse and git diff --check -> passed"
+      ],
       "evidence": [
         "Started P04-T06 from branch main at 81fce5609e4894b985ce36c59370673bdd2ecd11; declared dependencies P04-T05 and P01-T05 are DONE",
         "Repository has no AGENTS.md or .claude/skills files; read OPENBOT_INSTRUCTIONS.md and the local vimo-dtools-engineering skill",
-        "User declined scope expansion; no implementation files changed"
+        "Ada recorded approval for src/app/router.tsx and src/app/router.test.tsx in TASKS.json commit bda8904c4ebb1d91f01b02ec68bd44552990713d; user separately approved src/pages/page-placeholder.test.tsx and TASKS.json records that addition",
+        "Connections UI implements local account cards, permission acknowledgement for connect/QR/reconnect, lifecycle actions, race-safe state refresh/logs, QR expiry/refresh dialog, and payload redaction; all QR data in tests is mocked",
+        "The full app suite, typecheck, lint, and production build passed; see .openbot/reports/P04-T06.md for exact evidence and backend limitation",
+        "Current .openbot/status.json tracks unrelated blocked P05-T01 work and is preserved"
       ],
-      "blocker": "User chose to keep the original scope. /connections renders PagePlaceholder, so the ConnectionsPage cannot be mounted without approval to include src/app/router.tsx and src/app/router.test.tsx."
+      "blocker": null
     },
     "P04-T07": {
       "status": "DONE",
