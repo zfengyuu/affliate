@@ -1044,8 +1044,9 @@
       "commit": null,
       "test_results": [],
       "evidence": [
-        "Ada approved exact scope: src-tauri/src/queue/, src-tauri/src/lib.rs (module registration), src-tauri/migrations/0005_queue.sql, src-tauri/src/backup/store.rs, and src-tauri/src/db/tests.rs.",
+        "Ada approved exact scope: src-tauri/src/queue/, src-tauri/src/lib.rs (module registration), src-tauri/migrations/0005_queue.sql, src-tauri/src/backup/store.rs, src-tauri/src/db/tests.rs, and src-tauri/src/commands.rs (queue-backed cancel/reconcile IPC).",
         "Migration 0002 is already used; migration 0004 is current. SQLx duplicate version avoided by using 0005_queue.sql; backup validation and migration tests require version 5 updates.",
+        "Ada approved commands.rs only to route cancel_job and reconcile_job through the queue API; no other paths added.",
         "Dependencies P05-T05 and P02-T01 are DONE; existing unrelated report edits are preserved."
       ],
       "blocker": null

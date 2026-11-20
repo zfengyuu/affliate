@@ -1145,7 +1145,8 @@
         "src-tauri/src/lib.rs",
         "src-tauri/migrations/0005_queue.sql",
         "src-tauri/src/backup/store.rs",
-        "src-tauri/src/db/tests.rs"
+        "src-tauri/src/db/tests.rs",
+        "src-tauri/src/commands.rs"
       ],
       "acceptance": [
         "Retries never double-send uncertain status",
@@ -1160,7 +1161,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "Ada approved exact scope on 2026-11-20: src-tauri/src/queue/; src-tauri/src/lib.rs only to register queue; src-tauri/migrations/0005_queue.sql replaces the requested 0002_queue.sql because SQLx version 2 is already used by 0002_audit_health.sql and migrations 0003–0004 are present; src-tauri/src/backup/store.rs to update backup validation from migration version 4 to 5; src-tauri/src/db/tests.rs for migration/schema/backup regression assertions. Implement per-destination durable transitions PENDING_REVIEW→APPROVED→QUEUED→SENDING→SENT/FAILED/UNKNOWN with transaction-protected leases; ambiguous send outcomes must never retry automatically; expired leases become UNKNOWN for manual reconciliation; cancellation only from PENDING_REVIEW; unique IDs. Test crash before and after provider ACK plus concurrent workers using fixtures/temp SQLite only. No live connector/account/network."
+      "notes": "Ada approved exact scope on 2026-11-20: src-tauri/src/queue/; src-tauri/src/lib.rs only to register queue; src-tauri/migrations/0005_queue.sql replaces the requested 0002_queue.sql because SQLx version 2 is already used by 0002_audit_health.sql and migrations 0003–0004 are present; src-tauri/src/backup/store.rs to update backup validation from migration version 4 to 5; src-tauri/src/db/tests.rs for migration/schema/backup regression assertions. Ada additionally approved src-tauri/src/commands.rs only to route cancel_job and reconcile_job through the queue API. Implement per-destination durable transitions PENDING_REVIEW→APPROVED→QUEUED→SENDING→SENT/FAILED/UNKNOWN with transaction-protected leases; ambiguous send outcomes must never retry automatically; expired leases become UNKNOWN for manual reconciliation; cancellation only from PENDING_REVIEW; unique IDs. Test crash before and after provider ACK plus concurrent workers using fixtures/temp SQLite only. No live connector/account/network."
     },
     {
       "id": "P05-T07",
