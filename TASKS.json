@@ -1010,9 +1010,12 @@
         "src-tauri/migrations/0003_group_permissions_expires_at.sql",
         "src-tauri/src/db/repositories/groups.rs",
         "src-tauri/src/commands.rs",
+        "src-tauri/src/backup/store.rs",
+        "src-tauri/src/db/tests.rs",
         "packages/contracts/src/models.ts",
         "packages/contracts/src/ipc.ts",
         "src/lib/tauri-client.ts",
+        "src/lib/tauri-client.test.ts",
         "src/pages/groups/index.tsx",
         "src/pages/groups/index.test.tsx"
       ],
@@ -1028,7 +1031,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "TODO",
-      "notes": "Ada's final scope on 2026-11-20: exact account_id/channel/group_id authorization; explicit future expires_at (no default TTL; legacy NULL fails closed); enabled SOURCE/BIDIRECTIONAL only; configured RetentionPolicy.source_messages_days; stable ignored reason with ACK-on-drop; reusable account-scoped route guard. P05-T05 must call this guard and fail closed on ambiguous account mapping; route schema is out of scope."
+      "notes": "Ada's final scope on 2026-11-20: exact account_id/channel/group_id authorization; explicit future expires_at (no default TTL; legacy NULL fails closed); enabled SOURCE/BIDIRECTIONAL only; configured RetentionPolicy.source_messages_days; stable ignored reason with ACK-on-drop; reusable account-scoped route guard. P05-T05 must call this guard and fail closed on ambiguous account mapping; route schema is out of scope. Ada approved compatibility/test scope on 2026-11-20: src-tauri/src/backup/store.rs, src-tauri/src/db/tests.rs, and src/lib/tauri-client.test.ts."
     },
     {
       "id": "P05-T03",
