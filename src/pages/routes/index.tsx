@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RouteMode,
   validateRouteSafety,
@@ -215,6 +215,7 @@ export function RoutesPage() {
   const [dryRunResult, setDryRunResult] = useState<DryRunResultDto | null>(
     null,
   );
+  const dryRunRequestGenerationRef = useRef(0);
 
   const ambiguousEndpointCount = useMemo(() => {
     const accountsByEndpoint = new Map<string, Set<string>>();
@@ -358,8 +359,10 @@ export function RoutesPage() {
   }
 
   function openDryRun(route: RouteRule) {
+    dryRunRequestGenerationRef.current += 1;
     setDryRunRoute(route);
     setSampleText("");
+    setDryRunLoading(false);
     setDryRunError("");
     setDryRunResult(null);
   }
@@ -371,6 +374,7 @@ export function RoutesPage() {
       setDryRunResult(null);
       return;
     }
+    const requestGeneration = ++dryRunRequestGenerationRef.current;
     setDryRunLoading(true);
     setDryRunError("");
     setDryRunResult(null);
@@ -379,11 +383,15 @@ export function RoutesPage() {
         route_id: dryRunRoute.id,
         sample_text: sampleText,
       });
+      if (dryRunRequestGenerationRef.current !== requestGeneration) return;
       setDryRunResult(result);
     } catch (reason) {
+      if (dryRunRequestGenerationRef.current !== requestGeneration) return;
       setDryRunError(errorMessage(reason));
     } finally {
-      setDryRunLoading(false);
+      if (dryRunRequestGenerationRef.current === requestGeneration) {
+        setDryRunLoading(false);
+      }
     }
   }
 
@@ -893,7 +901,11 @@ export function RoutesPage() {
       <Dialog
         open={dryRunRoute !== null}
         onOpenChange={(open) => {
-          if (!open) setDryRunRoute(null);
+          if (!open) {
+            dryRunRequestGenerationRef.current += 1;
+            setDryRunRoute(null);
+            setDryRunLoading(false);
+          }
         }}
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
@@ -913,8 +925,11 @@ export function RoutesPage() {
               id="route-sample-text"
               maxLength={4_000}
               onChange={(event) => {
+                dryRunRequestGenerationRef.current += 1;
                 setSampleText(event.target.value);
+                setDryRunLoading(false);
                 setDryRunError("");
+                setDryRunResult(null);
               }}
               placeholder="Nhập tin nhắn kiểm thử"
               value={sampleText}

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   ChannelType,
@@ -106,6 +106,16 @@ const groups = [
   destinationPermission,
   bidirectionalPermission,
 ];
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, reject, resolve };
+}
 
 function renderDesktopRoutes() {
   Object.defineProperty(window, "__TAURI_INTERNALS__", {
@@ -325,6 +335,84 @@ describe("RoutesPage", () => {
       route_id: replyRoute.id,
       sample_text: "no matching term",
     });
+  });
+
+  it("ignores a late successful dry-run after another route is opened", async () => {
+    const user = userEvent.setup();
+    mockBase([republishRoute, replyRoute]);
+    const firstRequest = deferred<DryRunResultDto>();
+    tauriClient.dryRunRoute
+      .mockReturnValueOnce(firstRequest.promise)
+      .mockResolvedValueOnce({
+        matched: false,
+        reason: "Route B current result.",
+        parsed_urls: [],
+        would_queue: false,
+      });
+    renderDesktopRoutes();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Chạy thử Mode A republish" }),
+    );
+    await user.type(screen.getByLabelText("Nội dung mẫu"), "Route A sample");
+    await user.click(screen.getByRole("button", { name: "Chạy thử" }));
+    await waitFor(() =>
+      expect(tauriClient.dryRunRoute).toHaveBeenCalledTimes(1),
+    );
+    await user.click(screen.getByRole("button", { name: "Đóng" }));
+
+    await user.click(
+      screen.getByRole("button", { name: "Chạy thử Mode B reply" }),
+    );
+    await user.type(screen.getByLabelText("Nội dung mẫu"), "Route B sample");
+    await user.click(screen.getByRole("button", { name: "Chạy thử" }));
+    expect(await screen.findByText(/Route B current result/)).toBeTruthy();
+
+    await act(async () => {
+      firstRequest.resolve({
+        matched: true,
+        reason: "Route A stale result.",
+        parsed_urls: [],
+        would_queue: true,
+      });
+      await firstRequest.promise;
+    });
+
+    expect(screen.getByText(/Route B current result/)).toBeTruthy();
+    expect(screen.queryByText(/Route A stale result/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Chạy thử" }).textContent).toBe(
+      "Chạy thử",
+    );
+  });
+
+  it("ignores a late dry-run error after its dialog is closed", async () => {
+    const user = userEvent.setup();
+    mockBase([republishRoute]);
+    const firstRequest = deferred<DryRunResultDto>();
+    tauriClient.dryRunRoute.mockReturnValueOnce(firstRequest.promise);
+    renderDesktopRoutes();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Chạy thử Mode A republish" }),
+    );
+    await user.type(screen.getByLabelText("Nội dung mẫu"), "Route A sample");
+    await user.click(screen.getByRole("button", { name: "Chạy thử" }));
+    await waitFor(() =>
+      expect(tauriClient.dryRunRoute).toHaveBeenCalledTimes(1),
+    );
+    await user.click(screen.getByRole("button", { name: "Đóng" }));
+
+    await act(async () => {
+      firstRequest.reject(new Error("Stale route failure"));
+      try {
+        await firstRequest.promise;
+      } catch {
+        // The request is deliberately rejected after the dialog closes.
+      }
+    });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Stale route failure/)).toBeNull();
   });
 
   it("discards duplicate endpoint choices across accounts", async () => {
