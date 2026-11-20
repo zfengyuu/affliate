@@ -1181,22 +1181,23 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T20:35:50+07:00",
       "finished_at": null,
-      "commit": "94c0739d01c33d898a6a0d13b25d6509206d6345",
+      "commit": "f90f611dcc0f3815db8e07a107eef654bae2284a",
       "test_results": [
-        "corepack pnpm exec vitest run src/pages/routes/index.test.tsx --reporter=dot -> PASS (1 file, 8 tests)",
-        "corepack pnpm test -- --reporter=dot -> PASS (16 files, 149 tests)",
+        "corepack pnpm exec vitest run src/pages/routes/index.test.tsx --reporter=dot -> PASS (1 file, 10 tests; includes stale dry-run response regressions)",
+        "corepack pnpm test -- --reporter=dot -> PASS (16 files, 151 tests)",
         "corepack pnpm typecheck -> PASS",
         "corepack pnpm lint -> PASS",
-        "corepack pnpm build -> PASS (Vite advisory: 712.52 kB JavaScript chunk exceeds 500 kB)",
+        "corepack pnpm build -> PASS (Vite advisory: 712.70 kB JavaScript chunk exceeds 500 kB)",
         "corepack pnpm exec prettier --check src/pages/routes/index.tsx src/pages/routes/index.test.tsx src/app/router.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx -> PASS; git diff --check -> PASS"
       ],
       "evidence": [
         "Dependencies P05-T05 and P06-T03 verified DONE",
+        "Initial implementation commit 94c0739d01c33d898a6a0d13b25d6509206d6345; stale dry-run race fix commit f90f611dcc0f3815db8e07a107eef654bae2284a",
         "Implementation is scoped to src/pages/routes/ plus the three user-approved route registration/test paths",
         "Typed list/save/delete/dryRun route client methods already exist; dryRunRoute returns matched/reason/preview/would_queue without sending",
-        "Rule list, edit/create wizard, source/destination and mode validation, default-disabled rule behavior, and include/exclude dry-run are covered by mock fixture tests",
+        "Rule list, edit/create wizard, source/destination and mode validation, default-disabled rule behavior, include/exclude dry-run, and late success/error suppression are covered by mock fixture tests",
         "No typed IPC client or backend changes were needed; no real connector, account, or message was used",
-        "Grace UX/accessibility PASS in review 115b935d-b9e1-42f1-92ea-813f16544cc8; Linus review and Vera QA are pending"
+        "Grace UX/accessibility PASS in review 115b935d-b9e1-42f1-92ea-813f16544cc8; initial Linus review found the fixed race (e58989b2-a774-489f-a080-faebc75f96cd); Linus re-review and Vera QA are pending"
       ],
       "blocker": null
     },
