@@ -5,48 +5,54 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T16:07:53+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "44cd376",
   "acceptance": [
     {
       "criterion": "Ten deliveries with distinct provider IDs and duplicate content process only once within the configured window",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["ingest regression: ten distinct provider IDs, one process call, one source row, ten ACKs"]
     },
     {
       "criterion": "A->B is allowed and a return to recently seen A is suppressed within the same account/group scope",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["ingest regression: group A stored, group B stored, return to A suppressed"]
     },
     {
       "criterion": "Equivalent message/product keys in separate accounts remain independent",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["two mock accounts persisted the same text/product independently"]
     },
     {
       "criterion": "Self, bot, and own external-account sender echoes are suppressed",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["self/bot tests and external_account_id echo test suppress before processing and persistence"]
     },
     {
       "criterion": "Explicit validated DedupePolicy controls inside-window suppression and beyond-window allowance",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["explicit 90-second policy: +30 seconds suppressed, +91 seconds allowed; product window covered too"]
     },
     {
       "criterion": "Migration/schema version 4 and backup/restore behavior are covered",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["migration tests assert version 4 and dedupe indexes; backup/restore regression preserves them"]
     },
     {
       "criterion": "Writes are transactional/idempotent and ACK follows the durable outcome",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": ["atomic inbox/deal persistence, BEGIN IMMEDIATE recheck, post-commit ACK, rollback, and restart tests pass"]
     }
   ],
-  "tests": [],
+  "tests": [
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests --offline -> PASS: 17/17",
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 78/78",
+    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+    "Scoped rustfmt edition 2024 check, git diff --check, git show --check -> PASS"
+  ],
   "evidence": [
     "P05-T03 dependency verified DONE at 7b24e01.",
     "Ada-approved exact implementation scope and no-route-schema/no-origin-column design recorded in TASKS.json before source edits.",
+    "Implementation 44cd376 and report .openbot/reports/P05-T04.md record all seven local acceptance results; task remains IN_PROGRESS pending Linus then Vera.",
     "Preserve unrelated historical report edits; use mock fixtures only, with no live connector/account/network."
   ],
   "next_task": null,

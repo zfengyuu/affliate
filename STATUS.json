@@ -992,9 +992,20 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T16:07:53+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "commit": "44cd376",
+      "test_results": [
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests --offline -> PASS: 17/17",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 78/78",
+        "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+        "Scoped rustfmt edition 2024 check -> PASS; git diff --check and git show --check -> PASS",
+        "Workspace cargo fmt check remains blocked only by existing indentation drift in src-tauri/build.rs and src-tauri/src/main.rs; out of scope and unchanged"
+      ],
+      "evidence": [
+        "Implementation commit 44cd376 contains only the six approved P05-T04 source/migration files.",
+        "P05-T04 acceptance report: .openbot/reports/P05-T04.md; all seven implementation criteria have local mock/temporary-SQLite evidence.",
+        "Review gates not yet passed; Linus review pending, Vera QA follows Linus PASS.",
+        "Unrelated dirty historical reports preserved; no live connector/account/message/credential/network used."
+      ],
       "blocker": null
     },
     "P05-T05": {
