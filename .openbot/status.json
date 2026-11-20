@@ -2,15 +2,15 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P05-T06",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-20T17:25:36+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-20T18:12:12+07:00",
   "commit": "70c17c5",
   "acceptance": [
     {
       "criterion": "Durable per-destination queue with required lifecycle states and transactional lease claims",
       "status": "PASS",
-      "evidence": ["Rust queue lifecycle/lease tests; full Rust lib suite 91/91; migration v5 and backup/restore tests."]
+      "evidence": ["Rust queue lifecycle/lease tests; full Rust lib suite 92/92; migration v5 and v4/v5 backup restore tests."]
     },
     {
       "criterion": "Unknown provider outcome is never retried automatically; expired lease becomes UNKNOWN and needs manual reconciliation",
@@ -48,9 +48,9 @@
     "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
     "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched.",
     "Implementation commit ac7a128 and v4 restore fix 70c17c5 contain only P05-T06 approved source/test files; evidence commits c963388 and 70c17c5 are task-scoped.",
-    "Verification details and acceptance mapping are in .openbot/reports/P05-T06.md; all acceptance checks pass pending independent review gates.",
+    "Verification details and acceptance mapping are in .openbot/reports/P05-T06.md; all acceptance checks and both independent review gates pass.",
     "Repository-wide cargo fmt --check still reports only pre-existing formatting in out-of-scope src-tauri/build.rs and src-tauri/src/main.rs; changed Rust files pass scoped formatting.",
-    "Linus review c4c44334-537d-4fa6-8f18-98cb7b62e3ca found v4 backup rejection; fix 70c17c5 and regression pass Linus re-review (reply 53fd567f-0357-4bb5-a970-d2e73cb9cfa8). Vera QA request 7610ba89-3eaf-42d3-a31a-e5a3ed2a7e1c is queued; task remains IN_PROGRESS."
+    "Linus review c4c44334-537d-4fa6-8f18-98cb7b62e3ca found v4 backup rejection; fix 70c17c5 and regression pass Linus re-review (reply 53fd567f-0357-4bb5-a970-d2e73cb9cfa8). Vera QA PASS (request 7610ba89-3eaf-42d3-a31a-e5a3ed2a7e1c, reply 02f2659e-0644-4b6d-be08-4915bbf7ba1f); P05-T06 DONE."
   ],
   "next_task": null,
   "blocker": null
