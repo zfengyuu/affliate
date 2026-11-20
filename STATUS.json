@@ -954,8 +954,12 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T15:06:28+07:00",
       "finished_at": null,
-      "commit": "7deece6",
+      "commit": "4e05b21",
       "test_results": [
+        "cargo test --lib --offline nul_heavy -> PASS: 2/2 IPC frame-size and ACK retry regressions",
+        "cargo test --lib --offline -> PASS: 72/72 after frame-size fix",
+        "cargo check --lib --offline -> PASS after frame-size fix",
+        "rustfmt --edition 2024 --check src-tauri/src/lib.rs src-tauri/src/pipeline/ingest.rs src-tauri/src/pipeline/processor.rs src-tauri/src/sidecar/protocol.rs -> PASS after frame-size fix",
         "cargo test --lib --offline -> PASS: 70/70 Rust library tests",
         "cargo check --lib --offline -> PASS",
         "rustfmt --edition 2024 --check src-tauri/src/lib.rs src-tauri/src/pipeline/ingest.rs src-tauri/src/pipeline/processor.rs src-tauri/src/sidecar/protocol.rs -> PASS",
@@ -974,8 +978,9 @@
         "Base scope/task start commit a1e1be8 and integration scope commit e39f3ba; exact approved paths are listed in TASKS.json.",
         "Implementation commit 7deece6 covers 25 mixed-case/Unicode fixtures, reusable parser and bounded resolver, PROCESS_CONTENT IPC, and transactional persistence/ACK ordering.",
         "Permission precheck, RPC without an open SQLite transaction, transactional permission recheck and atomic inbox-plus-candidate persistence are covered by Rust regressions.",
+        "Linus request 34c5c859-3499-4c02-8de7-920437613424 returned PARTIAL (reply e93f679b) for JSON-escaped control characters exceeding the frame cap; fix commit 4e05b21 returns MESSAGE_TOO_LARGE before sending and ACKs duplicate redelivery safely.",
         "Mock fixtures only; no live connector/account/message/credential/network used.",
-        "Linus review request 34c5c859-3499-4c02-8de7-920437613424 is queued; P05-T03 remains IN_PROGRESS pending Linus review then Vera QA."
+        "Linus re-review pending; P05-T03 remains IN_PROGRESS until Linus review then Vera QA."
       ],
       "blocker": null
     },
