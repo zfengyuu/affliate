@@ -34,6 +34,7 @@
     "SQLx migrations 0001–0004 already exist; 0002_queue.sql would duplicate version 2. The approved migration path is 0005_queue.sql; backup/schema tests will advance from version 4.",
     "Ada approved commands.rs only to route cancel_job and reconcile_job through the queue API; no other paths added.",
     "Ada approved src-tauri/src/sidecar/tests.rs only to set status=QUEUED explicitly in the legacy restart fixture; production default remains PENDING_REVIEW.",
+    "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
     "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched."
   ],
   "next_task": null,
