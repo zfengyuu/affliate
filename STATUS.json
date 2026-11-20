@@ -1158,9 +1158,9 @@
       "blocker": null
     },
     "P06-T03": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T19:48:41+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T20:30:19+07:00",
       "commit": "ab184a2",
       "test_results": [
         "corepack pnpm exec vitest run src/pages/groups/index.test.tsx: 11/11 passed",
@@ -1172,8 +1172,8 @@
         "Approved implementation scope remains src/pages/groups/; no new path requested",
         "Implementation commits 0b5cc81, 608e3e4, and ab184a2 change only src/pages/groups/index.tsx and src/pages/groups/index.test.tsx",
         "Search/filter, role display/edit, consent explanation, explicit grant/revoke, keyboard drawer, loading/empty/error states, and account-switch stale-sync regression covered by mocked UI tests",
-        "Grace UX/accessibility PASS in review 36cd0173-9341-4543-8bb2-0628539157ed; Linus code review PASS in 1c29551f-b375-4ca6-ad42-4d7e5663b3d3 after fixing the stale-sync finding; Vera QA pending",
-        "No real account/connector used"
+        "Grace UX/accessibility PASS in review 36cd0173-9341-4543-8bb2-0628539157ed; Linus code review PASS in 1c29551f-b375-4ca6-ad42-4d7e5663b3d3; Vera QA PASS in 9164be1e-d3eb-48f3-a0fe-b47afa6a66ef",
+        "Real sync remains unavailable (CONNECTOR_UNAVAILABLE); mock-only QA used, with no real account/connector"
       ],
       "blocker": null
     },
