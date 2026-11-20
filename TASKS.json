@@ -1358,7 +1358,10 @@
       ],
       "goal": "Rule list + wizard with filters/destinations/review; dry-run route evaluation.",
       "files": [
-        "src/pages/routes/"
+        "src/pages/routes/",
+        "src/app/router.tsx",
+        "src/app/router.test.tsx",
+        "src/pages/page-placeholder.test.tsx"
       ],
       "acceptance": [
         "Cannot save invalid route",
@@ -1372,7 +1375,7 @@
       "phase": "P06",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "User approved exact P06-T04 scope expansion on 2026-11-20: src/app/router.tsx to register the real /routes page, src/app/router.test.tsx to assert route navigation, and src/pages/page-placeholder.test.tsx to exclude /routes from placeholder-only assertions. The typed IPC methods already exist; do not modify src/lib/tauri-client.ts or backend paths. Mock/fixture tests only; no live connector/account."
     },
     {
       "id": "P06-T05",
