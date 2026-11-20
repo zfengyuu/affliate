@@ -977,7 +977,8 @@
       ],
       "goal": "Normalize and store first, ACK after DB commit, unique(account,group,messageId), ignoring bot/self messages.",
       "files": [
-        "src-tauri/src/pipeline/ingest.rs"
+        "src-tauri/src/pipeline/ingest.rs",
+        "src-tauri/src/lib.rs"
       ],
       "acceptance": [
         "Duplicates ignored",
@@ -991,7 +992,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "Approved narrow scope expansion on 2026-11-20: add src-tauri/src/lib.rs only to register the Rust pipeline::ingest module so it compiles and its in-file tests run. Keep implementation and tests in src-tauri/src/pipeline/ingest.rs. Existing source_messages UNIQUE(account_id, group_id, external_message_id) is reused; no migration or other file is authorized. Use mock fixtures only."
     },
     {
       "id": "P05-T02",
