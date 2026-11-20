@@ -1013,14 +1013,25 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T16:49:34+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "commit": "2919d81",
+      "test_results": [
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS 85/85",
+        "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+        "pnpm --filter @bonbon/contracts test -> PASS 8/8",
+        "pnpm test -> PASS 15 files, 133 tests",
+        "pnpm typecheck -> PASS",
+        "pnpm lint -> PASS",
+        "pnpm build -> PASS (non-blocking large-chunk warning)",
+        "pnpm --filter @bonbon/contracts typecheck -> PASS",
+        "pnpm --filter @bonbon/contracts lint -> PASS",
+        "rustfmt --edition 2024 --check src-tauri/src/rules/mod.rs src-tauri/src/lib.rs src-tauri/src/commands.rs -> PASS",
+        "git diff --check -> PASS"
+      ],
       "evidence": [
-        "P05-T04 and P02-T02 dependencies verified DONE by Ada.",
-        "Expanded exact scope approved: src-tauri/src/rules/, packages/contracts/src/routes.ts, src-tauri/src/lib.rs, and src-tauri/src/commands.rs; metadata/report commit precedes source edits.",
-        "Route schema has no source account ID; dry-run integration must resolve one account from current mapping, call the P05-T02 account-scoped guard, and fail closed on zero or multiple matches.",
-        "Ada approved src-tauri/Cargo.toml for time/local-offset and src-tauri/Cargo.lock only if Cargo updates it; scheduled dry-runs fail closed if local offset is unavailable and tests inject a fixed local clock.",
-        "Ada approved packages/contracts/tests/contracts.test.ts only for route-validator regression coverage; metadata is committed before editing that test file."
+        "Implementation commit 2919d81 changes only approved P05-T05 source/test paths.",
+        "Route matrix covers exact endpoints, wildcard rejection, reply/republish semantics, priority specificity/tie-break, filters, cap, approval, quiet-hours, and deterministic dry-run serialization.",
+        "Command integration fixtures prove unresolved and ambiguous source account mappings fail closed, valid exact permission permits preview, and expired permission denies it.",
+        "Mock/temp SQLite only; no live connector/account/message/credential/network. Linus review pending, Vera QA follows after Linus PASS."
       ],
       "blocker": null
     },

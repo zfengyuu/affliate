@@ -5,36 +5,67 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T16:49:34+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "2919d81",
   "acceptance": [
     {
-      "criterion": "Deterministic priority and explicit source/destination matching with no wildcard-all default",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "Deterministic priority; no wildcard-all groups by default",
+      "status": "PASS",
+      "evidence": [
+        "rules::tests::rule_priority_is_specificity_then_stable_route_id",
+        "rules::tests::route_matrix_requires_explicit_groups_and_valid_mode_endpoints"
+      ]
     },
     {
-      "criterion": "REPUBLISH with identical source and destination is denied",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "REPUBLISH with identical source/destination is denied; REPLY is same-group only",
+      "status": "PASS",
+      "evidence": [
+        "Rust route matrix and packages/contracts/tests/contracts.test.ts Route Safety regression"
+      ]
     },
     {
-      "criterion": "Matrix rules tests and deterministic dry-run output",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "Rules matrix and deterministic dry-run output",
+      "status": "PASS",
+      "evidence": [
+        "Rust rule matrix; repeatable DryRunResult serialization; command dry-run integration tests"
+      ]
     },
     {
-      "criterion": "Route processing calls the P05-T02 account-scoped guard and fails closed on ambiguous account mapping",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "Source permission guard and ambiguous account resolution fail closed",
+      "status": "PASS",
+      "evidence": [
+        "commands::tests::dry_run_wires_source_permission_and_fails_closed_on_ambiguous_account_mapping",
+        "commands::tests::dry_run_uses_expiry_guard_and_never_queues_expired_source_consent"
+      ]
+    },
+    {
+      "criterion": "Filters, post cap, quiet-hours, and approval gate are evaluated",
+      "status": "PASS",
+      "evidence": [
+        "rules::tests::exact_source_matching_permission_filters_caps_and_approval_are_fail_closed",
+        "rules::tests::quiet_hours_handle_overnight_and_unknown_local_offset_fails_closed"
+      ]
     }
   ],
-  "tests": [],
+  "tests": [
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS 85/85",
+    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+    "pnpm --filter @bonbon/contracts test -> PASS 8/8",
+    "pnpm test -> PASS 15 files, 133 tests",
+    "pnpm typecheck -> PASS",
+    "pnpm lint -> PASS",
+    "pnpm build -> PASS (non-blocking large-chunk warning)",
+    "pnpm --filter @bonbon/contracts typecheck -> PASS",
+    "pnpm --filter @bonbon/contracts lint -> PASS",
+    "rustfmt --edition 2024 --check src-tauri/src/rules/mod.rs src-tauri/src/lib.rs src-tauri/src/commands.rs -> PASS",
+    "git diff --check -> PASS"
+  ],
   "evidence": [
-    "P05-T04 and P02-T02 dependencies verified DONE by Ada.",
-    "Expanded exact source scope approved and recorded before implementation: src-tauri/src/rules/, packages/contracts/src/routes.ts, src-tauri/src/lib.rs, src-tauri/src/commands.rs.",
-    "Route processing will use unique current account mapping and the P05-T02 permission guard; ambiguous or missing mapping fails closed.",
-    "Ada approved local-offset support in src-tauri/Cargo.toml and src-tauri/Cargo.lock only if updated; quiet-hours tests use an injected clock and unknown offset fails closed.",
-    "Approved test-only addition: packages/contracts/tests/contracts.test.ts, committed in scope metadata before test edits."
+    "Implementation commit 2919d81; changes within approved scope.",
+    "Deterministic order: more required keyword filters first, then route ID ascending; exact group/channel matches only.",
+    "REPUBLISH identical endpoints denied; IN_GROUP_REPLY requires identical endpoints; no wildcard patterns.",
+    "Source permission uses P05-T02 exact account/channel/group guard; zero or multiple account mappings fail closed.",
+    "Quiet-hours use local offset; unavailable offset denies scheduled routes. Tests inject fixed minute values; dry-run has no send side effects.",
+    "No live connector, account, message, credential, or network used."
   ],
   "next_task": null,
   "blocker": null
