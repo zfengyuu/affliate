@@ -1010,9 +1010,9 @@
       "blocker": null
     },
     "P05-T05": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T16:49:34+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T17:19:03+07:00",
       "commit": "2919d81",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS 85/85",
@@ -1032,7 +1032,8 @@
         "Route matrix covers exact endpoints, wildcard rejection, reply/republish semantics, priority specificity/tie-break, filters, cap, approval, quiet-hours, and deterministic dry-run serialization.",
         "Command integration fixtures prove unresolved and ambiguous source account mappings fail closed, valid exact permission permits preview, and expired permission denies it.",
         "Mock/temp SQLite only; no live connector/account/message/credential/network. Linus review PASS (reply e65ce3e8-0f8d-4996-a02a-3465c63188dd).",
-        "Vera QA request queued next; P05-T05 remains IN_PROGRESS pending QA PASS."
+        "Vera QA request b98311ba-0ccf-49c6-bbe2-5971e86131e2 PASS (reply 779699ac-2db1-4eb8-9ede-049d6cf251f7): focused rules tests 5/5, Rust lib 85/85, contracts 8/8, root 133/133, cargo check and scoped rustfmt pass.",
+        "P05-T05 DONE after Linus and Vera PASS."
       ],
       "blocker": null
     },

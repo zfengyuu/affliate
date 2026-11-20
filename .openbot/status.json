@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P05-T05",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-20T16:49:34+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-20T17:19:03+07:00",
   "commit": "2919d81",
   "acceptance": [
     {
@@ -66,7 +66,9 @@
     "Source permission uses P05-T02 exact account/channel/group guard; zero or multiple account mappings fail closed.",
     "Quiet-hours use local offset; unavailable offset denies scheduled routes. Tests inject fixed minute values; dry-run has no send side effects.",
     "No live connector, account, message, credential, or network used.",
-    "Linus review request b1b5c469-fe3c-4dd0-89b0-3ceaefac55b5 PASS (reply e65ce3e8-0f8d-4996-a02a-3465c63188dd); Vera QA is next; task remains IN_PROGRESS until QA PASS."
+    "Linus review request b1b5c469-fe3c-4dd0-89b0-3ceaefac55b5 PASS (reply e65ce3e8-0f8d-4996-a02a-3465c63188dd).",
+    "Vera QA request b98311ba-0ccf-49c6-bbe2-5971e86131e2 PASS (reply 779699ac-2db1-4eb8-9ede-049d6cf251f7); focused tests 5/5, Rust 85/85, contracts 8/8, root 133/133, cargo check and scoped rustfmt PASS.",
+    "P05-T05 DONE after both review gates passed."
   ],
   "next_task": null,
   "blocker": null
