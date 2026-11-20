@@ -12,6 +12,7 @@ export const RPC_OPERATIONS = [
   'SEND_MESSAGE',
   'HEALTH',
   'GET_EPHEMERAL_QR',
+  'PROCESS_CONTENT',
 ] as const;
 
 export type RpcOperation = (typeof RPC_OPERATIONS)[number];

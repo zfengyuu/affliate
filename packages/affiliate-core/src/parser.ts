@@ -219,3 +219,13 @@ export function parseShopeeUrl(input: unknown): ShopeeParseResult {
     attribution_status: UNVERIFIED,
   };
 }
+
+/** Return an origin only for a parser-validated Shopee affiliate redirect. */
+export function getShopeeAffiliateOrigin(input: unknown): string | null {
+  const parsed = parseShopeeUrl(input);
+  if (!parsed.ok || parsed.format !== "AN_REDIR") return null;
+  const wrapper = decodeInputUrl(input);
+  if (!wrapper.ok) return null;
+  const origins = wrapper.url.searchParams.getAll("origin_link");
+  return origins.length === 1 ? origins[0] ?? null : null;
+}

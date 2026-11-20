@@ -3,9 +3,9 @@
 import { convertAffiliateLink } from "./converters/index.ts";
 import { parseShopeeUrl } from "./parser.ts";
 
-const MAX_MESSAGE_LENGTH = 100_000;
+export const MAX_MESSAGE_LENGTH = 100_000;
 const SHOPEE_HOSTS = new Set(["shopee.vn", "www.shopee.vn", "s.shopee.vn"]);
-const URL_TOKEN_PATTERN = /https?:\/\/[^\s<>"'`]+/giu;
+const URL_TOKEN_PATTERN = /https?:\/\/[^\s<>"'`]+|https?%3a%2f%2f[^\s<>"'`]+/giu;
 const TRAILING_PROSE_PUNCTUATION = new Set([
   ".",
   ",",
@@ -72,6 +72,13 @@ interface UrlToken {
   trailingPunctuation: string;
 }
 
+export interface MessageUrlToken {
+  start: number;
+  end: number;
+  originalUrl: string;
+  candidateUrl: string;
+}
+
 function countCharacter(value: string, character: string): number {
   return [...value].filter((part) => part === character).length;
 }
@@ -112,6 +119,16 @@ function scanUrlTokens(text: string): UrlToken[] {
     });
   }
   return tokens;
+}
+
+/** Extract URL token boundaries using the same scanner as the converter preview. */
+export function extractMessageUrlTokens(text: string): MessageUrlToken[] {
+  return scanUrlTokens(text).map(({ start, end, originalUrl, candidateUrl }) => ({
+    start,
+    end,
+    originalUrl,
+    candidateUrl,
+  }));
 }
 
 function isShopeeUrl(input: string): boolean {

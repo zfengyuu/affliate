@@ -69,6 +69,7 @@ impl RpcRequest {
                 | "SEND_MESSAGE"
                 | "HEALTH"
                 | "GET_EPHEMERAL_QR"
+                | "PROCESS_CONTENT"
         ) {
             return Err(ProtocolError::InvalidOperation);
         }
@@ -177,5 +178,35 @@ pub fn contains_secret_field(value: &Value) -> bool {
                 || contains_secret_field(child)
         }),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ProtocolError, RpcRequest};
+    use serde_json::json;
+
+    #[test]
+    fn process_content_rpc_is_allowed_and_frame_bounded() {
+        let request = RpcRequest::new(
+            "PROCESS_CONTENT",
+            Some("mock-account"),
+            Some("MOCK"),
+            json!({ "content": { "kind": "text", "text": "mock message" } }),
+        );
+        let frame = request
+            .encode(256 * 1024)
+            .expect("processor RPC should be allowed");
+        assert!(frame.ends_with(b"\n"));
+        assert!(frame.len() <= 256 * 1024);
+    }
+
+    #[test]
+    fn unknown_processing_operation_fails_closed() {
+        let request = RpcRequest::new("PROCESS_CONTENT_UNSAFE", None, None, json!({}));
+        assert_eq!(
+            request.encode(256 * 1024).unwrap_err(),
+            ProtocolError::InvalidOperation
+        );
     }
 }

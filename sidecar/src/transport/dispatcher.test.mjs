@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { MockChannelAdapter } from '../adapters/mock/mock-adapter.ts';
+import { processMessageContent } from '../../../packages/affiliate-core/src/message-processor.ts';
 import { createRpcDispatcher } from './dispatcher.ts';
 import { parseRequestFrame } from './protocol.ts';
 
@@ -67,9 +68,43 @@ test('dispatches IPC requests to provider-neutral adapter methods with correlate
 });
 
 test('JSONL protocol accepts lifecycle operations exposed by the Tauri API', () => {
-  for (const op of ['CONNECT', 'START_LISTENING', 'GET_CONNECTION_STATE', 'RECONNECT', 'DISCONNECT']) {
+  for (const op of ['CONNECT', 'START_LISTENING', 'GET_CONNECTION_STATE', 'RECONNECT', 'DISCONNECT', 'PROCESS_CONTENT']) {
     assert.equal(parseRequestFrame(JSON.stringify(envelope(op, `cmd-${op}`, 'mock-account-1'))).op, op);
   }
+});
+
+test('PROCESS_CONTENT dispatches through the shared parser and returns safe candidates without an adapter', async () => {
+  const dispatcher = createRpcDispatcher({
+    resolve: () => undefined,
+    processContent: (content) => processMessageContent(content),
+  });
+  const result = await dispatcher(envelope('PROCESS_CONTENT', 'cmd-process', 'mock-account-1', {
+    content: { kind: 'text', text: 'Deal: https://shopee.vn/product-i.501.601?token=synthetic-secret' },
+  }));
+
+  assert.equal(result.status, 'READY');
+  assert.equal(result.product_candidates.length, 1);
+  assert.equal(result.product_candidates[0].canonical_url, 'https://shopee.vn/product-i.501.601');
+  assert.equal(JSON.stringify(result).includes('synthetic-secret'), false);
+  assert.equal('source_url' in result.product_candidates[0], false);
+});
+
+test('PROCESS_CONTENT returns stable diagnostics for unsupported content and stays fail-closed when unwired', async () => {
+  const dispatcher = createRpcDispatcher({
+    resolve: () => undefined,
+    processContent: (content) => processMessageContent(content),
+  });
+  const result = await dispatcher(envelope('PROCESS_CONTENT', 'cmd-unsupported', 'mock-account-1', {
+    content: { kind: 'image' },
+  }));
+  assert.equal(result.status, 'UNSUPPORTED');
+  assert.equal(result.diagnostics[0].code, 'UNSUPPORTED_CONTENT_TYPE');
+
+  const unwired = createRpcDispatcher({ resolve: () => undefined });
+  await assert.rejects(
+    unwired(envelope('PROCESS_CONTENT', 'cmd-unwired', 'mock-account-1', { content: 'text' })),
+    /UNSUPPORTED_OPERATION:PROCESS_CONTENT/,
+  );
 });
 
 test('rejects incomplete sends and unknown account routes without leaking payload values', async () => {

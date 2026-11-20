@@ -11,6 +11,7 @@ export interface RpcAdapterResolver {
   resolve(accountId: string, channel: string | undefined): ChannelAdapter | undefined;
   resolveLifecycleDriver?: (accountId: string, channel: string | undefined) => LifecycleDriver | undefined;
   getEphemeralQr?: (input: { account_id: string; command_id: string }) => Promise<unknown>;
+  processContent?: (input: unknown) => Promise<unknown>;
   onChannelEvent?: AdapterEventHandler;
   lifecycleOptions?: { maxAttempts?: number; retryDelayMs?: number };
 }
@@ -78,6 +79,11 @@ export function createRpcDispatcher(resolver: RpcAdapterResolver): (request: Rpc
     if (request.op === 'GET_EPHEMERAL_QR') {
       if (!resolver.getEphemeralQr) throw new Error('UNSUPPORTED_OPERATION:GET_EPHEMERAL_QR');
       return resolver.getEphemeralQr({ account_id: accountId, command_id: request.id });
+    }
+    if (request.op === 'PROCESS_CONTENT') {
+      requiredChannel(request);
+      if (!resolver.processContent) throw new Error('UNSUPPORTED_OPERATION:PROCESS_CONTENT');
+      return resolver.processContent(request.payload.content);
     }
 
     const adapter = resolveAdapter(accountId, request.channel);

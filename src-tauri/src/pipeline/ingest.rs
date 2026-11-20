@@ -16,6 +16,11 @@ use crate::{
     pipeline::permissions::{
         SourcePermissionReason, check_source_permission, check_source_permission_in_transaction,
     },
+    pipeline::processor::{
+        MessageProcessingResult, ProcessingStatus, ProcessorError, persist_candidates,
+        process_text, source_message_id, unsupported_content_result,
+    },
+    sidecar::SidecarHandle,
 };
 
 const MAX_IDENTIFIER_CHARS: usize = 256;
@@ -64,6 +69,7 @@ pub enum IngestError {
     InvalidInput(&'static str),
     Database(sqlx::Error),
     RetentionPolicy(String),
+    Processor(ProcessorError),
     Acknowledgement(String),
 }
 
@@ -74,6 +80,9 @@ impl fmt::Display for IngestError {
             Self::Database(_) => formatter.write_str("could not persist inbound message"),
             Self::RetentionPolicy(_) => {
                 formatter.write_str("could not read the source-message retention policy")
+            }
+            Self::Processor(_) => {
+                formatter.write_str("could not process the inbound message safely")
             }
             Self::Acknowledgement(_) => {
                 formatter.write_str("message was persisted but its acknowledgement failed")
@@ -86,8 +95,15 @@ impl Error for IngestError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Database(error) => Some(error),
+            Self::Processor(error) => Some(error),
             Self::InvalidInput(_) | Self::RetentionPolicy(_) | Self::Acknowledgement(_) => None,
         }
+    }
+}
+
+impl From<ProcessorError> for IngestError {
+    fn from(error: ProcessorError) -> Self {
+        Self::Processor(error)
     }
 }
 
@@ -123,6 +139,37 @@ pub async fn ingest_then_ack<Ack, AckFuture>(
 where
     Ack: FnOnce() -> AckFuture,
     AckFuture: Future<Output = Result<(), String>>,
+{
+    ingest_then_process_then_ack(
+        pool,
+        event,
+        |_| async {
+            Ok(MessageProcessingResult {
+                status: ProcessingStatus::Ready,
+                product_candidates: Vec::new(),
+                diagnostics: Vec::new(),
+                links_seen: 0,
+            })
+        },
+        acknowledge,
+    )
+    .await
+}
+
+/// The permission precheck and retention cutoff complete before the processor RPC. The write
+/// transaction opens only after that bounded work, rechecks permission, and commits the inbox
+/// row plus all idempotent deal candidates before provider acknowledgement.
+pub async fn ingest_then_process_then_ack<Ack, AckFuture, Process, ProcessFuture>(
+    pool: &SqlitePool,
+    event: IncomingMessage,
+    process: Process,
+    acknowledge: Ack,
+) -> Result<IngestDisposition, IngestError>
+where
+    Ack: FnOnce() -> AckFuture,
+    AckFuture: Future<Output = Result<(), String>>,
+    Process: FnOnce(IncomingMessage) -> ProcessFuture,
+    ProcessFuture: Future<Output = Result<MessageProcessingResult, ProcessorError>>,
 {
     let ignored = if event.sender_is_self {
         Some(IngestDisposition::IgnoredSelf)
@@ -186,6 +233,10 @@ where
         }
     }
 
+    // Validate and normalize first, then resolve URLs without a SQLite write transaction open.
+    let normalized = normalize(event.clone())?;
+    let processed = process(event.clone()).await?;
+
     let mut transaction = pool.begin().await?;
     let permission = check_source_permission_in_transaction(
         &mut transaction,
@@ -203,8 +254,6 @@ where
         ));
     }
 
-    let normalized = normalize(event)?;
-
     let received_at: Option<String> =
         sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?)")
             .bind(&normalized.received_at)
@@ -214,6 +263,7 @@ where
         "received_at must be a valid RFC 3339 timestamp",
     ))?;
 
+    let new_source_message_id = Uuid::new_v4().to_string();
     let result = sqlx::query(
         "INSERT INTO source_messages \
          (id, account_id, group_id, external_message_id, sender_id, sender_name, \
@@ -221,7 +271,7 @@ where
          VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?) \
          ON CONFLICT(account_id, group_id, external_message_id) DO NOTHING",
     )
-    .bind(Uuid::new_v4().to_string())
+    .bind(&new_source_message_id)
     .bind(&normalized.account_id)
     .bind(&normalized.group_id)
     .bind(&normalized.external_message_id)
@@ -233,6 +283,19 @@ where
     .execute(&mut *transaction)
     .await?;
 
+    let source_id = if result.rows_affected() == 0 {
+        source_message_id(
+            &mut transaction,
+            &normalized.account_id,
+            &normalized.group_id,
+            &normalized.external_message_id,
+        )
+        .await?
+    } else {
+        new_source_message_id
+    };
+    persist_candidates(&mut transaction, &source_id, &processed).await?;
+
     let disposition = if result.rows_affected() == 0 {
         IngestDisposition::Duplicate
     } else {
@@ -242,6 +305,35 @@ where
     transaction.commit().await?;
     acknowledge().await.map_err(IngestError::Acknowledgement)?;
     Ok(disposition)
+}
+
+/// Production wrapper that routes text through the shared parser/resolver and emits a stable
+/// diagnostic for unsupported media without invoking the sidecar.
+pub async fn ingest_with_sidecar_then_ack<Ack, AckFuture>(
+    pool: &SqlitePool,
+    event: IncomingMessage,
+    sidecar: &SidecarHandle,
+    acknowledge: Ack,
+) -> Result<IngestDisposition, IngestError>
+where
+    Ack: FnOnce() -> AckFuture,
+    AckFuture: Future<Output = Result<(), String>>,
+{
+    let sidecar = sidecar.clone();
+    ingest_then_process_then_ack(
+        pool,
+        event,
+        move |event| async move {
+            match event.content {
+                MessageContent::Text { text } => {
+                    process_text(&sidecar, &event.account_id, event.channel, &text).await
+                }
+                MessageContent::Unsupported { .. } => Ok(unsupported_content_result()),
+            }
+        },
+        acknowledge,
+    )
+    .await
 }
 
 async fn commit_noop_then_ack<Ack, AckFuture>(
@@ -397,8 +489,20 @@ mod tests {
     };
     use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-    use super::{IncomingMessage, IngestDisposition, IngestError, MessageContent, ingest_then_ack};
-    use crate::{db::repositories::ChannelType, pipeline::permissions::SourcePermissionReason};
+    use super::{
+        IncomingMessage, IngestDisposition, IngestError, MessageContent, ingest_then_ack,
+        ingest_then_process_then_ack,
+    };
+    use crate::{
+        db::repositories::ChannelType,
+        pipeline::{
+            permissions::SourcePermissionReason,
+            processor::{
+                CandidateStatus, MessageProcessingResult, ProcessingStatus, ProcessingWarning,
+                ProcessorError, ProductCandidate, WarningCode,
+            },
+        },
+    };
 
     static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -514,6 +618,56 @@ mod tests {
             .fetch_one(pool)
             .await
             .expect("count durable inbox rows")
+    }
+
+    fn product_candidate(shop_id: &str, item_id: &str) -> ProductCandidate {
+        ProductCandidate {
+            canonical_url: format!("https://shopee.vn/product-i.{shop_id}.{item_id}"),
+            shop_id: shop_id.to_owned(),
+            item_id: item_id.to_owned(),
+            model_id: None,
+            attribution_status: "UNVERIFIED".to_owned(),
+            status: CandidateStatus::Ready,
+            warnings: Vec::new(),
+        }
+    }
+
+    fn needs_review_candidate() -> ProductCandidate {
+        ProductCandidate {
+            canonical_url: "https://shopee.vn/product-i.12.34".to_owned(),
+            shop_id: "12".to_owned(),
+            item_id: "34".to_owned(),
+            model_id: Some("5".to_owned()),
+            attribution_status: "UNVERIFIED".to_owned(),
+            status: CandidateStatus::NeedsReview,
+            warnings: vec![ProcessingWarning {
+                code: WarningCode::VariantSelectionNotPreserved,
+                message: "URL chuẩn hoá không giữ lựa chọn mẫu/SKU; biến thể đã chọn có thể không được bảo toàn.".to_owned(),
+            }],
+        }
+    }
+
+    fn processing_result(product_candidates: Vec<ProductCandidate>) -> MessageProcessingResult {
+        let review = product_candidates
+            .iter()
+            .any(|candidate| candidate.status == CandidateStatus::NeedsReview);
+        MessageProcessingResult {
+            status: if review {
+                ProcessingStatus::NeedsReview
+            } else {
+                ProcessingStatus::Ready
+            },
+            product_candidates,
+            diagnostics: Vec::new(),
+            links_seen: 1,
+        }
+    }
+
+    async fn deal_count(pool: &SqlitePool) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM deals WHERE source_message_id IN (SELECT id FROM source_messages WHERE account_id = 'account-1')")
+            .fetch_one(pool)
+            .await
+            .expect("count persisted fixture deals")
     }
 
     #[test]
@@ -851,6 +1005,173 @@ mod tests {
             assert_eq!(disposition, IngestDisposition::IgnoredRetention);
             assert_eq!(acknowledged.load(Ordering::SeqCst), 1);
             assert_eq!(message_count(&database.pool).await, 0);
+        });
+    }
+
+    #[test]
+    fn processor_rpc_runs_after_permission_precheck_without_a_transaction_and_ack_sees_atomic_deal()
+    {
+        tauri::async_runtime::block_on(async {
+            let mut database = TestDatabase::new().await;
+            database.restrict_to_one_connection().await;
+            let process_pool = database.pool.clone();
+            let ack_pool = database.pool.clone();
+            let result = tokio::time::timeout(
+                Duration::from_secs(2),
+                ingest_then_process_then_ack(
+                    &database.pool,
+                    message("processor-boundary"),
+                    move |event| async move {
+                        let role: String = sqlx::query_scalar(
+                            "SELECT role FROM group_permissions WHERE account_id = ? AND channel = ? AND group_id = ?",
+                        )
+                        .bind(event.account_id)
+                        .bind(event.channel.as_db_value())
+                        .bind(event.group_id)
+                        .fetch_one(&process_pool)
+                        .await?;
+                        assert_eq!(role, "BIDIRECTIONAL");
+                        Ok(processing_result(vec![needs_review_candidate()]))
+                    },
+                    move || async move {
+                        assert_eq!(message_count(&ack_pool).await, 1);
+                        assert_eq!(deal_count(&ack_pool).await, 1);
+                        Ok(())
+                    },
+                ),
+            )
+            .await
+            .expect("processing must not hold the only SQLite connection while awaiting RPC")
+            .expect("persist source and candidate before ACK");
+
+            assert_eq!(result, IngestDisposition::Stored);
+            assert_eq!(message_count(&database.pool).await, 1);
+            assert_eq!(deal_count(&database.pool).await, 1);
+            let row = sqlx::query("SELECT status, variant_warning, affiliate_url FROM deals")
+                .fetch_one(&database.pool)
+                .await
+                .expect("read persisted review candidate");
+            assert_eq!(row.get::<String, _>("status"), "NEEDS_REVIEW");
+            assert!(row.get::<String, _>("variant_warning").contains("SKU"));
+            assert!(row.get::<Option<String>, _>("affiliate_url").is_none());
+        });
+    }
+
+    #[test]
+    fn failed_ack_retry_is_idempotent_and_reconciles_all_candidates() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let event = message("processor-ack-retry");
+            let first = ingest_then_process_then_ack(
+                &database.pool,
+                event.clone(),
+                |_| async { Ok(processing_result(vec![product_candidate("12", "34")])) },
+                || async { Err("simulated ACK loss".to_owned()) },
+            )
+            .await
+            .expect_err("failed provider ACK leaves the committed inbox and first deal");
+            assert!(matches!(first, IngestError::Acknowledgement(_)));
+            assert_eq!(message_count(&database.pool).await, 1);
+            assert_eq!(deal_count(&database.pool).await, 1);
+
+            let ack_pool = database.pool.clone();
+            let retry = ingest_then_process_then_ack(
+                &database.pool,
+                event,
+                |_| async {
+                    Ok(processing_result(vec![
+                        product_candidate("12", "34"),
+                        product_candidate("56", "78"),
+                    ]))
+                },
+                move || async move {
+                    assert_eq!(message_count(&ack_pool).await, 1);
+                    assert_eq!(deal_count(&ack_pool).await, 2);
+                    Ok(())
+                },
+            )
+            .await
+            .expect("retry persists any missing candidate before acknowledging");
+
+            assert_eq!(retry, IngestDisposition::Duplicate);
+            assert_eq!(message_count(&database.pool).await, 1);
+            assert_eq!(deal_count(&database.pool).await, 2);
+            let same_product_count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM deals WHERE canonical_url = 'https://shopee.vn/product-i.12.34'",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .expect("count retry-safe product candidates");
+            assert_eq!(same_product_count, 1);
+        });
+    }
+
+    #[test]
+    fn revocation_during_sidecar_processing_fails_closed_before_inbox_and_deal_commit() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let process_pool = database.pool.clone();
+            let acknowledged = AtomicUsize::new(0);
+            let result = ingest_then_process_then_ack(
+                &database.pool,
+                message("revoked-during-processing"),
+                move |_| async move {
+                    sqlx::query(
+                        "UPDATE group_permissions SET enabled = 0 WHERE id = 'permission-1'",
+                    )
+                    .execute(&process_pool)
+                    .await?;
+                    Ok(processing_result(vec![product_candidate("12", "34")]))
+                },
+                || async {
+                    acknowledged.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .await
+            .expect("revoked event is safely dropped and acknowledged");
+
+            assert_eq!(
+                result,
+                IngestDisposition::IgnoredPermission(SourcePermissionReason::PermissionDisabled)
+            );
+            assert_eq!(acknowledged.load(Ordering::SeqCst), 1);
+            assert_eq!(message_count(&database.pool).await, 0);
+            assert_eq!(deal_count(&database.pool).await, 0);
+        });
+    }
+
+    #[test]
+    fn failed_deal_persistence_rolls_back_inbox_and_never_acknowledges() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            sqlx::query(
+                "CREATE TRIGGER fail_deal_insert BEFORE INSERT ON deals \
+                 BEGIN SELECT RAISE(ABORT, 'mock deal persistence failure'); END",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("install a temporary persistence failure fixture");
+            let acknowledged = AtomicUsize::new(0);
+            let error = ingest_then_process_then_ack(
+                &database.pool,
+                message("atomic-rollback"),
+                |_| async { Ok(processing_result(vec![product_candidate("12", "34")])) },
+                || async {
+                    acknowledged.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .await
+            .expect_err("failed deal persistence must roll back the source row");
+
+            assert!(matches!(
+                error,
+                IngestError::Processor(ProcessorError::Database(_))
+            ));
+            assert_eq!(acknowledged.load(Ordering::SeqCst), 0);
+            assert_eq!(message_count(&database.pool).await, 0);
+            assert_eq!(deal_count(&database.pool).await, 0);
         });
     }
 }

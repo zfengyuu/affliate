@@ -3,6 +3,8 @@ import { WebSocket } from 'ws';
 import QRCode from 'qrcode';
 import { createRpcDispatcher } from '../sidecar/src/transport/dispatcher.js';
 import { runStdioTransport } from '../sidecar/src/transport/stdio.js';
+import { processMessageContent } from '../packages/affiliate-core/src/message-processor.ts';
+import { resolveShopeeShortLink } from '../packages/affiliate-core/src/resolver.ts';
 
 export interface SmokeResult {
   status: 'ok' | 'error';
@@ -69,7 +71,10 @@ async function main() {
 
   try {
     if (args.includes('--ipc-jsonl')) {
-      const dispatcher = createRpcDispatcher({ resolve: () => undefined });
+      const dispatcher = createRpcDispatcher({
+        resolve: () => undefined,
+        processContent: (content) => processMessageContent(content, { resolveShortLink: resolveShopeeShortLink }),
+      });
       await runStdioTransport(dispatcher);
       return;
     }
