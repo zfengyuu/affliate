@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T14:02:02+07:00",
   "finished_at": null,
-  "commit": "43b64f3",
+  "commit": "731ae14",
   "acceptance": [
     {"criterion": "Authorization matches exact account, channel, and group; SOURCE/BIDIRECTIONAL and enabled required", "status": "PASS", "evidence": ["permissions.rs guard binds the exact tuple; Rust ingest/command/repository tests pass"]},
     {"criterion": "Disallowed, revoked, expired, and legacy-without-expiry sources fail closed before content persistence", "status": "PASS", "evidence": ["Ingest guard runs in the write transaction before normalization; NULL expiry and other denial cases tested"]},
@@ -15,7 +15,8 @@
     {"criterion": "Migration, repository, ingest, revocation, retention, and UI regressions covered", "status": "PASS", "evidence": ["Rust library 60/60; focused IPC and Groups UI 16/16; frontend suite 133/133"]}
   ],
   "tests": [
-    "cargo test --lib --offline: PASS 60/60",
+    "cargo test --lib --offline: PASS 61/61",
+    "single-connection ingest deadlock regression: PASS 1/1",
     "cargo check --lib --offline: PASS",
     "rustfmt scoped approved Rust paths: PASS",
     "corepack pnpm test: PASS 133/133",
@@ -27,7 +28,7 @@
     "Dependencies P05-T01 and P04-T07 verified DONE",
     "Ada final scope and P05-T05 route note recorded in TASKS.json; compatibility/test scope commit e63e754",
     "Mock fixtures and temporary SQLite only; no live provider/account/message/credential/network used",
-    "Implementation commit 43b64f3; Linus request 52ded5c6-13ef-4bd7-8939-dcd5047f35ff queued; Vera follows PASS; keep task IN_PROGRESS"
+    "Linus request 52ded5c6-13ef-4bd7-8939-dcd5047f35ff returned PARTIAL (finding f33f3f4e); deadlock fix commit 731ae14; re-review and Vera QA pending; keep task IN_PROGRESS"
   ],
   "next_task": null,
   "blocker": null

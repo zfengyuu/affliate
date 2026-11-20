@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T14:46:51+07:00",
+  "last_updated": "2026-11-20T14:54:13+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -923,9 +923,10 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T14:02:02+07:00",
       "finished_at": null,
-      "commit": "43b64f3",
+      "commit": "731ae14",
       "test_results": [
-        "cargo test --lib --offline -> PASS: 60/60 Rust library tests",
+        "cargo test --lib --offline -> PASS: 61/61 Rust library tests",
+        "cargo test --lib --offline pipeline::ingest::tests::ingest_does_not_reenter_a_one_connection_pool_while_holding_a_transaction -> PASS: 1/1 deadlock regression",
         "cargo check --lib --offline -> PASS",
         "rustfmt --edition 2024 --config skip_children=true --check src/commands.rs src/db/repositories/groups.rs src/lib.rs src/pipeline/ingest.rs src/pipeline/permissions.rs src/backup/store.rs src/db/tests.rs -> PASS",
         "corepack pnpm test -> PASS: 133/133 across 15 files",
@@ -942,7 +943,8 @@
         "Legacy NULL expiry, revoked, expired, disabled, wrong-role, and channel-mismatch cases fail closed before content persistence",
         "Retention uses configured RetentionPolicy.source_messages_days; unsupported content is quarantined; stable ignored reason reaches the Groups UI",
         "Mock fixtures and temporary SQLite only; no live provider/account/message/credential/network used",
-        "Implementation commit 43b64f3; Linus request 52ded5c6-13ef-4bd7-8939-dcd5047f35ff queued; Vera follows PASS; task remains IN_PROGRESS"
+        "Linus request 52ded5c6-13ef-4bd7-8939-dcd5047f35ff returned PARTIAL (finding f33f3f4e); fix commit 731ae14 moves pool reads before the transaction and rechecks permission transactionally",
+        "One-connection timeout regression passes; Linus re-review and Vera QA pending; task remains IN_PROGRESS"
       ],
       "blocker": null
     },
