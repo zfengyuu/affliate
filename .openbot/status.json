@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-20T17:25:36+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "ac7a128",
   "acceptance": [
     {
       "criterion": "Durable per-destination queue with required lifecycle states and transactional lease claims",
@@ -46,6 +46,7 @@
     "Ada approved src-tauri/src/sidecar/tests.rs only to set status=QUEUED explicitly in the legacy restart fixture; production default remains PENDING_REVIEW.",
     "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
     "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched.",
+    "Implementation/evidence commit ac7a128 contains only P05-T06 approved code, tests, and report/status files.",
     "Verification details and acceptance mapping are in .openbot/reports/P05-T06.md; all acceptance checks pass pending independent review gates.",
     "Repository-wide cargo fmt --check still reports only pre-existing formatting in out-of-scope src-tauri/build.rs and src-tauri/src/main.rs; changed Rust files pass scoped formatting."
   ],

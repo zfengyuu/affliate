@@ -1041,7 +1041,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T17:25:36+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "ac7a128",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline -> PASS: 5/5",
         "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 91/91",
@@ -1062,7 +1062,7 @@
         "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
         "Dependencies P05-T05 and P02-T01 are DONE; existing unrelated report edits are preserved.",
         "Queue crash-before/after-provider-ACK, lease, retry, unique-ID, and concurrent-worker acceptance tests pass; migration v5/backup and status IPC tests pass. See .openbot/reports/P05-T06.md.",
-        "P05-T06 remains IN_PROGRESS pending Linus review then Vera QA. No live connector/account/message/credential/network used."
+        "Implementation and evidence commit ac7a128 contains only P05-T06 scoped files. P05-T06 remains IN_PROGRESS pending Linus review then Vera QA. No live connector/account/message/credential/network used."
       ],
       "blocker": null
     },
