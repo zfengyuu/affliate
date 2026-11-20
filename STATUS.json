@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T15:06:28+07:00",
+  "last_updated": "2026-11-20T19:48:41+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1158,12 +1158,16 @@
       "blocker": null
     },
     "P06-T03": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T19:48:41+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Dependencies P04-T07 and P01-T05 verified DONE",
+        "Approved implementation scope remains src/pages/groups/; no new path requested",
+        "Baseline inspection found a card list with per-card editor; searchable DataTable and details drawer are not yet present"
+      ],
       "blocker": null
     },
     "P06-T04": {
