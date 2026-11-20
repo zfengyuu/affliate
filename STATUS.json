@@ -1038,12 +1038,16 @@
       "blocker": null
     },
     "P05-T06": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T17:25:36+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Ada approved exact scope: src-tauri/src/queue/, src-tauri/src/lib.rs (module registration), src-tauri/migrations/0005_queue.sql, src-tauri/src/backup/store.rs, and src-tauri/src/db/tests.rs.",
+        "Migration 0002 is already used; migration 0004 is current. SQLx duplicate version avoided by using 0005_queue.sql; backup validation and migration tests require version 5 updates.",
+        "Dependencies P05-T05 and P02-T01 are DONE; existing unrelated report edits are preserved."
+      ],
       "blocker": null
     },
     "P05-T07": {

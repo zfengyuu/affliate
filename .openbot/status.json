@@ -1,74 +1,38 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P05-T05",
-  "status": "DONE",
-  "started_at": "2026-11-20T16:49:34+07:00",
-  "finished_at": "2026-11-20T17:19:03+07:00",
-  "commit": "2919d81",
+  "task_id": "P05-T06",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-20T17:25:36+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Deterministic priority; no wildcard-all groups by default",
-      "status": "PASS",
-      "evidence": [
-        "rules::tests::rule_priority_is_specificity_then_stable_route_id",
-        "rules::tests::route_matrix_requires_explicit_groups_and_valid_mode_endpoints"
-      ]
+      "criterion": "Durable per-destination queue with required lifecycle states and transactional lease claims",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "REPUBLISH with identical source/destination is denied; REPLY is same-group only",
-      "status": "PASS",
-      "evidence": [
-        "Rust route matrix and packages/contracts/tests/contracts.test.ts Route Safety regression"
-      ]
+      "criterion": "Unknown provider outcome is never retried automatically; expired lease becomes UNKNOWN and needs manual reconciliation",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Rules matrix and deterministic dry-run output",
-      "status": "PASS",
-      "evidence": [
-        "Rust rule matrix; repeatable DryRunResult serialization; command dry-run integration tests"
-      ]
+      "criterion": "Only PENDING_REVIEW can be cancelled; queue IDs are unique",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Source permission guard and ambiguous account resolution fail closed",
-      "status": "PASS",
-      "evidence": [
-        "commands::tests::dry_run_wires_source_permission_and_fails_closed_on_ambiguous_account_mapping",
-        "commands::tests::dry_run_uses_expiry_guard_and_never_queues_expired_source_consent"
-      ]
-    },
-    {
-      "criterion": "Filters, post cap, quiet-hours, and approval gate are evaluated",
-      "status": "PASS",
-      "evidence": [
-        "rules::tests::exact_source_matching_permission_filters_caps_and_approval_are_fail_closed",
-        "rules::tests::quiet_hours_handle_overnight_and_unknown_local_offset_fails_closed"
-      ]
+      "criterion": "Crash-before/after-ACK and concurrent-worker regression coverage",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS 85/85",
-    "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
-    "pnpm --filter @bonbon/contracts test -> PASS 8/8",
-    "pnpm test -> PASS 15 files, 133 tests",
-    "pnpm typecheck -> PASS",
-    "pnpm lint -> PASS",
-    "pnpm build -> PASS (non-blocking large-chunk warning)",
-    "pnpm --filter @bonbon/contracts typecheck -> PASS",
-    "pnpm --filter @bonbon/contracts lint -> PASS",
-    "rustfmt --edition 2024 --check src-tauri/src/rules/mod.rs src-tauri/src/lib.rs src-tauri/src/commands.rs -> PASS",
-    "git diff --check -> PASS"
-  ],
+  "tests": [],
   "evidence": [
-    "Implementation commit 2919d81; changes within approved scope.",
-    "Deterministic order: more required keyword filters first, then route ID ascending; exact group/channel matches only.",
-    "REPUBLISH identical endpoints denied; IN_GROUP_REPLY requires identical endpoints; no wildcard patterns.",
-    "Source permission uses P05-T02 exact account/channel/group guard; zero or multiple account mappings fail closed.",
-    "Quiet-hours use local offset; unavailable offset denies scheduled routes. Tests inject fixed minute values; dry-run has no send side effects.",
-    "No live connector, account, message, credential, or network used.",
-    "Linus review request b1b5c469-fe3c-4dd0-89b0-3ceaefac55b5 PASS (reply e65ce3e8-0f8d-4996-a02a-3465c63188dd).",
-    "Vera QA request b98311ba-0ccf-49c6-bbe2-5971e86131e2 PASS (reply 779699ac-2db1-4eb8-9ede-049d6cf251f7); focused tests 5/5, Rust 85/85, contracts 8/8, root 133/133, cargo check and scoped rustfmt PASS.",
-    "P05-T05 DONE after both review gates passed."
+    "Ada approved exact scope: src-tauri/src/queue/, src-tauri/src/lib.rs (module registration), src-tauri/migrations/0005_queue.sql, src-tauri/src/backup/store.rs, and src-tauri/src/db/tests.rs.",
+    "SQLx migrations 0001–0004 already exist; 0002_queue.sql would duplicate version 2. The approved migration path is 0005_queue.sql; backup/schema tests will advance from version 4.",
+    "Dependencies P05-T05 and P02-T01 are DONE; unrelated historical report edits remain untouched."
   ],
   "next_task": null,
   "blocker": null
