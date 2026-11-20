@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T01:22:36+07:00",
+  "last_updated": "2026-11-20T12:46:30+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -894,12 +894,25 @@
       "blocker": null
     },
     "P05-T01": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-20T12:46:30+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "cargo test --lib pipeline::ingest::tests --offline -> PASS: 5/5 focused ingestion tests",
+        "cargo test --lib --offline -> PASS: 57/57 Rust library tests",
+        "cargo check --lib --offline -> PASS",
+        "rustfmt --edition 2024 --config skip_children=true --check src/lib.rs src/pipeline/ingest.rs -> PASS",
+        "git diff --check -> PASS"
+      ],
+      "evidence": [
+        "Dependencies P02-T01, P04-T02, and P04-T04 verified DONE",
+        "Ada approved src-tauri/src/lib.rs solely for pipeline::ingest registration in TASKS.json commit b5e6fbe",
+        "P04-T06 verified DONE at closure commit 5f784a9",
+        "1000 unique mock events replayed twice; durable row count remained 1000",
+        "ACK failure simulated after commit, database closed/reopened, and replay deduplicated without message loss",
+        "Unsupported fixture stored with quarantine marker; self and bot fixtures acknowledged without persistence"
+      ],
       "blocker": null
     },
     "P05-T02": {

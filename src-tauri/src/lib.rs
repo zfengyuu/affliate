@@ -11,6 +11,11 @@ mod desktop;
 #[cfg(desktop)]
 pub mod groups;
 #[cfg(desktop)]
+pub mod pipeline {
+    #[path = "ingest.rs"]
+    pub mod ingest;
+}
+#[cfg(desktop)]
 pub mod security;
 #[cfg(desktop)]
 pub mod sidecar;

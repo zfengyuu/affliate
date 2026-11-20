@@ -1,34 +1,29 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P04-T06",
-  "status": "BLOCKED",
-  "started_at": "2026-11-20T01:28:40+07:00",
+  "task_id": "P05-T01",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-20T12:46:30+07:00",
   "finished_at": null,
   "commit": null,
   "acceptance": [
-    {
-      "criterion": "QR expiry + refresh + no session leak",
-      "status": "PENDING",
-      "evidence": []
-    },
-    {
-      "criterion": "State updates reliable",
-      "status": "PENDING",
-      "evidence": []
-    },
-    {
-      "criterion": "One-click disconnect and delete session",
-      "status": "PENDING",
-      "evidence": []
-    }
+    {"criterion": "Duplicates ignored", "status": "PASS", "evidence": ["1000 unique fixtures replayed twice; row count remained 1000"]},
+    {"criterion": "No lost messages after app restart", "status": "PASS", "evidence": ["Simulated ACK failure after commit, reopened SQLite, replayed event as duplicate, row remained present"]},
+    {"criterion": "Unsupported content quarantined", "status": "PASS", "evidence": ["Unsupported mock content persisted with quarantine:v1 marker and bounded diagnostic excerpt"]}
   ],
-  "tests": [],
+  "tests": [
+    "cargo test --lib pipeline::ingest::tests --offline -> PASS 5/5",
+    "cargo test --lib --offline -> PASS 57/57",
+    "cargo check --lib --offline -> PASS",
+    "rustfmt --edition 2024 --config skip_children=true --check src/lib.rs src/pipeline/ingest.rs -> PASS",
+    "git diff --check -> PASS"
+  ],
   "evidence": [
-    "Started from branch main at 81fce5609e4894b985ce36c59370673bdd2ecd11; dependencies P04-T05 and P01-T05 are DONE",
-    "Connections navigation exists, but src/app/router.tsx still renders PagePlaceholder for /connections",
-    "User declined scope expansion; no implementation files changed"
+    "Dependencies P02-T01, P04-T02, and P04-T04 verified DONE",
+    "Ada approved src-tauri/src/lib.rs solely for pipeline::ingest registration in TASKS.json commit b5e6fbe",
+    "P04-T06 verified DONE at closure commit 5f784a9",
+    "Implementation and tests are limited to src-tauri/src/pipeline/ingest.rs; lib.rs only registers pipeline::ingest"
   ],
   "next_task": null,
-  "blocker": "User chose to keep the original scope. /connections still renders PagePlaceholder; approval to include src/app/router.tsx and src/app/router.test.tsx is required before implementation can continue."
+  "blocker": null
 }

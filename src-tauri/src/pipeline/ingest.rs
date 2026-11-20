@@ -1,0 +1,536 @@
+//! Durable, idempotent ingestion for inbound channel messages.
+//!
+//! Every accepted event is normalized before it is written. The acknowledgement callback runs
+//! only after the SQLite transaction commits, so a failed ACK can safely be retried as a duplicate.
+//! Unsupported content is retained in `source_messages` with a `quarantine:v1:` content-hash marker
+//! and a bounded diagnostic excerpt; this reuses the existing durable inbox schema.
+
+use std::{error::Error, fmt, future::Future};
+
+use sqlx::SqlitePool;
+use uuid::Uuid;
+
+const MAX_IDENTIFIER_CHARS: usize = 256;
+const MAX_SENDER_NAME_CHARS: usize = 128;
+const MAX_CONTENT_BYTES: usize = 256 * 1024;
+const MAX_EXCERPT_CHARS: usize = 1_000;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct IncomingMessage {
+    pub account_id: String,
+    pub group_id: String,
+    pub external_message_id: String,
+    pub sender_id: String,
+    pub sender_name: Option<String>,
+    pub sender_is_self: bool,
+    pub sender_is_bot: bool,
+    pub received_at: String,
+    pub content: MessageContent,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MessageContent {
+    Text {
+        text: String,
+    },
+    Unsupported {
+        kind: String,
+        excerpt: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum IngestDisposition {
+    Stored,
+    Duplicate,
+    IgnoredSelf,
+    IgnoredBot,
+    Quarantined,
+}
+
+#[derive(Debug)]
+pub enum IngestError {
+    InvalidInput(&'static str),
+    Database(sqlx::Error),
+    Acknowledgement(String),
+}
+
+impl fmt::Display for IngestError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidInput(message) => write!(formatter, "invalid inbound message: {message}"),
+            Self::Database(_) => formatter.write_str("could not persist inbound message"),
+            Self::Acknowledgement(_) => {
+                formatter.write_str("message was persisted but its acknowledgement failed")
+            }
+        }
+    }
+}
+
+impl Error for IngestError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Database(error) => Some(error),
+            Self::InvalidInput(_) | Self::Acknowledgement(_) => None,
+        }
+    }
+}
+
+impl From<sqlx::Error> for IngestError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+#[derive(Debug)]
+struct NormalizedMessage {
+    account_id: String,
+    group_id: String,
+    external_message_id: String,
+    sender_id: String,
+    sender_name: Option<String>,
+    sender_is_self: bool,
+    sender_is_bot: bool,
+    received_at: String,
+    raw_text_excerpt: String,
+    content_hash: String,
+    disposition: IngestDisposition,
+}
+
+/// Normalize, persist, commit, and only then acknowledge one inbound event.
+///
+/// If acknowledgement fails, the committed row remains in the inbox. A provider retry is
+/// recognized by `(account_id, group_id, external_message_id)` and acknowledged after a no-op
+/// transaction, without creating a second row.
+pub async fn ingest_then_ack<Ack, AckFuture>(
+    pool: &SqlitePool,
+    event: IncomingMessage,
+    acknowledge: Ack,
+) -> Result<IngestDisposition, IngestError>
+where
+    Ack: FnOnce() -> AckFuture,
+    AckFuture: Future<Output = Result<(), String>>,
+{
+    let normalized = normalize(event)?;
+    let mut transaction = pool.begin().await?;
+
+    let received_at: Option<String> =
+        sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?)")
+            .bind(&normalized.received_at)
+            .fetch_one(&mut *transaction)
+            .await?;
+    let received_at = received_at.ok_or(IngestError::InvalidInput(
+        "received_at must be a valid RFC 3339 timestamp",
+    ))?;
+
+    let disposition = if normalized.sender_is_self {
+        IngestDisposition::IgnoredSelf
+    } else if normalized.sender_is_bot {
+        IngestDisposition::IgnoredBot
+    } else {
+        let result = sqlx::query(
+            "INSERT INTO source_messages \
+             (id, account_id, group_id, external_message_id, sender_id, sender_name, \
+              sender_is_self, raw_text_excerpt, content_hash, received_at) \
+             VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?) \
+             ON CONFLICT(account_id, group_id, external_message_id) DO NOTHING",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(&normalized.account_id)
+        .bind(&normalized.group_id)
+        .bind(&normalized.external_message_id)
+        .bind(&normalized.sender_id)
+        .bind(&normalized.sender_name)
+        .bind(&normalized.raw_text_excerpt)
+        .bind(&normalized.content_hash)
+        .bind(received_at)
+        .execute(&mut *transaction)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            IngestDisposition::Duplicate
+        } else {
+            normalized.disposition
+        }
+    };
+
+    transaction.commit().await?;
+    acknowledge().await.map_err(IngestError::Acknowledgement)?;
+    Ok(disposition)
+}
+
+fn normalize(event: IncomingMessage) -> Result<NormalizedMessage, IngestError> {
+    let account_id = normalize_identifier(&event.account_id, "account_id")?;
+    let group_id = normalize_identifier(&event.group_id, "group_id")?;
+    let external_message_id = normalize_identifier(&event.external_message_id, "message_id")?;
+    let sender_id = normalize_identifier(&event.sender_id, "sender_id")?;
+    let received_at = event.received_at.trim().to_owned();
+    if received_at.is_empty() || received_at.len() > 64 {
+        return Err(IngestError::InvalidInput(
+            "received_at is missing or too long",
+        ));
+    }
+    let sender_name = event
+        .sender_name
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .map(|name| truncate_chars(&name, MAX_SENDER_NAME_CHARS));
+
+    let (raw_text_excerpt, content_hash, disposition) = match event.content {
+        MessageContent::Text { text } => {
+            let text = normalize_text(&text)?;
+            if text.is_empty() {
+                return Err(IngestError::InvalidInput("text content is empty"));
+            }
+            let hash = stable_hash(text.as_bytes());
+            (
+                truncate_chars(&text, MAX_EXCERPT_CHARS),
+                format!("text:v1:{hash:016x}"),
+                IngestDisposition::Stored,
+            )
+        }
+        MessageContent::Unsupported { kind, excerpt } => {
+            let kind = normalize_content_kind(&kind)?;
+            let excerpt = excerpt
+                .as_deref()
+                .map(normalize_text)
+                .transpose()?
+                .unwrap_or_default();
+            let fingerprint = stable_hash(format!("{kind}\0{excerpt}").as_bytes());
+            let diagnostic = if excerpt.is_empty() {
+                format!("[QUARANTINED:{kind}]")
+            } else {
+                format!("[QUARANTINED:{kind}] {excerpt}")
+            };
+            (
+                truncate_chars(&diagnostic, MAX_EXCERPT_CHARS),
+                format!("quarantine:v1:{kind}:{fingerprint:016x}"),
+                IngestDisposition::Quarantined,
+            )
+        }
+    };
+
+    Ok(NormalizedMessage {
+        account_id,
+        group_id,
+        external_message_id,
+        sender_id,
+        sender_name,
+        sender_is_self: event.sender_is_self,
+        sender_is_bot: event.sender_is_bot,
+        received_at,
+        raw_text_excerpt,
+        content_hash,
+        disposition,
+    })
+}
+
+fn normalize_identifier(value: &str, field: &'static str) -> Result<String, IngestError> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.chars().count() > MAX_IDENTIFIER_CHARS
+        || value.chars().any(char::is_control)
+    {
+        return Err(IngestError::InvalidInput(field));
+    }
+    Ok(value.to_owned())
+}
+
+fn normalize_text(value: &str) -> Result<String, IngestError> {
+    if value.len() > MAX_CONTENT_BYTES {
+        return Err(IngestError::InvalidInput(
+            "content exceeds the 256 KiB limit",
+        ));
+    }
+    Ok(value
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .trim()
+        .to_owned())
+}
+
+fn normalize_content_kind(value: &str) -> Result<String, IngestError> {
+    let value = value.trim().to_ascii_lowercase();
+    if value.is_empty()
+        || value.len() > 96
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._/-+".contains(&byte))
+    {
+        return Err(IngestError::InvalidInput(
+            "unsupported content kind is invalid",
+        ));
+    }
+    Ok(value)
+}
+
+fn truncate_chars(value: &str, limit: usize) -> String {
+    value.chars().take(limit).collect()
+}
+
+/// Stable non-cryptographic fingerprint. It is used for deterministic metadata, not security.
+fn stable_hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        sync::atomic::{AtomicU64, AtomicUsize, Ordering},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    use sqlx::{Row, SqlitePool};
+
+    use super::{IncomingMessage, IngestDisposition, IngestError, MessageContent, ingest_then_ack};
+
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+    struct TemporaryDirectory(PathBuf);
+
+    impl TemporaryDirectory {
+        fn new() -> Self {
+            let parent = std::env::temp_dir().join("bonbon-p05-t01-tests");
+            fs::create_dir_all(&parent).expect("create isolated test parent directory");
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("system clock must be after the Unix epoch")
+                .as_nanos();
+            let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+            let path = parent.join(format!("{}-{nonce}-{id}", std::process::id()));
+            fs::create_dir(&path).expect("create unique test database directory");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TemporaryDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct TestDatabase {
+        pool: SqlitePool,
+        _directory: TemporaryDirectory,
+    }
+
+    impl TestDatabase {
+        async fn new() -> Self {
+            let directory = TemporaryDirectory::new();
+            let pool = crate::db::open_database_at(directory.path())
+                .await
+                .expect("open migrated temporary SQLite database");
+            sqlx::query(
+                "INSERT INTO accounts (id, channel, display_name, status, is_test_account, created_at) \
+                 VALUES ('account-1', 'MOCK', 'P05-T01 test', 'DISCONNECTED', 1, \
+                 '2026-11-20T00:00:00.000Z')",
+            )
+            .execute(&pool)
+            .await
+            .expect("seed mock account for source-message foreign key");
+            Self {
+                pool,
+                _directory: directory,
+            }
+        }
+
+        async fn restart(&mut self) {
+            let directory = self._directory.path().to_path_buf();
+            self.pool.close().await;
+            self.pool = crate::db::open_database_at(&directory)
+                .await
+                .expect("reopen same durable test database after simulated app restart");
+        }
+    }
+
+    fn message(id: impl Into<String>) -> IncomingMessage {
+        IncomingMessage {
+            account_id: "account-1".to_owned(),
+            group_id: "group-1".to_owned(),
+            external_message_id: id.into(),
+            sender_id: "sender-1".to_owned(),
+            sender_name: Some("Mock sender".to_owned()),
+            sender_is_self: false,
+            sender_is_bot: false,
+            received_at: "2026-11-20T08:30:00+07:00".to_owned(),
+            content: MessageContent::Text {
+                text: "hello from fixture".to_owned(),
+            },
+        }
+    }
+
+    async fn message_count(pool: &SqlitePool) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM source_messages WHERE account_id = 'account-1'")
+            .fetch_one(pool)
+            .await
+            .expect("count durable inbox rows")
+    }
+
+    #[test]
+    fn normalization_is_persisted_before_ack_and_duplicate_is_ignored() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let mut event = message(" message-1 ");
+            event.account_id = " account-1 ".to_owned();
+            event.group_id = " group-1 ".to_owned();
+            event.sender_id = " sender-1 ".to_owned();
+            event.received_at = " 2026-11-20T08:30:00+07:00 ".to_owned();
+            event.content = MessageContent::Text {
+                text: "  hello\r\nworld  ".to_owned(),
+            };
+
+            let result = ingest_then_ack(&database.pool, event.clone(), || async {
+                let row = sqlx::query(
+                    "SELECT external_message_id, raw_text_excerpt, received_at, content_hash \
+                     FROM source_messages WHERE account_id = 'account-1'",
+                )
+                .fetch_one(&database.pool)
+                .await
+                .map_err(|error| error.to_string())?;
+                assert_eq!(row.get::<String, _>("external_message_id"), "message-1");
+                assert_eq!(row.get::<String, _>("raw_text_excerpt"), "hello\nworld");
+                assert_eq!(
+                    row.get::<String, _>("received_at"),
+                    "2026-11-20T01:30:00.000Z"
+                );
+                assert!(row.get::<String, _>("content_hash").starts_with("text:v1:"));
+                Ok(())
+            })
+            .await
+            .expect("commit normalized row before acknowledging");
+            assert_eq!(result, IngestDisposition::Stored);
+
+            let duplicate = ingest_then_ack(&database.pool, event, || async { Ok(()) })
+                .await
+                .expect("duplicate event should be acknowledged after no-op commit");
+            assert_eq!(duplicate, IngestDisposition::Duplicate);
+            assert_eq!(message_count(&database.pool).await, 1);
+        });
+    }
+
+    #[test]
+    fn self_and_bot_messages_are_acknowledged_but_never_persisted() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let acknowledged = AtomicUsize::new(0);
+            let mut self_message = message("self-1");
+            self_message.sender_is_self = true;
+            let disposition = ingest_then_ack(&database.pool, self_message, || async {
+                acknowledged.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect("self message should be safely ignored");
+            assert_eq!(disposition, IngestDisposition::IgnoredSelf);
+
+            let mut bot_message = message("bot-1");
+            bot_message.sender_is_bot = true;
+            let disposition = ingest_then_ack(&database.pool, bot_message, || async {
+                acknowledged.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect("bot message should be safely ignored");
+            assert_eq!(disposition, IngestDisposition::IgnoredBot);
+            assert_eq!(acknowledged.load(Ordering::SeqCst), 2);
+            assert_eq!(message_count(&database.pool).await, 0);
+        });
+    }
+
+    #[test]
+    fn unsupported_content_is_quarantined_durably() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let mut event = message("unsupported-1");
+            event.content = MessageContent::Unsupported {
+                kind: " Image/JPEG ".to_owned(),
+                excerpt: Some("mock image payload description".to_owned()),
+            };
+            let disposition = ingest_then_ack(&database.pool, event, || async { Ok(()) })
+                .await
+                .expect("unsupported content should be durably quarantined");
+            assert_eq!(disposition, IngestDisposition::Quarantined);
+
+            let row = sqlx::query(
+                "SELECT raw_text_excerpt, content_hash FROM source_messages \
+                 WHERE external_message_id = 'unsupported-1'",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .expect("read quarantined fixture");
+            assert_eq!(
+                row.get::<String, _>("raw_text_excerpt"),
+                "[QUARANTINED:image/jpeg] mock image payload description"
+            );
+            assert!(
+                row.get::<String, _>("content_hash")
+                    .starts_with("quarantine:v1:image/jpeg:")
+            );
+        });
+    }
+
+    #[test]
+    fn replay_of_one_thousand_events_keeps_exactly_one_row_per_key() {
+        tauri::async_runtime::block_on(async {
+            let database = TestDatabase::new().await;
+            let acknowledgements = AtomicUsize::new(0);
+            for index in 0..1_000 {
+                let event = message(format!("message-{index}"));
+                let disposition = ingest_then_ack(&database.pool, event, || async {
+                    acknowledgements.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                })
+                .await
+                .expect("persist and acknowledge fixture event");
+                assert_eq!(disposition, IngestDisposition::Stored);
+            }
+            assert_eq!(message_count(&database.pool).await, 1_000);
+
+            for index in 0..1_000 {
+                let event = message(format!("message-{index}"));
+                let disposition = ingest_then_ack(&database.pool, event, || async {
+                    acknowledgements.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                })
+                .await
+                .expect("replayed duplicate should be acknowledged");
+                assert_eq!(disposition, IngestDisposition::Duplicate);
+            }
+            assert_eq!(message_count(&database.pool).await, 1_000);
+            assert_eq!(acknowledgements.load(Ordering::SeqCst), 2_000);
+        });
+    }
+
+    #[test]
+    fn restart_after_insert_before_ack_preserves_row_and_replay_is_duplicate() {
+        tauri::async_runtime::block_on(async {
+            let mut database = TestDatabase::new().await;
+            let event = message("restart-boundary-1");
+            let error = ingest_then_ack(&database.pool, event.clone(), || async {
+                Err("simulated process loss before provider ACK".to_owned())
+            })
+            .await
+            .expect_err("failed ACK must be reported after commit");
+            assert!(matches!(error, IngestError::Acknowledgement(_)));
+            assert_eq!(message_count(&database.pool).await, 1);
+
+            database.restart().await;
+            let disposition = ingest_then_ack(&database.pool, event, || async {
+                assert_eq!(message_count(&database.pool).await, 1);
+                Ok(())
+            })
+            .await
+            .expect("replayed event is acknowledged after restart");
+            assert_eq!(disposition, IngestDisposition::Duplicate);
+            assert_eq!(message_count(&database.pool).await, 1);
+        });
+    }
+}
