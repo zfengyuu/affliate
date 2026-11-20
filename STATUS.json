@@ -785,10 +785,10 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-20T01:28:40+07:00",
       "finished_at": null,
-      "commit": "738d60e",
+      "commit": "a4d4164",
       "test_results": [
-        "corepack pnpm exec vitest run src/pages/connections/index.test.tsx src/pages/connections/connection-api.test.ts src/app/router.test.tsx -> 3 files, 22/22 passed",
-        "corepack pnpm test -> 15 files, 130/130 passed",
+        "corepack pnpm exec vitest run src/pages/connections/index.test.tsx src/pages/connections/connection-api.test.ts src/app/router.test.tsx -> 3 files, 23/23 passed",
+        "corepack pnpm test -> 15 files, 131/131 passed",
         "corepack pnpm typecheck -> passed",
         "corepack pnpm lint -> passed",
         "corepack pnpm build -> passed (678.37 kB JS chunk advisory)",
@@ -797,10 +797,12 @@
       "evidence": [
         "Started P04-T06 from branch main at 81fce5609e4894b985ce36c59370673bdd2ecd11; declared dependencies P04-T05 and P01-T05 are DONE",
         "Repository has no AGENTS.md or .claude/skills files; read OPENBOT_INSTRUCTIONS.md and the local vimo-dtools-engineering skill",
-        "Ada recorded approval for src/app/router.tsx and src/app/router.test.tsx in TASKS.json commit bda8904c4ebb1d91f01b02ec68bd44552990713d; user separately approved src/pages/page-placeholder.test.tsx and TASKS.json records that addition",
-        "Implementation commit 738d60e contains only P04-T06 source, approved route tests, report, and P04-T06 status/board changes; unrelated dirty metadata was not staged",
+        "Ada recorded approval for src/app/router.tsx and src/app/router.test.tsx in TASKS.json commit bda8904c4ebb1d91f01b02ec68bd44552990713d; user separately approved src/pages/page-placeholder.test.tsx, recorded in TASKS.json commit a773f9f",
+        "Implementation commits 738d60e and a4d4164 contain only P04-T06 source/tests; report and status commits are scoped; unrelated dirty metadata was not staged",
         "Connections UI implements local account cards, permission acknowledgement for connect/QR/reconnect, lifecycle actions, race-safe state refresh/logs, QR expiry/refresh dialog, and payload redaction; all QR data in tests is mocked",
+        "Linus PARTIAL reply b8a2c72a-89ae-4f22-af16-48c7c381b4fa found saved-session deletion hidden after runtime reset; a4d4164 fixed the condition and added a regression, 23 targeted and 131 full app tests pass",
         "The full app suite, typecheck, lint, and production build passed; see .openbot/reports/P04-T06.md for exact evidence and backend limitation",
+        "Linus re-review is pending; Vera QA remains gated on PASS",
         "Current .openbot/status.json tracks unrelated blocked P05-T01 work and is preserved"
       ],
       "blocker": null
