@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-20T14:57:27+07:00",
+  "last_updated": "2026-11-20T15:00:27+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -920,12 +920,13 @@
       "blocker": null
     },
     "P05-T02": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-20T14:02:02+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-20T15:00:27+07:00",
       "commit": "731ae14",
       "test_results": [
         "cargo test --lib --offline -> PASS: 61/61 Rust library tests",
+        "cargo test --lib --offline pipeline::ingest::tests -> PASS: 8/8 ingest tests",
         "cargo test --lib --offline pipeline::ingest::tests::ingest_does_not_reenter_a_one_connection_pool_while_holding_a_transaction -> PASS: 1/1 deadlock regression",
         "cargo check --lib --offline -> PASS",
         "rustfmt --edition 2024 --config skip_children=true --check src/commands.rs src/db/repositories/groups.rs src/lib.rs src/pipeline/ingest.rs src/pipeline/permissions.rs src/backup/store.rs src/db/tests.rs -> PASS",
@@ -945,7 +946,7 @@
         "Mock fixtures and temporary SQLite only; no live provider/account/message/credential/network used",
         "Linus request 52ded5c6-13ef-4bd7-8939-dcd5047f35ff returned PARTIAL (finding f33f3f4e); fix commit 731ae14 moves pool reads before the transaction and rechecks permission transactionally",
         "One-connection timeout regression passes; Linus re-review request 9816b5a0-a0a3-40f7-94d6-44b200cfd1e3 PASS (reply 68d74129-f3e2-4c33-9953-427b1f82c54b)",
-        "Vera QA request 5d9a3f23-7217-44cc-9e5e-59c476bdb6d3 queued; task remains IN_PROGRESS"
+        "Vera QA request 5d9a3f23-7217-44cc-9e5e-59c476bdb6d3 PASS (reply 8f4d4f9b-0364-4b99-aeb8-a33cc430e76a); all acceptance gates passed; P05-T02 DONE"
       ],
       "blocker": null
     },
