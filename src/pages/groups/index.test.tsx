@@ -248,6 +248,53 @@ describe("GroupsPage", () => {
     expect(tauriClient.listGroups).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores a stale sync result after switching accounts", async () => {
+    const user = userEvent.setup();
+    const accountB = {
+      ...account,
+      id: "mock-account-2",
+      display_name: "Mock account B",
+    };
+    const groupB = {
+      ...discoveredGroup,
+      id: "local-group-row-2",
+      account_id: accountB.id,
+      group_id: "external-group-2",
+      group_name: "Account B group",
+    };
+    let resolveSync: (groups: (typeof discoveredGroup)[]) => void = () =>
+      undefined;
+    tauriClient.listAccounts.mockResolvedValue([account, accountB]);
+    tauriClient.listGroups
+      .mockResolvedValueOnce([discoveredGroup])
+      .mockResolvedValueOnce([groupB]);
+    tauriClient.syncGroups.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSync = resolve;
+      }),
+    );
+    renderDesktopGroups();
+
+    expect(await screen.findByRole("row", { name: /Community/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Làm mới nhóm" }));
+    await waitFor(() =>
+      expect(tauriClient.syncGroups).toHaveBeenCalledWith({
+        account_id: account.id,
+      }),
+    );
+
+    await user.selectOptions(screen.getByLabelText("Tài khoản"), accountB.id);
+    expect(
+      await screen.findByRole("row", { name: /Account B group/ }),
+    ).toBeTruthy();
+
+    await act(async () => resolveSync([discoveredGroup]));
+
+    expect(screen.getByRole("row", { name: /Account B group/ })).toBeTruthy();
+    expect(screen.queryByRole("row", { name: /Community/ })).toBeNull();
+    expect(screen.queryByText(/Đã cập nhật danh sách nhóm/)).toBeNull();
+  });
+
   it("filters rows by group text and source/destination role", async () => {
     const user = userEvent.setup();
     const destinationGroup = {

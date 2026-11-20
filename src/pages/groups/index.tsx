@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createIsoUtcTimestamp } from "@bonbon/contracts";
 import type {
   ChannelAccount,
@@ -406,6 +406,7 @@ export function GroupsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [accountRetry, setAccountRetry] = useState(0);
   const [groupRetry, setGroupRetry] = useState(0);
+  const syncRequestGenerationRef = useRef(0);
   const loadingGroups =
     Boolean(selectedAccountId) && groupsAccountId !== selectedAccountId;
   const visibleGroups = groupsAccountId === selectedAccountId ? groups : [];
@@ -485,13 +486,17 @@ export function GroupsPage() {
 
   async function refreshGroups() {
     if (!selectedAccountId) return;
+    const accountId = selectedAccountId;
+    const requestGeneration = ++syncRequestGenerationRef.current;
     setSyncing(true);
     setSyncError("");
     setStatusMessage("");
     try {
       const result = await tauriClient.syncGroups({
-        account_id: selectedAccountId,
+        account_id: accountId,
       });
+      if (requestGeneration !== syncRequestGenerationRef.current) return;
+      setGroupsAccountId(accountId);
       setGroups(result);
       setDrafts(
         Object.fromEntries(result.map((group) => [group.id, draftFor(group)])),
@@ -501,9 +506,12 @@ export function GroupsPage() {
         "Đã cập nhật danh sách nhóm: " + result.length + " nhóm.",
       );
     } catch (reason) {
+      if (requestGeneration !== syncRequestGenerationRef.current) return;
       setSyncError(errorMessage(reason));
     } finally {
-      setSyncing(false);
+      if (requestGeneration === syncRequestGenerationRef.current) {
+        setSyncing(false);
+      }
     }
   }
 
@@ -647,6 +655,8 @@ export function GroupsPage() {
                   disabled={loadingAccounts || accounts.length === 0}
                   id="group-account"
                   onChange={(event) => {
+                    syncRequestGenerationRef.current += 1;
+                    setSyncing(false);
                     setSyncError("");
                     setGroupLoadError("");
                     setStatusMessage("");
