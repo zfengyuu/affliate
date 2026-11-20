@@ -1063,7 +1063,7 @@
         "Ada approved packages/contracts/src/enums.ts, packages/contracts/tests/contracts.test.ts, src/lib/tauri-client.ts, and src/lib/tauri-client.test.ts to validate the new queue statuses through the IPC client; legacy aliases remain for existing mocks.",
         "Dependencies P05-T05 and P02-T01 are DONE; existing unrelated report edits are preserved.",
         "Queue crash-before/after-provider-ACK, lease, retry, unique-ID, and concurrent-worker acceptance tests pass; migration v5/backup and status IPC tests pass. See .openbot/reports/P05-T06.md.",
-        "Implementation commit ac7a128, initial evidence commit c963388, v4 restore fix 70c17c5, and fix evidence bc7cb76 are task-scoped. Linus re-review PASS (reply 53fd567f-0357-4bb5-a970-d2e73cb9cfa8) closes the v4-backup finding; Vera QA is now requested. P05-T06 remains IN_PROGRESS; no live connector/account/message/credential/network used."
+        "Implementation commit ac7a128, initial evidence commit c963388, v4 restore fix 70c17c5, fix evidence bc7cb76, and Linus-pass metadata 9ad01a0 are task-scoped. Linus re-review PASS (reply 53fd567f-0357-4bb5-a970-d2e73cb9cfa8); Vera QA request 7610ba89-3eaf-42d3-a31a-e5a3ed2a7e1c is queued. P05-T06 remains IN_PROGRESS; no live connector/account/message/credential/network used."
       ],
       "blocker": null
     },
