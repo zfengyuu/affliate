@@ -1111,7 +1111,9 @@
       "goal": "Rules source→destinations mode REPLY/REPUBLISH, filters, cap, schedule, approval, permission; preview evaluation.",
       "files": [
         "src-tauri/src/rules/",
-        "packages/contracts/src/routes.ts"
+        "packages/contracts/src/routes.ts",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/commands.rs"
       ],
       "acceptance": [
         "Deterministic priority",
@@ -1125,7 +1127,7 @@
       "phase": "P05",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "Ada approved initial implementation scope on 2026-11-20: src-tauri/src/rules/ and packages/contracts/src/routes.ts. Keep matching deterministic and deny implicit wildcard-all groups; reject REPUBLISH when source equals destination; provide matrix and dry-run output tests. P05-T02 requires route processing to call the reusable account-scoped source permission guard and fail closed when the current route schema cannot resolve exactly one source account. Repository review found app integration requires src-tauri/src/lib.rs module registration and src-tauri/src/commands.rs dry-run wiring; no source edits outside approved scope until Ada approves these exact additions."
+      "notes": "Ada approved exact expanded scope on 2026-11-20: src-tauri/src/rules/ and packages/contracts/src/routes.ts, plus src-tauri/src/lib.rs for module registration and src-tauri/src/commands.rs for save/dry-run wiring. Deterministic priority; explicit source/destination groups with no wildcard-all default; reject REPUBLISH when source equals destination; matrix and dry-run tests. Route processing must resolve exactly one source account from the current channel/group mapping, call P05-T02 pipeline::permissions::check_source_permission, and fail closed on zero or multiple matches. No route schema/database changes; mock fixtures only, no live accounts/connectors/network."
     },
     {
       "id": "P05-T06",

@@ -1016,11 +1016,11 @@
       "commit": null,
       "test_results": [],
       "evidence": [
-        "P05-T04 and P02-T02 dependencies reported DONE; source edits not started.",
-        "Initial approved scope recorded in TASKS.json: src-tauri/src/rules/ and packages/contracts/src/routes.ts.",
-        "Repository review identified required Tauri integration paths src-tauri/src/lib.rs and src-tauri/src/commands.rs; awaiting exact scope approval before editing those paths."
+        "P05-T04 and P02-T02 dependencies verified DONE by Ada.",
+        "Expanded exact scope approved: src-tauri/src/rules/, packages/contracts/src/routes.ts, src-tauri/src/lib.rs, and src-tauri/src/commands.rs; metadata/report commit precedes source edits.",
+        "Route schema has no source account ID; dry-run integration must resolve one account from current mapping, call the P05-T02 account-scoped guard, and fail closed on zero or multiple matches."
       ],
-      "blocker": "Awaiting Ada decision on adding src-tauri/src/lib.rs (module registration) and src-tauri/src/commands.rs (dry-run/app integration and account-scoped permission guard)."
+      "blocker": null
     },
     "P05-T06": {
       "status": "TODO",

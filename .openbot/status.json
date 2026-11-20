@@ -30,10 +30,10 @@
   ],
   "tests": [],
   "evidence": [
-    "P05-T04 and P02-T02 dependencies reported DONE.",
-    "Initial approved scope: src-tauri/src/rules/ and packages/contracts/src/routes.ts.",
-    "Required Tauri integration additions have been requested before editing."
+    "P05-T04 and P02-T02 dependencies verified DONE by Ada.",
+    "Expanded exact source scope approved and recorded before implementation: src-tauri/src/rules/, packages/contracts/src/routes.ts, src-tauri/src/lib.rs, src-tauri/src/commands.rs.",
+    "Route processing will use unique current account mapping and the P05-T02 permission guard; ambiguous or missing mapping fails closed."
   ],
   "next_task": null,
-  "blocker": "Awaiting Ada approval for src-tauri/src/lib.rs and src-tauri/src/commands.rs."
+  "blocker": null
 }
