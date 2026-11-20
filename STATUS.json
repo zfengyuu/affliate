@@ -1182,13 +1182,21 @@
       "started_at": "2026-11-20T20:35:50+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
+      "test_results": [
+        "corepack pnpm exec vitest run src/pages/routes/index.test.tsx --reporter=dot -> PASS (1 file, 8 tests)",
+        "corepack pnpm test -- --reporter=dot -> PASS (16 files, 149 tests)",
+        "corepack pnpm typecheck -> PASS",
+        "corepack pnpm lint -> PASS",
+        "corepack pnpm build -> PASS (Vite advisory: 712.52 kB JavaScript chunk exceeds 500 kB)",
+        "corepack pnpm exec prettier --check src/pages/routes/index.tsx src/pages/routes/index.test.tsx src/app/router.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx -> PASS; git diff --check -> PASS"
+      ],
       "evidence": [
         "Dependencies P05-T05 and P06-T03 verified DONE",
-        "Original implementation scope is src/pages/routes/; no page directory exists yet",
+        "Implementation is scoped to src/pages/routes/ plus the three user-approved route registration/test paths",
         "Typed list/save/delete/dryRun route client methods already exist; dryRunRoute returns matched/reason/preview/would_queue without sending",
-        "Current /routes registration renders PagePlaceholder; user approved adding src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx",
-        "No typed IPC client or backend changes are needed"
+        "Rule list, edit/create wizard, source/destination and mode validation, default-disabled rule behavior, and include/exclude dry-run are covered by mock fixture tests",
+        "No typed IPC client or backend changes were needed; no real connector, account, or message was used",
+        "Grace UX/accessibility, Linus review, and Vera QA are pending"
       ],
       "blocker": null
     },

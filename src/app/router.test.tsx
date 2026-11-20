@@ -167,6 +167,19 @@ describe("P01-T04 app shell", () => {
     });
   });
 
+  it("P06-T04: renders the route editor at its declared route", async () => {
+    const { router } = renderApp("/routes");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/routes");
+      expect(screen.getByTestId("routes-page")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Quy tắc chuyển tiếp" }),
+      ).toBeTruthy();
+      expect(screen.getByText("Cần ứng dụng desktop")).toBeTruthy();
+    });
+  });
+
   it("P04-T06: renders the Connections UI at its declared route", async () => {
     const { router } = renderApp("/connections");
 

@@ -14,6 +14,7 @@ import { ConverterPage } from "@/pages/converter";
 import { MessageConverterPage } from "@/pages/message-converter";
 import { GroupsPage } from "@/pages/groups";
 import { ConnectionsPage } from "@/pages/connections";
+import { RoutesPage } from "@/pages/routes";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -35,6 +36,8 @@ export const appRoutes: RouteObject[] = [
             <GroupsPage />
           ) : page.path === "/connections" ? (
             <ConnectionsPage />
+          ) : page.path === "/routes" ? (
+            <RoutesPage />
           ) : (
             <PagePlaceholder page={page} />
           ),

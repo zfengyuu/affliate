@@ -25,7 +25,10 @@ describe("mock-backed placeholder screens", () => {
     vi.stubEnv("DEV", true);
 
     for (const page of appPages.filter(
-      (item) => item.path !== "/groups" && item.path !== "/connections",
+      (item) =>
+        item.path !== "/groups" &&
+        item.path !== "/connections" &&
+        item.path !== "/routes",
     )) {
       const { unmount } = renderPage(page.path);
       expect(

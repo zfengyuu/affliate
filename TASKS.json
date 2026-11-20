@@ -1374,8 +1374,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "TODO",
-      "notes": "User approved exact P06-T04 scope expansion on 2026-11-20: src/app/router.tsx to register the real /routes page, src/app/router.test.tsx to assert route navigation, and src/pages/page-placeholder.test.tsx to exclude /routes from placeholder-only assertions. The typed IPC methods already exist; do not modify src/lib/tauri-client.ts or backend paths. Mock/fixture tests only; no live connector/account."
+      "status": "IN_PROGRESS",
+      "notes": "User approved exact P06-T04 scope expansion on 2026-11-20: src/app/router.tsx to register the real /routes page, src/app/router.test.tsx to assert route navigation, and src/pages/page-placeholder.test.tsx to exclude /routes from placeholder-only assertions. The typed IPC methods already exist; do not modify src/lib/tauri-client.ts or backend paths. Mock/fixture tests only; no live connector/account. Implementation is complete; focused 8/8 and app 149/149 tests, typecheck/lint/build/Prettier pass; awaiting Grace UX, Linus review, and Vera QA."
     },
     {
       "id": "P06-T05",
