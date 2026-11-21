@@ -1,46 +1,46 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P07-T01",
-  "status": "DONE",
-  "started_at": "2026-11-21T20:02:27+07:00",
-  "finished_at": "2026-11-21T20:24:00+07:00",
-  "commit": "4d5d056",
+  "task_id": "P06-T11",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-21T20:57:45+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Deterministic tests run offline from fixtures",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P07-T01.md; offline suites pass and CI workflow includes the test commands."
-      ]
+      "criterion": "Typed list/create/update/delete IPC uses the existing AffiliateProfileRepository and validates requests.",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "No hard-coded login data, credentials, or real account identifiers in fixtures",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P07-T01.md; offline suites pass and CI workflow includes the test commands."
-      ]
+      "criterion": "Explicit deal conversion requires an eligible reviewable deal and an enabled validated DRAFT_AN_REDIR profile; conversion uses stored canonical_url.",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "CI executes application and relevant offline test suites",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P07-T01.md; offline suites pass and CI workflow includes the test commands."
-      ]
+      "criterion": "Sidecar conversion reuses affiliate-core; Rust validates exact generated host/path, canonical origin, affiliate ID and sub_id before persistence.",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "affiliate_url and sub_id persist atomically after RPC, with deal/profile state rechecked in the transaction; retries are idempotent and failure writes neither value.",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "Schema v7 keeps legacy/unconverted sub_id NULL and preserves v6 backup restore compatibility; attribution remains UNVERIFIED.",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "No UI changes, network lookup, live resolver/provider/account, credentials, or sends.",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    "Workspace tests PASS: contracts 8/8, sidecar 34/34, affiliate-core 56/56.",
-    "Root UI tests PASS: 17 files, 160/160.",
-    "Clean P07 Rust suite PASS: 110/110 with TAURI_CONFIG externalBin disabled for unit tests.",
-    "Fixture scan, actionlint, Prettier, and diff checks PASS."
-  ],
+  "tests": [],
   "evidence": [
-    "Scope/status commits 88cc6f6/0c6d54a; implementation 4d5d056 and CI overlay fix 332ed41.",
-    "CI configured to execute workspace tests, root pnpm test, and Rust lib tests; sidecar and group-sync tests consume shared fake JSON fixtures.",
-    "Linus review request b4165612-531d-45cf-8178-dd4904ba414f PASS (response d6dcd539-0f06-45ee-9227-128ff4df5de3): recursive fixture credential-field validation, CI coverage, and test-only Tauri overlay verified; no edits or test reruns by reviewer.",
-    "Vera QA request 160a00d5-3513-413d-acb1-0873945d0853 PASS (response 0bd634d3-136b-44a8-8c6f-5cd22837bf6a): scope, fixtures, CI coverage, and clean Rust snapshot 110/110 verified.",
-    "P07-T01 DONE after Linus and Vera PASS. No real accounts or credentials used; no live connector/network calls."
+    "Exact approved scope/dependencies recorded; implementation has not started."
   ],
   "next_task": null,
   "blocker": null

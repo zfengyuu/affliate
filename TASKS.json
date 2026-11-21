@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "created": "2026-11-16",
-  "task_count": 69,
+  "task_count": 70,
   "tasks": [
     {
       "id": "P00-T01",
@@ -1550,6 +1550,53 @@
       "priority": "P0",
       "status": "TODO",
       "notes": ""
+    },
+    {
+      "id": "P06-T11",
+      "title": "Affiliate profiles and generated attribution persistence",
+      "deps": [
+        "P03-T04",
+        "P05-T03",
+        "P06-T05"
+      ],
+      "goal": "Expose affiliate profile CRUD through typed IPC and persist an app-generated draft affiliate URL plus its validated sub_id for an eligible reviewable deal, reusing the offline affiliate-core converter.",
+      "files": [
+        "src-tauri/src/commands.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/sidecar/protocol.rs",
+        "sidecar/src/transport/protocol.ts",
+        "sidecar/src/transport/dispatcher.ts",
+        "sidecar/src/transport/dispatcher.test.mjs",
+        "scripts/build-sidecar.entry.ts",
+        "src-tauri/migrations/0007_deal_sub_id.sql",
+        "src-tauri/src/db/tests.rs",
+        "src-tauri/src/backup/store.rs",
+        "src-tauri/src/backup/tests.rs",
+        "packages/contracts/src/models.ts",
+        "packages/contracts/src/ipc.ts",
+        "packages/contracts/tests/contracts.test.ts",
+        "src/lib/tauri-client.ts",
+        "src/lib/tauri-client.test.ts"
+      ],
+      "acceptance": [
+        "Typed list/create/update/delete IPC uses the existing AffiliateProfileRepository and validates requests.",
+        "Explicit deal conversion requires an eligible reviewable deal and an enabled validated DRAFT_AN_REDIR profile; conversion uses stored canonical_url.",
+        "Sidecar conversion reuses affiliate-core; Rust validates exact generated host/path, canonical origin, affiliate ID and sub_id before persistence.",
+        "affiliate_url and sub_id persist atomically after RPC, with deal/profile state rechecked in the transaction; retries are idempotent and failure writes neither value.",
+        "Schema v7 keeps legacy/unconverted sub_id NULL and preserves v6 backup restore compatibility; attribution remains UNVERIFIED.",
+        "No UI changes, network lookup, live resolver/provider/account, credentials, or sends."
+      ],
+      "tests": [
+        "Mock-only typed profile IPC CRUD and invalid/disabled profile cases.",
+        "Mock sidecar conversion rejects tampered host/path/origin/sub_id without persistence.",
+        "SQLite tests cover eligible/ineligible deal, atomic rollback, concurrent state recheck, idempotent conversion, and NULL legacy rows.",
+        "Fresh schema v7 and v6 backup restore into v7 regression tests.",
+        "Contracts and tauri-client request/response validation tests."
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "IN_PROGRESS",
+      "notes": "Owner: Devon. Exact scope approved by Ada on 2026-11-21; use existing affiliate profile repository. P06-T05 closed at c2d5acb and P05-T03 preserves canonical source URLs only. Do not edit queue/settings UI or add files. Generated sub_id must be extracted only from a verified app-generated allowlisted affiliate URL; never read source/raw query values. No live network/provider/account/send."
     },
     {
       "id": "P07-T01",
