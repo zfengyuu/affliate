@@ -82,7 +82,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P07 — QA & Distribution
 
-- [ ] `P07-T01` **Test harness & fixtures** (P0); deps: P01-T03, P00-T05; status: `IN_PROGRESS` (scope `88cc6f6`/`0c6d54a`; implementation `4d5d056`, fix `332ed41`; workspace 98/98, UI 160/160, clean Rust 110/110; Linus PASS `d6dcd539`; Vera QA pending; mixed dirty P06 Rust failures documented in report)
+- [x] `P07-T01` **Test harness & fixtures** (P0); deps: P01-T03, P00-T05; status: `DONE` (scope `88cc6f6`/`0c6d54a`; implementation `4d5d056`, fix `332ed41`; workspace 98/98, UI 160/160, clean Rust 110/110; Linus PASS `d6dcd539`; Vera QA PASS `0bd634d3`; mixed dirty P06 Rust failures documented in report)
 - [ ] `P07-T02` **End-to-end mock flows** (P0); deps: P05-T08, P05-T09, P06-T05; status: `TODO`
 - [ ] `P07-T03` **Recovery & idempotency stress** (P0); deps: P05-T06, P07-T02; status: `TODO`
 - [ ] `P07-T04` **Security & privacy QA** (P0); deps: P02-T03, P03-T02, P07-T02; status: `TODO`

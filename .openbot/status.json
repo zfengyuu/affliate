@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P07-T01",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-21T20:02:27+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-21T20:24:00+07:00",
   "commit": "4d5d056",
   "acceptance": [
     {
@@ -39,7 +39,8 @@
     "Scope/status commits 88cc6f6/0c6d54a; implementation 4d5d056 and CI overlay fix 332ed41.",
     "CI configured to execute workspace tests, root pnpm test, and Rust lib tests; sidecar and group-sync tests consume shared fake JSON fixtures.",
     "Linus review request b4165612-531d-45cf-8178-dd4904ba414f PASS (response d6dcd539-0f06-45ee-9227-128ff4df5de3): recursive fixture credential-field validation, CI coverage, and test-only Tauri overlay verified; no edits or test reruns by reviewer.",
-    "Vera QA pending after Linus PASS. No real accounts or credentials used; no live connector/network calls."
+    "Vera QA request 160a00d5-3513-413d-acb1-0873945d0853 PASS (response 0bd634d3-136b-44a8-8c6f-5cd22837bf6a): scope, fixtures, CI coverage, and clean Rust snapshot 110/110 verified.",
+    "P07-T01 DONE after Linus and Vera PASS. No real accounts or credentials used; no live connector/network calls."
   ],
   "next_task": null,
   "blocker": null

@@ -1264,9 +1264,9 @@
       "blocker": null
     },
     "P07-T01": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T20:02:27+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-21T20:24:00+07:00",
       "commit": "4d5d056",
       "test_results": [
         "corepack pnpm@11.1.2 -r test -> PASS: contracts 8/8; sidecar 34/34; affiliate-core 56/56 (98 total)",
@@ -1279,7 +1279,8 @@
         "Scope/status commit 88cc6f6; exact CI scope amendment 0c6d54a; implementation 4d5d056 and overlay fix 332ed41.",
         "Shared fixture consumers: sidecar reads fake chat/failure scenarios; Rust group-sync reads paginated group fixture. Parser/contracts/queue/UI suites use deterministic local fixtures and are now run in CI.",
         "Linus review request b4165612-531d-45cf-8178-dd4904ba414f PASS (response d6dcd539-0f06-45ee-9227-128ff4df5de3): recursive fixture credential-field validation, CI coverage, and test-only Tauri overlay verified; no edits or test reruns by reviewer.",
-        "Vera QA pending after Linus PASS. No real account, login data, credentials, connector call, or provider lookup."
+        "Vera QA request 160a00d5-3513-413d-acb1-0873945d0853 PASS (response 0bd634d3-136b-44a8-8c6f-5cd22837bf6a): scope/report, recursive fixture check, CI suite configuration, and clean P07 Rust snapshot 110/110 verified.",
+        "P07-T01 DONE after Linus and Vera PASS. No real account, login data, credentials, connector call, or provider lookup."
       ],
       "blocker": null
     },
