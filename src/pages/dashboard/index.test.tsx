@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import {
@@ -6,6 +6,7 @@ import {
   type ActivityEvent,
   type AppStatusDto,
   type ChannelAccount,
+  type DryRunResultDto,
   type IsoUtcTimestamp,
   type RouteRule,
 } from "@bonbon/contracts";
@@ -90,6 +91,20 @@ const route: RouteRule = {
   created_at: timestamp,
   updated_at: timestamp,
 };
+
+const alternateRoute: RouteRule = {
+  ...route,
+  id: "route-b",
+  name: "Quy tắc thử nghiệm B",
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
 
 const activities: ActivityEvent[] = Array.from({ length: 11 }, (_, index) => ({
   id: `event-${index}`,
@@ -359,6 +374,45 @@ describe("DashboardPage", () => {
     expect(screen.getByText(/1 URL đã nhận diện/)).toBeTruthy();
     expect(tauriClient.listJobs).toHaveBeenCalled();
     expect(tauriClient.dryRunRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards a pending result when refresh removes its selected route", async () => {
+    const user = userEvent.setup();
+    mockDashboard({ routes: [route, alternateRoute] });
+    const staleDryRun = deferred<DryRunResultDto>();
+    tauriClient.dryRunRoute.mockReturnValueOnce(staleDryRun.promise);
+    renderDesktop();
+
+    const input = await screen.findByRole("textbox", { name: "Nội dung mẫu" });
+    await user.type(input, "Nội dung gắn với route A");
+    await user.click(screen.getByRole("button", { name: "Chạy thử" }));
+    await waitFor(() =>
+      expect(tauriClient.dryRunRoute).toHaveBeenCalledTimes(1),
+    );
+
+    tauriClient.listRoutes.mockResolvedValueOnce([alternateRoute]);
+    await user.click(screen.getByRole("button", { name: "Làm mới tổng quan" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("combobox", { name: "Quy tắc" }) as HTMLSelectElement)
+          .value,
+      ).toBe(alternateRoute.id),
+    );
+    expect(screen.queryByText("Quy tắc khớp")).toBeNull();
+
+    await act(async () => {
+      staleDryRun.resolve({
+        matched: true,
+        reason: "Kết quả cũ của route A.",
+        parsed_urls: [],
+        would_queue: true,
+      });
+      await staleDryRun.promise;
+    });
+
+    expect(screen.queryByText("Kết quả cũ của route A.")).toBeNull();
+    expect(screen.queryByText("Quy tắc khớp")).toBeNull();
+    expect(screen.getByRole("button", { name: "Chạy thử" })).toBeTruthy();
   });
 
   it("shows an API error with a retry that reloads local data", async () => {

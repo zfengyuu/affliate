@@ -278,6 +278,14 @@ export function DashboardPage() {
   > | null>(null);
   const loadGeneration = useRef(0);
   const dryRunGeneration = useRef(0);
+  const selectedRouteIdRef = useRef("");
+
+  function invalidateDryRun() {
+    dryRunGeneration.current += 1;
+    setDryRunLoading(false);
+    setDryRunError("");
+    setDryRunResult(null);
+  }
 
   const refresh = useCallback(async () => {
     if (!desktop) {
@@ -295,11 +303,16 @@ export function DashboardPage() {
         data,
         updatedAt: new Date().toISOString(),
       });
-      setSelectedRouteId((current) =>
-        data.routes.some((route) => route.id === current)
-          ? current
-          : (data.routes[0]?.id ?? ""),
-      );
+      const nextRouteId = data.routes.some(
+        (route) => route.id === selectedRouteIdRef.current,
+      )
+        ? selectedRouteIdRef.current
+        : (data.routes[0]?.id ?? "");
+      if (nextRouteId !== selectedRouteIdRef.current) {
+        invalidateDryRun();
+        selectedRouteIdRef.current = nextRouteId;
+      }
+      setSelectedRouteId(nextRouteId);
       setAnnouncement("Đã cập nhật tổng quan từ kho dữ liệu cục bộ.");
     } catch (error) {
       if (generation !== loadGeneration.current) return;
@@ -386,10 +399,7 @@ export function DashboardPage() {
   }
 
   function changeDryRunInput(update: () => void) {
-    dryRunGeneration.current += 1;
-    setDryRunLoading(false);
-    setDryRunError("");
-    setDryRunResult(null);
+    invalidateDryRun();
     update();
   }
 
@@ -805,9 +815,10 @@ export function DashboardPage() {
                         className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         value={selectedRouteId}
                         onChange={(event) =>
-                          changeDryRunInput(() =>
-                            setSelectedRouteId(event.target.value),
-                          )
+                          changeDryRunInput(() => {
+                            selectedRouteIdRef.current = event.target.value;
+                            setSelectedRouteId(event.target.value);
+                          })
                         }
                       >
                         {data.routes.map((route) => (
