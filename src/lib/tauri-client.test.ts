@@ -32,6 +32,61 @@ describe("typed Tauri client", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it("rejects invalid history filters and reversed ranges before IPC", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => true);
+
+    await expect(
+      client.listJobs({ status: "RETRYABLE_FAILED" as never }),
+    ).rejects.toThrow();
+    await expect(client.listJobs({ sub_id: "*" })).rejects.toThrow();
+    await expect(
+      client.listJobs({
+        from: createIsoUtcTimestamp(new Date("2026-11-22T00:00:00Z")),
+        to: createIsoUtcTimestamp(new Date("2026-11-21T00:00:00Z")),
+      }),
+    ).rejects.toThrow();
+    await expect(
+      client.listJobs({ source_channel: "NOT_A_CHANNEL" as never }),
+    ).rejects.toThrow();
+    await expect(
+      client.listJobs({ source_group_id: "same-group" }),
+    ).rejects.toThrow();
+    await expect(
+      client.listJobs({ destination_group_id: "same-destination" }),
+    ).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("accepts history export filters and requires dates for activity exports", async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      csv_path: "/private/exports/history.csv",
+      row_count: 2,
+      truncated: false,
+    });
+    const client = createTauriClient(invoke, () => true);
+
+    await expect(
+      client.exportActivity({
+        kind: "HISTORY",
+        source_account_id: "source-a",
+        route_id: "route-a",
+        sub_id: "campaign_1",
+      }),
+    ).resolves.toMatchObject({ row_count: 2, truncated: false });
+    expect(invoke).toHaveBeenCalledWith(TAURI_COMMANDS.EXPORT_ACTIVITY, {
+      request: {
+        kind: "HISTORY",
+        source_account_id: "source-a",
+        route_id: "route-a",
+        sub_id: "campaign_1",
+      },
+    });
+
+    await expect(client.exportActivity({})).rejects.toThrow();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("requires account-scoped targeting when granting a group permission", async () => {
     const expiresAt = createIsoUtcTimestamp(new Date("2099-01-01T00:00:00Z"));
     const invoke = vi.fn().mockResolvedValue({
@@ -141,6 +196,12 @@ describe("typed Tauri client", () => {
           external_sent_message_id: null,
           created_at: "2026-11-17T00:00:00Z",
           updated_at: "2026-11-17T00:00:00Z",
+          source_channel: "MOCK",
+          source_account_id: "source-account",
+          source_group_id: "source-group",
+          sub_id: null,
+          timeline: [],
+          timeline_truncated: false,
         }),
         () => true,
       );

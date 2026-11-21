@@ -9,7 +9,8 @@ mod types;
 pub use store::{AuditStore, HealthStore};
 pub use types::{
     ActivityEvent, AuditError, AuditQuery, HealthComponent, HealthRecord, HealthStatus,
-    HealthUpdate, NewActivityEvent,
+    HealthUpdate, HistoryDetail, HistoryExport, HistoryFilters, HistoryQuery, HistoryRecord,
+    NewActivityEvent,
 };
 
 #[cfg(test)]

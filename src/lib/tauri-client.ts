@@ -69,6 +69,17 @@ const jobStatus = z.enum([
   "SKIPPED",
   "CANCELLED",
 ]);
+const historyStatus = z.enum([
+  "PENDING_REVIEW",
+  "APPROVED",
+  "QUEUED",
+  "SENDING",
+  "SENT",
+  "FAILED",
+  "UNKNOWN",
+  "SKIPPED",
+  "CANCELLED",
+]);
 const attribution = z.enum([
   "UNVERIFIED",
   "REDIRECT_TESTED",
@@ -80,6 +91,56 @@ const severity = z.enum(["DEBUG", "INFO", "WARN", "ERROR"]);
 const pagination = {
   limit: z.number().int().min(1).max(200).optional(),
   offset: z.number().int().min(0).optional(),
+};
+const historyFilters = {
+  source_account_id: optional(id),
+  source_channel: optional(channel),
+  source_group_id: optional(id),
+  destination_account_id: optional(id),
+  destination_channel: optional(channel),
+  destination_group_id: optional(id),
+  route_id: optional(id),
+  status: historyStatus.optional(),
+  sub_id: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/u)
+    .optional(),
+  from: optional(isoUtc),
+  to: optional(isoUtc),
+};
+const validateHistoryRange = (
+  request: {
+    from?: string;
+    to?: string;
+    source_account_id?: string;
+    source_group_id?: string;
+    destination_account_id?: string;
+    destination_group_id?: string;
+  },
+  context: z.RefinementCtx,
+) => {
+  if (
+    request.from &&
+    request.to &&
+    Date.parse(request.from) > Date.parse(request.to)
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "History date range is reversed",
+    });
+  }
+  if (request.source_group_id && !request.source_account_id) {
+    context.addIssue({
+      code: "custom",
+      message: "Source group filters require a source account",
+    });
+  }
+  if (request.destination_group_id && !request.destination_account_id) {
+    context.addIssue({
+      code: "custom",
+      message: "Destination group filters require a destination account",
+    });
+  }
 };
 const appStatus = z.object({
   schema_version: z.literal(1),
@@ -199,7 +260,7 @@ const job = z.object({
   schedule_timezone: optional(z.string()),
   lease_until: isoUtc.nullable().optional(),
   attempts: z.number().int(),
-  last_error: appError.nullable().optional(),
+  last_error: z.union([appError, z.string()]).nullable().optional(),
   sent_at: isoUtc.nullable().optional(),
   external_sent_message_id: z.string().nullable().optional(),
   created_at: isoUtc,
@@ -211,8 +272,25 @@ const activity = z.object({
   component: z.string(),
   event_type: z.string(),
   message: z.string(),
+  cause: optional(z.string()),
+  phase: optional(z.string()),
+  route_id: optional(id),
+  job_id: optional(id),
+  correlation_id: optional(id),
+  trace_id: optional(id),
   details: optional(z.record(z.string(), z.unknown())),
   created_at: isoUtc,
+});
+const historyRecord = job.extend({
+  source_channel: channel.nullable().optional(),
+  source_account_id: id.nullable().optional(),
+  source_group_id: id.nullable().optional(),
+  sub_id: z.string().nullable(),
+  last_error: z.string().nullable(),
+});
+const historyDetail = historyRecord.extend({
+  timeline: z.array(activity),
+  timeline_truncated: z.boolean(),
 });
 const pageOf = <T extends z.ZodType>(item: T) =>
   z.object({
@@ -357,10 +435,12 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
     allow_publish: z.literal(true),
   }),
   [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: z.object({ id }),
-  [TAURI_COMMANDS.LIST_JOBS]: z.object({
-    ...pagination,
-    status: jobStatus.optional(),
-  }),
+  [TAURI_COMMANDS.LIST_JOBS]: z
+    .object({
+      ...pagination,
+      ...historyFilters,
+    })
+    .superRefine(validateHistoryRange),
   [TAURI_COMMANDS.GET_JOB]: z.object({ id }),
   [TAURI_COMMANDS.RECONCILE_JOB]: z.object({
     id,
@@ -372,7 +452,40 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
     ...pagination,
     severity: severity.optional(),
   }),
-  [TAURI_COMMANDS.EXPORT_ACTIVITY]: z.object({ from: isoUtc, to: isoUtc }),
+  [TAURI_COMMANDS.EXPORT_ACTIVITY]: z
+    .object({
+      kind: z.enum(["ACTIVITY", "HISTORY"]).optional(),
+      ...historyFilters,
+    })
+    .superRefine((request, context) => {
+      validateHistoryRange(request, context);
+      const historyOnly = [
+        "source_account_id",
+        "source_channel",
+        "source_group_id",
+        "destination_account_id",
+        "destination_channel",
+        "destination_group_id",
+        "route_id",
+        "status",
+        "sub_id",
+      ] as const;
+      if (request.kind !== "HISTORY" && (!request.from || !request.to)) {
+        context.addIssue({
+          code: "custom",
+          message: "Activity export requires both dates",
+        });
+      }
+      if (
+        request.kind !== "HISTORY" &&
+        historyOnly.some((key) => request[key] !== undefined)
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "History filters require HISTORY export",
+        });
+      }
+    }),
   [TAURI_COMMANDS.PURGE_DATA]: z.object({
     target: z.enum(["EXPIRED", "ALL_MESSAGES", "ALL_HISTORY"]),
     older_than_days: z.number().int().min(1).max(3650).optional(),
@@ -451,14 +564,15 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
     jobs_queued: z.number().int().positive(),
   }),
   [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: job,
-  [TAURI_COMMANDS.LIST_JOBS]: pageOf(job),
-  [TAURI_COMMANDS.GET_JOB]: job,
+  [TAURI_COMMANDS.LIST_JOBS]: pageOf(historyRecord),
+  [TAURI_COMMANDS.GET_JOB]: historyDetail,
   [TAURI_COMMANDS.RECONCILE_JOB]: job,
   [TAURI_COMMANDS.CANCEL_JOB]: job,
   [TAURI_COMMANDS.LIST_ACTIVITY]: pageOf(activity),
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: z.object({
     csv_path: z.string(),
     row_count: z.number().int().nonnegative(),
+    truncated: z.boolean().optional(),
   }),
   [TAURI_COMMANDS.PURGE_DATA]: z.object({
     rows_deleted: z.number().int().nonnegative(),

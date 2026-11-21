@@ -76,7 +76,7 @@ export interface Job {
   schedule_timezone?: string | null;
   lease_until?: IsoUtcTimestamp | null;
   attempts: number;
-  last_error?: AppError | null;
+  last_error?: AppError | string | null;
   sent_at?: IsoUtcTimestamp | null;
   external_sent_message_id?: string | null;
   created_at: IsoUtcTimestamp;
@@ -161,9 +161,56 @@ export interface ActivityEvent {
   component: string;
   event_type: string;
   message: string;
+  cause?: string | null;
+  phase?: string | null;
+  route_id?: string | null;
+  job_id?: string | null;
+  correlation_id?: string | null;
+  trace_id?: string | null;
   details?: Record<string, unknown>;
   created_at: IsoUtcTimestamp;
 }
+
+/** A queue job enriched with its account-scoped source mapping for the history view. */
+export interface HistoryRecord extends Omit<Job, "last_error"> {
+  source_channel?: ChannelType | null;
+  source_account_id?: string | null;
+  source_group_id?: string | null;
+  sub_id: string | null;
+  last_error: string | null;
+}
+
+/** Job detail includes a bounded chronological timeline sanitized by AuditStore. */
+export interface HistoryDetail extends HistoryRecord {
+  timeline: ActivityEvent[];
+  timeline_truncated: boolean;
+}
+
+export interface HistoryFilters {
+  source_account_id?: string;
+  source_channel?: ChannelType;
+  source_group_id?: string;
+  destination_account_id?: string;
+  destination_channel?: ChannelType;
+  destination_group_id?: string;
+  route_id?: string;
+  status?: JobStatus;
+  sub_id?: string;
+  from?: IsoUtcTimestamp;
+  to?: IsoUtcTimestamp;
+}
+
+/** Current durable queue states; legacy JobStatus aliases are not valid history filters. */
+export type HistoryStatus =
+  | "PENDING_REVIEW"
+  | "APPROVED"
+  | "QUEUED"
+  | "SENDING"
+  | "SENT"
+  | "FAILED"
+  | "UNKNOWN"
+  | "SKIPPED"
+  | "CANCELLED";
 
 /**
  * Shopee affiliate user profile.

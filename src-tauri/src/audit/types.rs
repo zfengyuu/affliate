@@ -115,6 +115,162 @@ pub struct AuditQuery {
     pub page: PageRequest,
 }
 
+/// Exact, optional filters used by the durable history view. Group IDs are always paired with
+/// their account/channel context so equal provider IDs from different accounts stay distinct.
+#[derive(Clone, Debug, Default)]
+pub struct HistoryFilters {
+    pub source_account_id: Option<String>,
+    pub source_channel: Option<String>,
+    pub source_group_id: Option<String>,
+    pub destination_account_id: Option<String>,
+    pub destination_channel: Option<String>,
+    pub destination_group_id: Option<String>,
+    pub route_id: Option<String>,
+    pub status: Option<String>,
+    pub sub_id: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct HistoryQuery {
+    pub filters: HistoryFilters,
+    pub page: PageRequest,
+}
+
+impl HistoryQuery {
+    pub fn new(
+        mut filters: HistoryFilters,
+        limit: Option<u32>,
+        offset: Option<u64>,
+    ) -> Result<Self, AuditError> {
+        for (value, field) in [
+            (filters.source_account_id.as_deref(), "source account ID"),
+            (filters.source_group_id.as_deref(), "source group ID"),
+            (
+                filters.destination_account_id.as_deref(),
+                "destination account ID",
+            ),
+            (
+                filters.destination_group_id.as_deref(),
+                "destination group ID",
+            ),
+            (filters.route_id.as_deref(), "route ID"),
+        ] {
+            if let Some(value) = value {
+                validate_identifier(value, field)?;
+            }
+        }
+        if filters.source_group_id.is_some() && filters.source_account_id.is_none() {
+            return Err(AuditError::InvalidInput(
+                "source group filter requires a source account ID",
+            ));
+        }
+        if filters.destination_group_id.is_some() && filters.destination_account_id.is_none() {
+            return Err(AuditError::InvalidInput(
+                "destination group filter requires a destination account ID",
+            ));
+        }
+        for (value, field) in [
+            (filters.source_channel.as_deref(), "source channel"),
+            (
+                filters.destination_channel.as_deref(),
+                "destination channel",
+            ),
+        ] {
+            if let Some(value) = value {
+                if !["MOCK", "ZALO_PERSONAL", "ZALO_GMF", "TELEGRAM"].contains(&value) {
+                    return Err(AuditError::InvalidInput(field));
+                }
+            }
+        }
+        if let Some(status) = filters.status.as_deref() {
+            if ![
+                "PENDING_REVIEW",
+                "APPROVED",
+                "QUEUED",
+                "SENDING",
+                "SENT",
+                "FAILED",
+                "UNKNOWN",
+                "SKIPPED",
+                "CANCELLED",
+            ]
+            .contains(&status)
+            {
+                return Err(AuditError::InvalidInput("status is unsupported"));
+            }
+        }
+        if let Some(sub_id) = filters.sub_id.as_deref() {
+            if !(1..=64).contains(&sub_id.len())
+                || !sub_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+            {
+                return Err(AuditError::InvalidInput("sub ID is invalid"));
+            }
+        }
+        filters.from = filters
+            .from
+            .as_deref()
+            .map(normalize_utc_timestamp)
+            .transpose()?;
+        filters.to = filters
+            .to
+            .as_deref()
+            .map(normalize_utc_timestamp)
+            .transpose()?;
+        if let (Some(from), Some(to)) = (filters.from.as_deref(), filters.to.as_deref()) {
+            if from > to {
+                return Err(AuditError::InvalidInput("time range is reversed"));
+            }
+        }
+        let page = PageRequest::new(limit, offset)
+            .map_err(|_| AuditError::InvalidInput("page bounds are invalid"))?;
+        Ok(Self { filters, page })
+    }
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct HistoryRecord {
+    pub id: String,
+    pub deal_id: String,
+    pub route_id: String,
+    pub source_channel: Option<String>,
+    pub source_account_id: Option<String>,
+    pub source_group_id: Option<String>,
+    pub destination_channel: String,
+    pub destination_account_id: String,
+    pub destination_group_id: String,
+    pub status: String,
+    pub sub_id: Option<String>,
+    pub payload_text: String,
+    pub last_error: Option<String>,
+    pub scheduled_at: Option<String>,
+    pub schedule_timezone: Option<String>,
+    pub lease_until: Option<String>,
+    pub sent_at: Option<String>,
+    pub external_sent_message_id: Option<String>,
+    pub attempts: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct HistoryDetail {
+    #[serde(flatten)]
+    pub job: HistoryRecord,
+    pub timeline: Vec<ActivityEvent>,
+    pub timeline_truncated: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct HistoryExport {
+    pub items: Vec<HistoryRecord>,
+    pub total: u64,
+    pub truncated: bool,
+}
+
 impl AuditQuery {
     pub fn new(
         route_id: Option<String>,

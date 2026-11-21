@@ -6,9 +6,11 @@
 
 use std::{error::Error, fmt};
 
-use sqlx::{Row, Sqlite, SqlitePool, sqlite::SqliteRow};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use sqlx::{sqlite::SqliteRow, Row, Sqlite, SqlitePool, Transaction};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use uuid::Uuid;
+
+use crate::db::audit::{AuditError, AuditStore, NewActivityEvent};
 
 const MAX_LEASE_TTL_MS: i64 = 15 * 60 * 1_000;
 
@@ -160,6 +162,110 @@ pub enum ManualResolution {
     ConfirmedNotSent { reason: String },
 }
 
+/// Records one status transition in the same SQLite transaction as the job update. Details are
+/// intentionally limited to the AuditStore allowlist; provider payloads and raw errors stay out.
+pub(super) async fn record_job_transition_tx(
+    transaction: &mut Transaction<'_, Sqlite>,
+    job_id: &str,
+    from: &str,
+    to: &str,
+    created_at: &str,
+    cause: &str,
+    phase: &str,
+) -> Result<(), QueueError> {
+    let route_id: Option<String> = sqlx::query_scalar("SELECT route_id FROM jobs WHERE id=?")
+        .bind(job_id)
+        .fetch_optional(&mut **transaction)
+        .await?;
+    let route_id = route_id.ok_or(QueueError::NotFound)?;
+    let severity = if matches!(to, "FAILED" | "UNKNOWN") {
+        "WARN"
+    } else {
+        "INFO"
+    };
+    let event = NewActivityEvent {
+        id: Uuid::new_v4().to_string(),
+        severity: severity.to_owned(),
+        component: "QUEUE".to_owned(),
+        event_type: "JOB_STATUS_TRANSITION".to_owned(),
+        message: format!("Job status changed from {from} to {to}"),
+        cause: Some(cause.to_owned()),
+        phase: Some(phase.to_owned()),
+        route_id: Some(route_id),
+        job_id: Some(job_id.to_owned()),
+        correlation_id: Some(job_id.to_owned()),
+        trace_id: None,
+        details: Some(serde_json::json!({"outcome": from, "status": to})),
+        created_at: created_at.to_owned(),
+    };
+    AuditStore::append_in_transaction(transaction, event)
+        .await
+        .map(|_| ())
+        .map_err(|error| match error {
+            AuditError::Database(error) => QueueError::from(error),
+            AuditError::InvalidInput(_) => QueueError::InvalidInput,
+        })
+}
+
+pub(super) async fn record_job_event_tx(
+    transaction: &mut Transaction<'_, Sqlite>,
+    job_id: &str,
+    event_type: &str,
+    message: &str,
+    cause: &str,
+    phase: &str,
+    severity: &str,
+    created_at: &str,
+) -> Result<(), QueueError> {
+    let details = sqlx::query_as::<_, (String, String, String, String, Option<String>)>(
+        "SELECT route_id,destination_channel,destination_account_id,destination_group_id, \
+         external_sent_message_id FROM jobs WHERE id=?",
+    )
+    .bind(job_id)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let (
+        route_id,
+        destination_channel,
+        destination_account_id,
+        destination_group_id,
+        external_message_id,
+    ) = details.ok_or(QueueError::NotFound)?;
+    let details = if event_type == "DESTINATION_ACK" {
+        serde_json::json!({
+            "outcome": cause,
+            "destination_channel": destination_channel,
+            "destination_account_id": destination_account_id,
+            "destination_group_id": destination_group_id,
+            "external_message_id": external_message_id,
+        })
+    } else {
+        serde_json::json!({"outcome": cause})
+    };
+    let event = NewActivityEvent {
+        id: Uuid::new_v4().to_string(),
+        severity: severity.to_owned(),
+        component: "QUEUE".to_owned(),
+        event_type: event_type.to_owned(),
+        message: message.to_owned(),
+        cause: Some(cause.to_owned()),
+        phase: Some(phase.to_owned()),
+        route_id: Some(route_id),
+        job_id: Some(job_id.to_owned()),
+        correlation_id: Some(job_id.to_owned()),
+        trace_id: None,
+        details: Some(details),
+        created_at: created_at.to_owned(),
+    };
+    AuditStore::append_in_transaction(transaction, event)
+        .await
+        .map(|_| ())
+        .map_err(|error| match error {
+            AuditError::Database(error) => QueueError::from(error),
+            AuditError::InvalidInput(_) => QueueError::InvalidInput,
+        })
+}
+
 /// Inserts a review item durably. The primary key is caller supplied so retries can reuse the
 /// same ID and fail closed instead of silently creating a second destination send.
 pub async fn create_pending_job(
@@ -191,6 +297,16 @@ pub async fn create_pending_job(
     .bind(&now)
     .execute(&mut *transaction)
     .await?;
+    record_job_transition_tx(
+        &mut transaction,
+        &input.id,
+        "CREATED",
+        QueueState::PendingReview.as_str(),
+        &now,
+        "job_created",
+        "creation",
+    )
+    .await?;
     let job = load_job_tx(&mut transaction, &input.id).await?;
     transaction.commit().await?;
     Ok(job)
@@ -217,6 +333,8 @@ pub async fn approve_pending_job(
         QueueState::PendingReview,
         QueueState::Approved,
         now_ms,
+        "review_approved",
+        "review",
     )
     .await
 }
@@ -226,7 +344,16 @@ pub async fn enqueue_approved_job(
     id: &str,
     now_ms: i64,
 ) -> Result<QueueJob, QueueError> {
-    transition(pool, id, QueueState::Approved, QueueState::Queued, now_ms).await
+    transition(
+        pool,
+        id,
+        QueueState::Approved,
+        QueueState::Queued,
+        now_ms,
+        "approved_for_queue",
+        "queue",
+    )
+    .await
 }
 
 /// Approves and queues every pending destination for a deal in one transaction.
@@ -281,6 +408,16 @@ pub async fn approve_deal_jobs(
         if approved.rows_affected() != 1 {
             return Err(QueueError::Conflict);
         }
+        record_job_transition_tx(
+            &mut transaction,
+            job_id,
+            QueueState::PendingReview.as_str(),
+            QueueState::Approved.as_str(),
+            &now,
+            "review_approved",
+            "review",
+        )
+        .await?;
 
         let queued = sqlx::query(
             "UPDATE jobs SET status = 'QUEUED', scheduled_at = ?, schedule_timezone = ?, updated_at = ? \
@@ -295,6 +432,16 @@ pub async fn approve_deal_jobs(
         if queued.rows_affected() != 1 {
             return Err(QueueError::Conflict);
         }
+        record_job_transition_tx(
+            &mut transaction,
+            job_id,
+            QueueState::Approved.as_str(),
+            QueueState::Queued.as_str(),
+            &now,
+            "approved_for_queue",
+            "queue",
+        )
+        .await?;
     }
 
     let deal_update = sqlx::query(
@@ -319,6 +466,12 @@ pub async fn skip_deal_jobs(
     validate_id(deal_id)?;
     let now = format_timestamp(now_ms)?;
     let mut transaction = pool.begin().await?;
+    let job_ids = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM jobs WHERE deal_id=? AND status='PENDING_REVIEW' ORDER BY id",
+    )
+    .bind(deal_id)
+    .fetch_all(&mut *transaction)
+    .await?;
     let result = sqlx::query(
         "UPDATE jobs SET status = 'SKIPPED', updated_at = ? WHERE deal_id = ? AND status = 'PENDING_REVIEW'",
     )
@@ -338,6 +491,18 @@ pub async fn skip_deal_jobs(
     .await?;
     if deal.rows_affected() != 1 {
         return Err(QueueError::Conflict);
+    }
+    for job_id in &job_ids {
+        record_job_transition_tx(
+            &mut transaction,
+            job_id,
+            QueueState::PendingReview.as_str(),
+            QueueState::Skipped.as_str(),
+            &now,
+            "review_skipped",
+            "review",
+        )
+        .await?;
     }
     transaction.commit().await?;
     Ok(())
@@ -365,6 +530,13 @@ pub async fn undo_skipped_deal(
     if deal.rows_affected() != 1 {
         return Err(QueueError::Conflict);
     }
+    let job_ids = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM jobs WHERE deal_id=? AND status='SKIPPED' AND updated_at=? ORDER BY id",
+    )
+    .bind(deal_id)
+    .bind(expected_updated_at)
+    .fetch_all(&mut *transaction)
+    .await?;
     let jobs = sqlx::query(
         "UPDATE jobs SET status = 'PENDING_REVIEW', updated_at = ? \
          WHERE deal_id = ? AND status = 'SKIPPED' AND updated_at = ?",
@@ -376,6 +548,18 @@ pub async fn undo_skipped_deal(
     .await?;
     if jobs.rows_affected() == 0 {
         return Err(QueueError::Conflict);
+    }
+    for job_id in &job_ids {
+        record_job_transition_tx(
+            &mut transaction,
+            job_id,
+            QueueState::Skipped.as_str(),
+            QueueState::PendingReview.as_str(),
+            &now,
+            "skip_reverted",
+            "review",
+        )
+        .await?;
     }
     transaction.commit().await?;
     Ok(())
@@ -417,6 +601,16 @@ pub async fn simulate_mock_send(
     if result.rows_affected() == 0 {
         return Err(current_transition_error(&mut transaction, id).await?);
     }
+    record_job_transition_tx(
+        &mut transaction,
+        id,
+        QueueState::Queued.as_str(),
+        QueueState::Sent.as_str(),
+        &now,
+        "mock_send_completed",
+        "send",
+    )
+    .await?;
     let job = load_job_tx(&mut transaction, id).await?;
     transaction.commit().await?;
     Ok(job)
@@ -434,6 +628,8 @@ pub async fn cancel_pending_job(
         QueueState::PendingReview,
         QueueState::Cancelled,
         now_ms,
+        "user_cancelled",
+        "review",
     )
     .await
 }
@@ -469,6 +665,19 @@ pub async fn claim_next(
     .bind(&now)
     .fetch_optional(&mut *transaction)
     .await?;
+    if let Some(row) = row.as_ref() {
+        let job_id: String = row.try_get("id")?;
+        record_job_transition_tx(
+            &mut transaction,
+            &job_id,
+            QueueState::Queued.as_str(),
+            QueueState::Sending.as_str(),
+            &now,
+            "send_lease_claimed",
+            "lease",
+        )
+        .await?;
+    }
     transaction.commit().await?;
     row.map(|row| {
         Ok(QueueLease {
@@ -530,7 +739,16 @@ pub async fn retry_confirmed_failure(
     id: &str,
     now_ms: i64,
 ) -> Result<QueueJob, QueueError> {
-    transition(pool, id, QueueState::Failed, QueueState::Queued, now_ms).await
+    transition(
+        pool,
+        id,
+        QueueState::Failed,
+        QueueState::Queued,
+        now_ms,
+        "confirmed_failure_retry",
+        "recovery",
+    )
+    .await
 }
 
 /// Converts expired sends to UNKNOWN and discards the expired lease token. Nothing in UNKNOWN
@@ -538,6 +756,12 @@ pub async fn retry_confirmed_failure(
 pub async fn expire_leases(pool: &SqlitePool, now_ms: i64) -> Result<u64, QueueError> {
     let now = format_timestamp(now_ms)?;
     let mut transaction = pool.begin().await?;
+    let expired_ids = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM jobs WHERE status='SENDING' AND lease_until_ms <= ? ORDER BY id",
+    )
+    .bind(now_ms)
+    .fetch_all(&mut *transaction)
+    .await?;
     let result = sqlx::query(
         "UPDATE jobs SET status = 'UNKNOWN', lease_until = NULL, lease_until_ms = NULL, lease_token = NULL, \
          last_error = 'Lease expired; delivery outcome requires manual reconciliation', updated_at = ? \
@@ -547,6 +771,18 @@ pub async fn expire_leases(pool: &SqlitePool, now_ms: i64) -> Result<u64, QueueE
     .bind(now_ms)
     .execute(&mut *transaction)
     .await?;
+    for job_id in &expired_ids {
+        record_job_transition_tx(
+            &mut transaction,
+            job_id,
+            QueueState::Sending.as_str(),
+            QueueState::Unknown.as_str(),
+            &now,
+            "lease_expired",
+            "recovery",
+        )
+        .await?;
+    }
     transaction.commit().await?;
     Ok(result.rows_affected())
 }
@@ -562,6 +798,14 @@ pub async fn reconcile_unknown(
     validate_id(id)?;
     let now = format_timestamp(now_ms)?;
     let mut transaction = pool.begin().await?;
+    let (next_status, cause) = match resolution {
+        ManualResolution::ConfirmedSent { .. } => {
+            (QueueState::Sent.as_str(), "operator_confirmed_sent")
+        }
+        ManualResolution::ConfirmedNotSent { .. } => {
+            (QueueState::Failed.as_str(), "operator_confirmed_not_sent")
+        }
+    };
     let result = match resolution {
         ManualResolution::ConfirmedSent {
             external_message_id,
@@ -598,6 +842,16 @@ pub async fn reconcile_unknown(
     if result.rows_affected() == 0 {
         return Err(current_transition_error(&mut transaction, id).await?);
     }
+    record_job_transition_tx(
+        &mut transaction,
+        id,
+        QueueState::Unknown.as_str(),
+        next_status,
+        &now,
+        cause,
+        "reconciliation",
+    )
+    .await?;
     let job = load_job_tx(&mut transaction, id).await?;
     transaction.commit().await?;
     Ok(job)
@@ -658,23 +912,37 @@ async fn update_leased_job(
             QueueError::NotFound
         });
     }
+    let next_status = if is_sent {
+        QueueState::Sent
+    } else {
+        QueueState::Failed
+    };
+    record_job_transition_tx(
+        &mut transaction,
+        id,
+        QueueState::Sending.as_str(),
+        next_status.as_str(),
+        &now,
+        if is_sent {
+            "provider_acknowledged"
+        } else {
+            "provider_confirmed_failure"
+        },
+        "send",
+    )
+    .await?;
     let job = load_job_tx(&mut transaction, id).await?;
     if is_sent {
-        let details = serde_json::json!({
-            "job_id": job.id,
-            "destination_channel": job.destination_channel,
-            "destination_account_id": job.destination_account_id,
-            "destination_group_id": job.destination_group_id,
-            "external_message_id": job.external_sent_message_id,
-        });
-        sqlx::query(
-            "INSERT INTO activity_events(id, severity, component, event_type, message, details, created_at) \
-             VALUES(?, 'INFO', 'queue.sender', 'DESTINATION_ACK', 'Provider acknowledged destination send', ?, ?)",
+        record_job_event_tx(
+            &mut transaction,
+            id,
+            "DESTINATION_ACK",
+            "Provider acknowledged destination send",
+            "provider_acknowledged",
+            "send",
+            "INFO",
+            &now,
         )
-        .bind(Uuid::new_v4().to_string())
-        .bind(serde_json::to_string(&details).map_err(|_| QueueError::InvalidInput)?)
-        .bind(&now)
-        .execute(&mut *transaction)
         .await?;
     }
     transaction.commit().await?;
@@ -687,6 +955,8 @@ async fn transition(
     expected: QueueState,
     next: QueueState,
     now_ms: i64,
+    cause: &str,
+    phase: &str,
 ) -> Result<QueueJob, QueueError> {
     validate_id(id)?;
     let now = format_timestamp(now_ms)?;
@@ -702,6 +972,16 @@ async fn transition(
     if result.rows_affected() == 0 {
         return Err(current_transition_error(&mut transaction, id).await?);
     }
+    record_job_transition_tx(
+        &mut transaction,
+        id,
+        expected.as_str(),
+        next.as_str(),
+        &now,
+        cause,
+        phase,
+    )
+    .await?;
     let job = load_job_tx(&mut transaction, id).await?;
     transaction.commit().await?;
     Ok(job)
@@ -784,12 +1064,13 @@ mod tests;
 mod p06_t05_queue_tests {
     use std::{fs, path::PathBuf};
 
-    use sqlx::{SqlitePool, query_scalar};
+    use sqlx::{query_scalar, SqlitePool};
     use uuid::Uuid;
 
     use super::{
-        QueueError, QueueState, approve_deal_jobs, create_pending_job, get_job, simulate_mock_send,
-        skip_deal_jobs, undo_skipped_deal,
+        approve_deal_jobs, cancel_pending_job, claim_next, create_pending_job, expire_leases,
+        get_job, mark_sent, reconcile_unknown, retry_confirmed_failure, simulate_mock_send,
+        skip_deal_jobs, undo_skipped_deal, ManualResolution, QueueError, QueueState,
     };
 
     struct Fixture {
@@ -951,5 +1232,136 @@ mod p06_t05_queue_tests {
             simulate_mock_send(&fixture.pool, "job-a", 3_000).await,
             Err(QueueError::InvalidInput)
         ));
+    }
+
+    #[tokio::test]
+    async fn every_durable_job_transition_has_a_correlated_audit_event() {
+        let review = fixture().await;
+        let fixture = fixture().await;
+        approve_deal_jobs(&fixture.pool, "deal-fixture", None, 2_000)
+            .await
+            .expect("approve and queue both local destinations");
+
+        let first = claim_next(&fixture.pool, 3_000, 5_000)
+            .await
+            .expect("claim first fixture job")
+            .expect("one queued job is eligible");
+        mark_sent(
+            &fixture.pool,
+            &first.job.id,
+            &first.token,
+            Some("mock-message-a"),
+            4_000,
+        )
+        .await
+        .expect("record acknowledged fixture send");
+
+        let second = claim_next(&fixture.pool, 5_000, 5_000)
+            .await
+            .expect("claim second fixture job")
+            .expect("the other queued job remains eligible");
+        assert_eq!(expire_leases(&fixture.pool, 10_000).await.unwrap(), 1);
+        reconcile_unknown(
+            &fixture.pool,
+            &second.job.id,
+            &ManualResolution::ConfirmedNotSent {
+                reason: "operator confirmed no delivery".to_owned(),
+            },
+            11_000,
+        )
+        .await
+        .expect("record manual failure reconciliation");
+        retry_confirmed_failure(&fixture.pool, &second.job.id, 12_000)
+            .await
+            .expect("record explicit retry transition");
+
+        let first_transitions: Vec<(String, String)> = sqlx::query_as(
+            "SELECT json_extract(details,'$.outcome'),json_extract(details,'$.status') \
+             FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' AND job_id='job-a' \
+             ORDER BY rowid",
+        )
+        .fetch_all(&fixture.pool)
+        .await
+        .expect("read first job transition audit");
+        assert_eq!(
+            first_transitions,
+            [
+                ("CREATED".to_owned(), "PENDING_REVIEW".to_owned()),
+                ("PENDING_REVIEW".to_owned(), "APPROVED".to_owned()),
+                ("APPROVED".to_owned(), "QUEUED".to_owned()),
+                ("QUEUED".to_owned(), "SENDING".to_owned()),
+                ("SENDING".to_owned(), "SENT".to_owned()),
+            ]
+        );
+
+        let second_transitions: Vec<(String, String)> = sqlx::query_as(
+            "SELECT json_extract(details,'$.outcome'),json_extract(details,'$.status') \
+             FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' AND job_id='job-b' \
+             ORDER BY rowid",
+        )
+        .fetch_all(&fixture.pool)
+        .await
+        .expect("read second job transition audit");
+        assert_eq!(
+            second_transitions,
+            [
+                ("CREATED".to_owned(), "PENDING_REVIEW".to_owned()),
+                ("PENDING_REVIEW".to_owned(), "APPROVED".to_owned()),
+                ("APPROVED".to_owned(), "QUEUED".to_owned()),
+                ("QUEUED".to_owned(), "SENDING".to_owned()),
+                ("SENDING".to_owned(), "UNKNOWN".to_owned()),
+                ("UNKNOWN".to_owned(), "FAILED".to_owned()),
+                ("FAILED".to_owned(), "QUEUED".to_owned()),
+            ]
+        );
+        let correlated: i64 = query_scalar(
+            "SELECT COUNT(*) FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' \
+             AND job_id='job-a' AND route_id='route-fixture' AND correlation_id='job-a' \
+             AND cause IS NOT NULL AND phase IS NOT NULL",
+        )
+        .fetch_one(&fixture.pool)
+        .await
+        .expect("count fully correlated transition events");
+        assert_eq!(correlated, 5);
+        let ack_events: i64 = query_scalar(
+            "SELECT COUNT(*) FROM activity_events WHERE event_type='DESTINATION_ACK' \
+             AND job_id='job-a' AND route_id='route-fixture' AND correlation_id='job-a'",
+        )
+        .fetch_one(&fixture.pool)
+        .await
+        .expect("count durable destination acknowledgement event");
+        assert_eq!(ack_events, 1);
+
+        skip_deal_jobs(&review.pool, "deal-fixture", 2_000)
+            .await
+            .expect("record skip decision");
+        let skipped_at: String =
+            query_scalar("SELECT updated_at FROM deals WHERE id='deal-fixture'")
+                .fetch_one(&review.pool)
+                .await
+                .expect("read skip version");
+        undo_skipped_deal(&review.pool, "deal-fixture", &skipped_at, 3_000)
+            .await
+            .expect("record undo-skip transition");
+        cancel_pending_job(&review.pool, "job-a", 4_000)
+            .await
+            .expect("record pending cancellation");
+        let review_transitions: Vec<(String, String)> = sqlx::query_as(
+            "SELECT json_extract(details,'$.outcome'),json_extract(details,'$.status') \
+             FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' AND job_id='job-a' \
+             ORDER BY rowid",
+        )
+        .fetch_all(&review.pool)
+        .await
+        .expect("read review transition audit");
+        assert_eq!(
+            review_transitions,
+            [
+                ("CREATED".to_owned(), "PENDING_REVIEW".to_owned()),
+                ("PENDING_REVIEW".to_owned(), "SKIPPED".to_owned()),
+                ("SKIPPED".to_owned(), "PENDING_REVIEW".to_owned()),
+                ("PENDING_REVIEW".to_owned(), "CANCELLED".to_owned()),
+            ]
+        );
     }
 }

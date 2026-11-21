@@ -6,22 +6,22 @@
 
 use std::{
     sync::{
-        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
     },
     time::Duration,
 };
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sqlx::{Row, SqlitePool};
 use tauri::async_runtime::JoinHandle;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use tokio::sync::{Semaphore, watch};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use tokio::sync::{watch, Semaphore};
 use uuid::Uuid;
 
 use super::{
-    QueueError, QueueJob, QueueLease, current_time_ms, decode_job, expire_leases, format_timestamp,
-    mark_confirmed_failure, mark_sent,
+    current_time_ms, decode_job, expire_leases, format_timestamp, mark_confirmed_failure,
+    mark_sent, record_job_event_tx, record_job_transition_tx, QueueError, QueueJob, QueueLease,
 };
 use crate::sidecar::{SidecarError, SidecarHandle};
 
@@ -342,13 +342,30 @@ pub async fn cancel_all_queued(
     set_pause_state(pool, control, true).await?;
     let now = format_timestamp(current_time_ms())?;
     let mut transaction = pool.begin().await?;
+    let before = sqlx::query("SELECT id,status FROM jobs WHERE status IN ('PENDING_REVIEW','APPROVED','QUEUED') ORDER BY id")
+        .fetch_all(&mut *transaction)
+        .await?;
     let result = sqlx::query(
         "UPDATE jobs SET status='CANCELLED', lease_until=NULL, lease_until_ms=NULL, lease_token=NULL, updated_at=? \
          WHERE status IN ('PENDING_REVIEW','APPROVED','QUEUED')",
     )
-    .bind(now)
+    .bind(&now)
     .execute(&mut *transaction)
     .await?;
+    for row in before {
+        let job_id: String = row.try_get("id")?;
+        let from: String = row.try_get("status")?;
+        record_job_transition_tx(
+            &mut transaction,
+            &job_id,
+            &from,
+            "CANCELLED",
+            &now,
+            "cancel_all_requested",
+            "operator",
+        )
+        .await?;
+    }
     transaction.commit().await?;
     Ok(result.rows_affected())
 }
@@ -602,6 +619,19 @@ async fn claim_job(
     .bind(&now)
     .fetch_optional(&mut *transaction)
     .await?;
+    if let Some(row) = row.as_ref() {
+        let job_id: String = row.try_get("id")?;
+        record_job_transition_tx(
+            &mut transaction,
+            &job_id,
+            "QUEUED",
+            "SENDING",
+            &now,
+            "send_lease_claimed",
+            "lease",
+        )
+        .await?;
+    }
     transaction.commit().await?;
     row.map(|row| {
         Ok(QueueLease {
@@ -618,16 +648,34 @@ async fn release_unsent_lease(
     now_ms: i64,
 ) -> Result<(), QueueError> {
     let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin().await?;
     sqlx::query(
         "UPDATE jobs SET status='QUEUED',lease_until=NULL,lease_until_ms=NULL,lease_token=NULL, \
          attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END,updated_at=? \
          WHERE id=? AND status='SENDING' AND lease_token=?",
     )
-    .bind(now)
+    .bind(&now)
     .bind(&lease.job.id)
     .bind(&lease.token)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
+    let status: Option<String> = sqlx::query_scalar("SELECT status FROM jobs WHERE id=?")
+        .bind(&lease.job.id)
+        .fetch_optional(&mut *transaction)
+        .await?;
+    if status.as_deref() == Some("QUEUED") {
+        record_job_transition_tx(
+            &mut transaction,
+            &lease.job.id,
+            "SENDING",
+            "QUEUED",
+            &now,
+            "send_not_started",
+            "recovery",
+        )
+        .await?;
+    }
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -652,14 +700,16 @@ async fn mark_unknown(
     if result.rows_affected() == 0 {
         return Err(QueueError::StaleLease);
     }
-    sqlx::query(
-        "INSERT INTO activity_events(id,severity,component,event_type,message,details,created_at) \
-         VALUES(?,'WARN','queue.sender','SEND_OUTCOME_UNKNOWN','Send outcome requires manual reconciliation',?,?)",
+    let _ = reason;
+    record_job_transition_tx(
+        &mut transaction,
+        &lease.job.id,
+        "SENDING",
+        "UNKNOWN",
+        &now,
+        "send_outcome_unknown",
+        "recovery",
     )
-    .bind(Uuid::new_v4().to_string())
-    .bind(json!({"job_id":lease.job.id,"destination_account_id":lease.job.destination_account_id,"destination_group_id":lease.job.destination_group_id,"reason":reason}).to_string())
-    .bind(now)
-    .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
     Ok(())
@@ -681,14 +731,16 @@ async fn persist_account_warning(
         .execute(&mut *transaction)
         .await?;
     write_bool_setting_tx(&mut transaction, SETTING_IS_PAUSED, true, &now).await?;
-    sqlx::query(
-        "INSERT INTO activity_events(id,severity,component,event_type,message,details,created_at) \
-         VALUES(?,'WARN','queue.sender','ACCOUNT_WARNING','Sending paused after provider warning',?,?)",
+    record_job_event_tx(
+        &mut transaction,
+        &lease.job.id,
+        "ACCOUNT_WARNING",
+        "Sending paused after provider warning",
+        "account_warning",
+        "send",
+        "WARN",
+        &now,
     )
-    .bind(Uuid::new_v4().to_string())
-    .bind(json!({"job_id":lease.job.id,"destination_account_id":lease.job.destination_account_id,"reason":reason}).to_string())
-    .bind(now)
-    .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
     Ok(())
@@ -742,24 +794,24 @@ mod tests {
         fs,
         path::PathBuf,
         sync::{
-            Arc, Mutex,
             atomic::{AtomicUsize, Ordering},
+            Arc, Mutex,
         },
         time::Duration,
     };
 
-    use sqlx::{SqlitePool, query_scalar};
+    use sqlx::{query_scalar, SqlitePool};
     use uuid::Uuid;
 
     use crate::queue::{
-        NewQueueJob, QueueState, approve_pending_job, create_pending_job, enqueue_approved_job,
-        get_job,
+        approve_pending_job, create_pending_job, enqueue_approved_job, get_job, NewQueueJob,
+        QueueState,
     };
 
     use super::{
-        ProviderOutcome, ProviderSender, RateLimitPolicy, SendStep, SenderControl,
         additive_jitter_seconds, cancel_all_queued, process_next, set_pause_state, set_send_gate,
-        within_rate_limit,
+        within_rate_limit, ProviderOutcome, ProviderSender, RateLimitPolicy, SendStep,
+        SenderControl,
     };
 
     const NOW_MS: i64 = 1_800_000_000_000;
@@ -1011,6 +1063,24 @@ mod tests {
         let job = get_job(&database.pool, "job-ack").await.unwrap();
         assert_eq!(job.status, QueueState::Sent);
         assert_eq!(job.external_sent_message_id.as_deref(), Some("mock-ack-42"));
+        let transitions: Vec<(String, String)> = sqlx::query_as(
+            "SELECT json_extract(details,'$.outcome'),json_extract(details,'$.status') \
+             FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' AND job_id='job-ack' \
+             ORDER BY rowid",
+        )
+        .fetch_all(&database.pool)
+        .await
+        .expect("read sender state transition timeline");
+        assert_eq!(
+            transitions,
+            [
+                ("CREATED".to_owned(), "PENDING_REVIEW".to_owned()),
+                ("PENDING_REVIEW".to_owned(), "APPROVED".to_owned()),
+                ("APPROVED".to_owned(), "QUEUED".to_owned()),
+                ("QUEUED".to_owned(), "SENDING".to_owned()),
+                ("SENDING".to_owned(), "SENT".to_owned()),
+            ]
+        );
         let (event_type, details): (String, String) = sqlx::query_as(
             "SELECT event_type,details FROM activity_events WHERE event_type='DESTINATION_ACK'",
         )
@@ -1064,6 +1134,17 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(account_status, "DEGRADED");
+        let transition: (String, String, Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT json_extract(details,'$.outcome'),json_extract(details,'$.status'),cause,phase \
+             FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' AND job_id='job-429' \
+               AND json_extract(details,'$.status')='FAILED'",
+        )
+        .fetch_one(&database.pool)
+        .await
+        .expect("confirmed failure is correlated into job timeline");
+        assert_eq!(transition.0, "SENDING");
+        assert_eq!(transition.1, "FAILED");
+        assert!(transition.2.is_some() && transition.3.is_some());
         assert!(!control.can_send());
         assert_eq!(fake.calls(), 1);
         assert_eq!(
@@ -1108,6 +1189,18 @@ mod tests {
         let job = get_job(&database.pool, "job-reconnect").await.unwrap();
         assert_eq!(job.status, QueueState::Unknown);
         assert_eq!(job.attempts, 1);
+        let transition: (String, String, String) = sqlx::query_as(
+            "SELECT json_extract(details,'$.outcome'),json_extract(details,'$.status'), \
+             COALESCE(correlation_id,'') FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' \
+               AND job_id='job-reconnect' AND json_extract(details,'$.status')='UNKNOWN'",
+        )
+        .fetch_one(&database.pool)
+        .await
+        .expect("ambiguous send timeline event is correlated");
+        assert_eq!(
+            transition,
+            ("SENDING".into(), "UNKNOWN".into(), "job-reconnect".into())
+        );
         assert!(!control.can_send());
         assert_eq!(fake.calls(), 1);
         assert_eq!(
@@ -1221,6 +1314,14 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cancelled, 4);
+        let cancellation_events: i64 = query_scalar(
+            "SELECT COUNT(*) FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' \
+             AND json_extract(details,'$.status')='CANCELLED'",
+        )
+        .fetch_one(&database.pool)
+        .await
+        .unwrap();
+        assert_eq!(cancellation_events, 4);
     }
 
     #[tokio::test]
@@ -1354,16 +1455,12 @@ mod tests {
             .await
             .unwrap();
         let cap_one = RateLimitPolicy::from_route(5, 1).unwrap();
-        assert!(
-            !within_rate_limit(&database.pool, &job_a, cap_one, NOW_MS)
-                .await
-                .unwrap()
-        );
-        assert!(
-            within_rate_limit(&database.pool, &job_b, cap_one, NOW_MS)
-                .await
-                .unwrap()
-        );
+        assert!(!within_rate_limit(&database.pool, &job_a, cap_one, NOW_MS)
+            .await
+            .unwrap());
+        assert!(within_rate_limit(&database.pool, &job_b, cap_one, NOW_MS)
+            .await
+            .unwrap());
         assert!(
             within_rate_limit(&database.pool, &job_account_b, cap_one, NOW_MS)
                 .await

@@ -24,6 +24,9 @@ import type {
   ChannelAccount,
   RouteRule,
   ActivityEvent,
+  HistoryDetail,
+  HistoryFilters,
+  HistoryRecord,
   AffiliateProfile,
   AppStatusDto,
   DryRunResultDto,
@@ -221,12 +224,12 @@ export interface IpcCommandSchema {
     response: Job;
   };
   [TAURI_COMMANDS.LIST_JOBS]: {
-    request: PaginationQuery & { status?: JobStatus };
-    response: PaginatedResponse<Job>;
+    request: PaginationQuery & HistoryFilters;
+    response: PaginatedResponse<HistoryRecord>;
   };
   [TAURI_COMMANDS.GET_JOB]: {
     request: { id: string };
-    response: Job;
+    response: HistoryDetail;
   };
   [TAURI_COMMANDS.RECONCILE_JOB]: {
     request: {
@@ -245,8 +248,10 @@ export interface IpcCommandSchema {
     response: PaginatedResponse<ActivityEvent>;
   };
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: {
-    request: { from: IsoUtcTimestamp; to: IsoUtcTimestamp };
-    response: { csv_path: string; row_count: number };
+    request: HistoryFilters & {
+      kind?: "ACTIVITY" | "HISTORY";
+    };
+    response: { csv_path: string; row_count: number; truncated?: boolean };
   };
   [TAURI_COMMANDS.PURGE_DATA]: {
     request: {

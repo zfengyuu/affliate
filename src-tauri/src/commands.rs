@@ -4,19 +4,26 @@
 //! module/repositories; request values are bounded before they reach SQL. Provider connectors
 //! remain fail-closed until concrete adapter implementations are available.
 
-use std::{future::Future, time::Duration};
+use std::{
+    fs::{self, OpenOptions},
+    future::Future,
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 pub mod automation;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sqlx::{Row, SqlitePool};
 use tauri::{AppHandle, Manager, State};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
     channels::{ConnectionSnapshot, ConnectionState},
+    db::audit::{AuditError, AuditStore, HistoryFilters, HistoryQuery},
     db::repositories::{
         AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
         AffiliateProfileListFilter, AffiliateProfileRepository, GroupListFilter, GroupRepository,
@@ -29,6 +36,7 @@ use crate::{
 };
 
 const MAX_TEXT: usize = 4_000;
+const MAX_HISTORY_CSV_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AppError {
@@ -1875,53 +1883,81 @@ pub async fn undo_skip_deal(
     get_deal(IdRequest { id: request.id }, db).await
 }
 
-async fn list_jobs_inner(db: &SqlitePool, request: PageFilterRequest) -> IpcResult<Value> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryPageRequest {
+    limit: Option<u32>,
+    offset: Option<u64>,
+    source_account_id: Option<String>,
+    source_channel: Option<String>,
+    source_group_id: Option<String>,
+    destination_account_id: Option<String>,
+    destination_channel: Option<String>,
+    destination_group_id: Option<String>,
+    route_id: Option<String>,
+    status: Option<String>,
+    sub_id: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+fn history_filters(request: &HistoryPageRequest) -> HistoryFilters {
+    HistoryFilters {
+        source_account_id: request.source_account_id.clone(),
+        source_channel: request.source_channel.clone(),
+        source_group_id: request.source_group_id.clone(),
+        destination_account_id: request.destination_account_id.clone(),
+        destination_channel: request.destination_channel.clone(),
+        destination_group_id: request.destination_group_id.clone(),
+        route_id: request.route_id.clone(),
+        status: request.status.clone(),
+        sub_id: request.sub_id.clone(),
+        from: request.from.clone(),
+        to: request.to.clone(),
+    }
+}
+
+fn history_query_error(error: AuditError) -> AppError {
+    match error {
+        AuditError::InvalidInput(_) => AppError::validation("Bộ lọc lịch sử không hợp lệ."),
+        AuditError::Database(_) => {
+            AppError::new("INTERNAL_ERROR", "Không thể đọc lịch sử công việc.", false)
+        }
+    }
+}
+
+async fn list_jobs_inner(db: &SqlitePool, request: HistoryPageRequest) -> IpcResult<Value> {
     if let Some(status) = request.status.as_deref() {
         validate_job_status(status)?;
     }
-    let p = page(request.limit, request.offset)?;
-    let total: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE (? IS NULL OR status = ?)")
-            .bind(&request.status)
-            .bind(&request.status)
-            .fetch_one(db)
-            .await
-            .map_err(|_| {
-                AppError::new(
-                    "INTERNAL_ERROR",
-                    "Không thể đọc danh sách công việc.",
-                    false,
-                )
-            })?;
-    let rows=sqlx::query("SELECT * FROM jobs WHERE (? IS NULL OR status = ?) ORDER BY created_at DESC,id LIMIT ? OFFSET ?").bind(&request.status).bind(&request.status).bind(i64::from(p.limit())).bind(p.offset() as i64).fetch_all(db).await.map_err(|_|AppError::new("INTERNAL_ERROR","Không thể đọc danh sách công việc.",false))?;
-    let mut items = Vec::new();
-    for row in &rows {
-        items.push(
-            job_json(row)
-                .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))?,
-        );
-    }
-    let has_more = p.offset() + (items.len() as u64) < total as u64;
+    let query = HistoryQuery::new(history_filters(&request), request.limit, request.offset)
+        .map_err(history_query_error)?;
+    let page = AuditStore::new(db.clone())
+        .list_history(query)
+        .await
+        .map_err(history_query_error)?;
+    let items = serde_json::to_value(page.items)
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc lịch sử công việc.", false))?;
     Ok(
-        json!({"items":items,"total":total,"limit":p.limit(),"offset":p.offset(),"has_more":has_more}),
+        json!({"items":items,"total":page.total,"limit":page.limit,"offset":page.offset,"has_more":page.has_more}),
     )
 }
 
 #[tauri::command]
-pub async fn list_jobs(request: PageFilterRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
+pub async fn list_jobs(request: HistoryPageRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
     list_jobs_inner(&db, request).await
 }
 
 #[tauri::command]
 pub async fn get_job(request: IdRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
     validate_id(&request.id)?;
-    let row = sqlx::query("SELECT * FROM jobs WHERE id=?")
-        .bind(request.id)
-        .fetch_optional(&*db)
+    let detail = AuditStore::new(db.inner().clone())
+        .get_history(&request.id)
         .await
-        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))?
+        .map_err(history_query_error)?
         .ok_or_else(|| AppError::validation("Không tìm thấy công việc."))?;
-    job_json(&row).map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))
+    serde_json::to_value(detail)
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))
 }
 
 #[tauri::command]
@@ -2033,8 +2069,18 @@ pub async fn list_activity(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExportActivityRequest {
-    from: String,
-    to: String,
+    kind: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    source_account_id: Option<String>,
+    source_channel: Option<String>,
+    source_group_id: Option<String>,
+    destination_account_id: Option<String>,
+    destination_channel: Option<String>,
+    destination_group_id: Option<String>,
+    route_id: Option<String>,
+    status: Option<String>,
+    sub_id: Option<String>,
 }
 
 #[tauri::command]
@@ -2043,25 +2089,147 @@ pub async fn export_activity(
     app: AppHandle,
     db: State<'_, SqlitePool>,
 ) -> IpcResult<Value> {
-    validate_text(&request.from, 40, "from")?;
-    validate_text(&request.to, 40, "to")?;
-    let from = UtcTimestamp::parse(request.from.clone()).map_err(repo_error)?;
-    let to = UtcTimestamp::parse(request.to.clone()).map_err(repo_error)?;
-    if from.as_str() > to.as_str() {
-        return Err(AppError::validation("Khoảng thời gian xuất không hợp lệ."));
+    match request.kind.as_deref().unwrap_or("ACTIVITY") {
+        "ACTIVITY" => {
+            let from = request
+                .from
+                .as_deref()
+                .ok_or_else(|| AppError::validation("Cần chọn ngày bắt đầu để xuất nhật ký."))?;
+            let to = request
+                .to
+                .as_deref()
+                .ok_or_else(|| AppError::validation("Cần chọn ngày kết thúc để xuất nhật ký."))?;
+            validate_text(from, 40, "from")?;
+            validate_text(to, 40, "to")?;
+            let from = UtcTimestamp::parse(from.to_owned()).map_err(repo_error)?;
+            let to = UtcTimestamp::parse(to.to_owned()).map_err(repo_error)?;
+            if from.as_str() > to.as_str() {
+                return Err(AppError::validation("Khoảng thời gian xuất không hợp lệ."));
+            }
+            let dir = app.path().app_data_dir().map_err(|_| {
+                AppError::new(
+                    "INTERNAL_ERROR",
+                    "Không thể xác định thư mục dữ liệu ứng dụng.",
+                    false,
+                )
+            })?;
+            let (path, row_count) =
+                crate::backup::export_activity_csv(&db, &dir, from.as_str(), to.as_str())
+                    .await
+                    .map_err(backup_error)?;
+            Ok(json!({"csv_path":path.to_string_lossy(),"row_count":row_count}))
+        }
+        "HISTORY" => {
+            let filters = HistoryFilters {
+                source_account_id: request.source_account_id,
+                source_channel: request.source_channel,
+                source_group_id: request.source_group_id,
+                destination_account_id: request.destination_account_id,
+                destination_channel: request.destination_channel,
+                destination_group_id: request.destination_group_id,
+                route_id: request.route_id,
+                status: request.status,
+                sub_id: request.sub_id,
+                from: request.from,
+                to: request.to,
+            };
+            let query = HistoryQuery::new(filters, None, Some(0)).map_err(history_query_error)?;
+            let export = AuditStore::new(db.inner().clone())
+                .export_history(query)
+                .await
+                .map_err(history_query_error)?;
+            let (csv, row_count, truncated) = render_history_csv(&export);
+            let app_data_dir = app.path().app_data_dir().map_err(|_| {
+                AppError::new(
+                    "INTERNAL_ERROR",
+                    "Không thể xác định thư mục dữ liệu ứng dụng.",
+                    false,
+                )
+            })?;
+            let path = write_history_export(&app_data_dir, &csv).map_err(|_| {
+                AppError::new("INTERNAL_ERROR", "Không thể lưu tệp xuất lịch sử.", false)
+            })?;
+            Ok(
+                json!({"csv_path":path.to_string_lossy(),"row_count":row_count,"truncated":truncated}),
+            )
+        }
+        _ => Err(AppError::validation("Loại xuất dữ liệu không hợp lệ.")),
     }
-    let dir = app.path().app_data_dir().map_err(|_| {
-        AppError::new(
-            "INTERNAL_ERROR",
-            "Không thể xác định thư mục dữ liệu ứng dụng.",
-            false,
-        )
-    })?;
-    let (path, row_count) =
-        crate::backup::export_activity_csv(&db, &dir, from.as_str(), to.as_str())
-            .await
-            .map_err(backup_error)?;
-    Ok(json!({"csv_path":path.to_string_lossy(),"row_count":row_count}))
+}
+
+fn render_history_csv(export: &crate::db::audit::HistoryExport) -> (String, usize, bool) {
+    let mut csv = String::from(
+        "job_id,deal_id,source_channel,source_account_id,source_group_id,destination_channel,destination_account_id,destination_group_id,route_id,status,sub_id,last_error,created_at,updated_at,sent_at,attempts\r\n",
+    );
+    let mut row_count = 0;
+    let mut truncated = export.truncated;
+    for item in &export.items {
+        let attempts = item.attempts.to_string();
+        let fields = [
+            item.id.as_str(),
+            item.deal_id.as_str(),
+            item.source_channel.as_deref().unwrap_or_default(),
+            item.source_account_id.as_deref().unwrap_or_default(),
+            item.source_group_id.as_deref().unwrap_or_default(),
+            item.destination_channel.as_str(),
+            item.destination_account_id.as_str(),
+            item.destination_group_id.as_str(),
+            item.route_id.as_str(),
+            item.status.as_str(),
+            item.sub_id.as_deref().unwrap_or_default(),
+            item.last_error.as_deref().unwrap_or_default(),
+            item.created_at.as_str(),
+            item.updated_at.as_str(),
+            item.sent_at.as_deref().unwrap_or_default(),
+            attempts.as_str(),
+        ];
+        let line = format!(
+            "{}\r\n",
+            fields
+                .iter()
+                .map(|field| crate::backup::sanitize_csv_cell(field))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        if csv.len().saturating_add(line.len()) > MAX_HISTORY_CSV_BYTES {
+            truncated = true;
+            break;
+        }
+        csv.push_str(&line);
+        row_count += 1;
+    }
+    (csv, row_count, truncated)
+}
+
+fn write_history_export(app_data_dir: &Path, csv: &str) -> Result<PathBuf, std::io::Error> {
+    let directory = app_data_dir.join("exports");
+    fs::create_dir_all(&directory)?;
+    if fs::symlink_metadata(&directory)?.file_type().is_symlink() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "export directory is a symbolic link",
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+    }
+    let path = directory.join(format!("history-{}.csv", Uuid::new_v4()));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&path)?;
+    if let Err(error) = file.write_all(csv.as_bytes()) {
+        drop(file);
+        let _ = fs::remove_file(&path);
+        return Err(error);
+    }
+    Ok(path)
 }
 
 fn backup_error(error: crate::backup::BackupError) -> AppError {
@@ -2286,8 +2454,8 @@ mod tests {
         fs,
         path::PathBuf,
         sync::{
-            Arc,
             atomic::{AtomicBool, AtomicU64, Ordering},
+            Arc,
         },
         time::{SystemTime, UNIX_EPOCH},
     };
@@ -2462,36 +2630,30 @@ mod tests {
 
     #[test]
     fn profile_validation_rejects_invalid_affiliate_ids_and_sub_ids() {
-        assert!(
-            validate_affiliate_profile_fields(
-                "Fixture",
-                "SHOPEE",
-                "123456",
-                "valid_sub-1",
-                "DRAFT_AN_REDIR"
-            )
-            .is_ok()
-        );
-        assert!(
-            validate_affiliate_profile_fields(
-                "Fixture",
-                "SHOPEE",
-                "affiliate-123",
-                "valid_sub-1",
-                "DRAFT_AN_REDIR"
-            )
-            .is_err()
-        );
-        assert!(
-            validate_affiliate_profile_fields(
-                "Fixture",
-                "SHOPEE",
-                "123456",
-                "bad sub id",
-                "DRAFT_AN_REDIR"
-            )
-            .is_err()
-        );
+        assert!(validate_affiliate_profile_fields(
+            "Fixture",
+            "SHOPEE",
+            "123456",
+            "valid_sub-1",
+            "DRAFT_AN_REDIR"
+        )
+        .is_ok());
+        assert!(validate_affiliate_profile_fields(
+            "Fixture",
+            "SHOPEE",
+            "affiliate-123",
+            "valid_sub-1",
+            "DRAFT_AN_REDIR"
+        )
+        .is_err());
+        assert!(validate_affiliate_profile_fields(
+            "Fixture",
+            "SHOPEE",
+            "123456",
+            "bad sub id",
+            "DRAFT_AN_REDIR"
+        )
+        .is_err());
     }
 
     #[test]
@@ -2514,12 +2676,10 @@ mod tests {
             );
             assert_eq!(converted["sub_id"], "bonbon_fixture_1");
             assert_eq!(converted["attribution"], "UNVERIFIED");
-            assert!(
-                !converted["affiliate_url"]
-                    .as_str()
-                    .unwrap()
-                    .contains("untrusted-source-value")
-            );
+            assert!(!converted["affiliate_url"]
+                .as_str()
+                .unwrap()
+                .contains("untrusted-source-value"));
 
             let retried = convert_deal_inner(
                 &database.pool,
@@ -2794,12 +2954,10 @@ mod tests {
             .expect("unresolved source mapping returns a dry-run denial");
             assert_eq!(unresolved["matched"], false);
             assert_eq!(unresolved["would_queue"], false);
-            assert!(
-                unresolved["reason"]
-                    .as_str()
-                    .unwrap()
-                    .contains("SOURCE_ACCOUNT_UNRESOLVED")
-            );
+            assert!(unresolved["reason"]
+                .as_str()
+                .unwrap()
+                .contains("SOURCE_ACCOUNT_UNRESOLVED"));
 
             seed_mock_account(&database.pool, "route-account-a").await;
             seed_source_group(
@@ -2846,12 +3004,10 @@ mod tests {
             .expect("ambiguous account mapping returns a dry-run denial");
             assert_eq!(ambiguous["matched"], false);
             assert_eq!(ambiguous["would_queue"], false);
-            assert!(
-                ambiguous["reason"]
-                    .as_str()
-                    .unwrap()
-                    .contains("SOURCE_ACCOUNT_AMBIGUOUS")
-            );
+            assert!(ambiguous["reason"]
+                .as_str()
+                .unwrap()
+                .contains("SOURCE_ACCOUNT_AMBIGUOUS"));
         });
     }
 
@@ -2882,12 +3038,10 @@ mod tests {
             .expect("expired consent yields a dry-run denial");
             assert_eq!(result["matched"], false);
             assert_eq!(result["would_queue"], false);
-            assert!(
-                result["reason"]
-                    .as_str()
-                    .unwrap()
-                    .contains("SOURCE_CONSENT_EXPIRED")
-            );
+            assert!(result["reason"]
+                .as_str()
+                .unwrap()
+                .contains("SOURCE_CONSENT_EXPIRED"));
         });
     }
 
@@ -3021,5 +3175,121 @@ mod tests {
     fn approve_and_schedule_commands_require_explicit_publish_allow() {
         assert!(require_explicit_publish_allow(true).is_ok());
         assert!(require_explicit_publish_allow(false).is_err());
+    }
+
+    #[test]
+    fn history_command_rejects_invalid_filters_and_unknown_request_fields() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            for request in [
+                HistoryPageRequest {
+                    limit: Some(20),
+                    offset: Some(0),
+                    source_account_id: None,
+                    source_channel: None,
+                    source_group_id: None,
+                    destination_account_id: None,
+                    destination_channel: None,
+                    destination_group_id: None,
+                    route_id: None,
+                    status: Some("RETRYABLE_FAILED".to_owned()),
+                    sub_id: None,
+                    from: None,
+                    to: None,
+                },
+                HistoryPageRequest {
+                    limit: Some(20),
+                    offset: Some(0),
+                    source_account_id: None,
+                    source_channel: None,
+                    source_group_id: None,
+                    destination_account_id: None,
+                    destination_channel: None,
+                    destination_group_id: None,
+                    route_id: None,
+                    status: None,
+                    sub_id: Some("*".to_owned()),
+                    from: None,
+                    to: None,
+                },
+                HistoryPageRequest {
+                    limit: Some(20),
+                    offset: Some(0),
+                    source_account_id: None,
+                    source_channel: None,
+                    source_group_id: None,
+                    destination_account_id: None,
+                    destination_channel: None,
+                    destination_group_id: None,
+                    route_id: None,
+                    status: None,
+                    sub_id: None,
+                    from: Some("2026-11-22T00:00:00Z".to_owned()),
+                    to: Some("2026-11-21T00:00:00Z".to_owned()),
+                },
+            ] {
+                let error = list_jobs_inner(&database.pool, request)
+                    .await
+                    .expect_err("invalid history filter must fail closed");
+                assert_eq!(error.code, "VALIDATION_FAILED");
+            }
+            assert!(serde_json::from_value::<HistoryPageRequest>(json!({
+                "limit": 10,
+                "provider_payload": "must-not-be-accepted"
+            }))
+            .is_err());
+        });
+    }
+
+    #[test]
+    fn history_csv_is_formula_safe_bounded_and_omits_message_payloads() {
+        let record = |id: String, last_error: Option<String>| crate::db::audit::HistoryRecord {
+            id,
+            deal_id: "deal-fixture".to_owned(),
+            route_id: "route-fixture".to_owned(),
+            source_channel: Some("MOCK".to_owned()),
+            source_account_id: Some("account-fixture".to_owned()),
+            source_group_id: Some("group-fixture".to_owned()),
+            destination_channel: "MOCK".to_owned(),
+            destination_account_id: "destination-fixture".to_owned(),
+            destination_group_id: "destination-group".to_owned(),
+            status: "FAILED".to_owned(),
+            sub_id: Some("=2+2".to_owned()),
+            payload_text: "fixture caption".to_owned(),
+            last_error,
+            scheduled_at: None,
+            schedule_timezone: None,
+            lease_until: None,
+            sent_at: None,
+            external_sent_message_id: None,
+            attempts: 1,
+            created_at: "2026-11-21T00:00:00Z".to_owned(),
+            updated_at: "2026-11-21T00:00:00Z".to_owned(),
+        };
+        let (csv, rows, truncated) = render_history_csv(&crate::db::audit::HistoryExport {
+            items: vec![record(
+                "job-formula".to_owned(),
+                Some("=HYPERLINK(\"x\")".to_owned()),
+            )],
+            total: 1,
+            truncated: false,
+        });
+        assert_eq!(rows, 1);
+        assert!(!truncated);
+        assert!(csv.contains("'=2+2"));
+        assert!(csv.contains("'=HYPERLINK"));
+        assert!(!csv.contains("fixture caption"));
+
+        let large = crate::db::audit::HistoryExport {
+            items: (0..100)
+                .map(|index| record(format!("job-{index}"), Some("x".repeat(60_000))))
+                .collect(),
+            total: 100,
+            truncated: false,
+        };
+        let (csv, rows, truncated) = render_history_csv(&large);
+        assert!(csv.len() <= MAX_HISTORY_CSV_BYTES);
+        assert!(rows < 100);
+        assert!(truncated);
     }
 }

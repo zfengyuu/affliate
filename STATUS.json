@@ -1358,7 +1358,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T21:55:00+07:00",
       "finished_at": null,
-      "commit": "7c44115",
+      "commit": "b41a452",
       "test_results": [
         "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 1.03s",
         "corepack pnpm -r test -> 3 packages, 98/98 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 34/34",
@@ -1480,11 +1480,24 @@
       "started_at": "2026-11-21T21:51:04+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
+      "test_results": [
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> 129/129 passed",
+        "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+        "scoped rustfmt --check on approved Rust files -> PASS",
+        "corepack pnpm test -> 18 files, 194/194 passed",
+        "corepack pnpm typecheck -> PASS",
+        "corepack pnpm lint -> PASS",
+        "corepack pnpm build -> PASS (large main-chunk advisory)",
+        "contracts tests -> 8/8; contracts typecheck/lint -> PASS",
+        "tauri-client tests -> 18/18; scoped Prettier check -> PASS",
+        "git diff --check -> PASS"
+      ],
       "evidence": [
         "Ada approved the exact backend/API path list; metadata committed before source implementation.",
         "Dependencies P02-T05, P05-T07, and P06-T11 are recorded DONE; P06-T11 provides nullable persisted sub_id.",
-        "Ada approved src-tauri/src/audit/mod.rs to expose history DTOs and transactional audit append; scope amendment metadata committed before editing that file."
+        "Ada approved src-tauri/src/audit/mod.rs to expose history DTOs and transactional audit append; scope amendment metadata committed before editing that file.",
+        "Current shared HEAD revalidated: Rust library 129/129, root app tests 194/194, contracts 8/8, Tauri client 18/18, cargo check, whole-project typecheck/lint/build, scoped rustfmt/Prettier and diff checks pass.",
+        "The initial whole-project typecheck errors were fixed within approved contract/client files; no dashboard path was edited. GPM was sent the validated result for its own P06-T07 evidence."
       ],
       "blocker": null
     }

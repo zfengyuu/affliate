@@ -5,11 +5,11 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::{
     AuditError, AuditQuery, AuditStore, HealthComponent, HealthStatus, HealthStore, HealthUpdate,
-    NewActivityEvent,
+    HistoryFilters, HistoryQuery, NewActivityEvent,
 };
 
 static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
@@ -156,12 +156,10 @@ fn legacy_activity_reads_are_redacted_and_unknown_detail_keys_are_omitted() {
             2
         );
         assert_eq!(stored.details.as_ref().unwrap()["count"], 2);
-        assert!(
-            stored.details.as_ref().unwrap()["outcome"]
-                .as_str()
-                .unwrap()
-                .contains("[PII]")
-        );
+        assert!(stored.details.as_ref().unwrap()["outcome"]
+            .as_str()
+            .unwrap()
+            .contains("[PII]"));
 
         let exported = audit
             .export(AuditQuery::new(None, None, None, None, None, None).unwrap())
@@ -252,6 +250,395 @@ fn audit_events_cannot_be_updated_and_invalid_bounds_are_rejected() {
         assert!(matches!(invalid_page, Err(AuditError::InvalidInput(_))));
         let invalid_event = event("bad id", "2026-11-17T10:00:00Z", None, None).validate();
         assert!(matches!(invalid_event, Err(AuditError::InvalidInput(_))));
+    });
+}
+
+#[test]
+fn history_filters_are_exact_counted_ordered_and_inclusive_with_safe_detail_and_export() {
+    let database = TestDatabase::new();
+    tauri::async_runtime::block_on(async {
+        for (id, channel) in [
+            ("src-a", "MOCK"),
+            ("src-b", "MOCK"),
+            ("dst-a", "MOCK"),
+            ("dst-b", "MOCK"),
+        ] {
+            sqlx::query("INSERT INTO accounts(id,channel,display_name,created_at) VALUES(?,?,?,?)")
+                .bind(id)
+                .bind(channel)
+                .bind("Fixture account")
+                .bind("2026-11-17T00:00:00Z")
+                .execute(&database.pool)
+                .await
+                .expect("insert synthetic history account");
+        }
+        for (id, source_group, destination_group) in [
+            ("route-a", "same-group", "same-destination"),
+            ("route-b", "same-group", "same-destination"),
+        ] {
+            sqlx::query(
+                "INSERT INTO routes(id,name,source_channel,source_group_id,destination_channel, \
+                 destination_group_id,created_at,updated_at) VALUES(?, 'Fixture route','MOCK',?, \
+                 'MOCK',?,'2026-11-17T00:00:00Z','2026-11-17T00:00:00Z')",
+            )
+            .bind(id)
+            .bind(source_group)
+            .bind(destination_group)
+            .execute(&database.pool)
+            .await
+            .expect("insert synthetic route");
+        }
+        for (id, account, group, sub_id, route, destination, status, created_at, error) in [
+            (
+                "deal-a",
+                "src-a",
+                "same-group",
+                "sub-a",
+                "route-a",
+                "dst-a",
+                "SENT",
+                "2026-11-20T12:00:00Z",
+                None,
+            ),
+            (
+                "deal-b",
+                "src-b",
+                "same-group",
+                "sub-b",
+                "route-b",
+                "dst-b",
+                "FAILED",
+                "2026-11-21T12:00:00Z",
+                Some("failure for private@example.test"),
+            ),
+            (
+                "deal-c",
+                "src-a",
+                "other-group",
+                "sub-a",
+                "route-a",
+                "dst-a",
+                "UNKNOWN",
+                "2026-11-20T12:00:00Z",
+                None,
+            ),
+        ] {
+            let message_id = format!("msg-{id}");
+            let job_id = format!("job-{}", id.trim_start_matches("deal-"));
+            sqlx::query(
+                "INSERT INTO source_messages(id,account_id,group_id,external_message_id,sender_id, \
+                 raw_text_excerpt,content_hash,received_at) VALUES(?,?,?,?,?,'fixture','hash',?)",
+            )
+            .bind(&message_id)
+            .bind(account)
+            .bind(group)
+            .bind(format!("external-{id}"))
+            .bind("sender-fixture")
+            .bind(created_at)
+            .execute(&database.pool)
+            .await
+            .expect("insert synthetic source message");
+            sqlx::query(
+                "INSERT INTO deals(id,source_message_id,raw_url,canonical_url,shop_id,item_id, \
+                 sub_id,status,created_at,updated_at) VALUES(?,?, 'https://shop.invalid/p/1', \
+                 'https://shop.invalid/p/1','shop','item',?,'NEEDS_REVIEW',?,?)",
+            )
+            .bind(id)
+            .bind(&message_id)
+            .bind(sub_id)
+            .bind(created_at)
+            .bind(created_at)
+            .execute(&database.pool)
+            .await
+            .expect("insert synthetic deal");
+            sqlx::query(
+                "INSERT INTO jobs(id,deal_id,route_id,destination_channel,destination_account_id, \
+                 destination_group_id,status,payload_text,last_error,created_at,updated_at) \
+                 VALUES(?,?,?,'MOCK',?,'same-destination',?,'Synthetic draft',?,?,?)",
+            )
+            .bind(job_id)
+            .bind(id)
+            .bind(route)
+            .bind(destination)
+            .bind(status)
+            .bind(error)
+            .bind(created_at)
+            .bind(created_at)
+            .execute(&database.pool)
+            .await
+            .expect("insert synthetic history job");
+        }
+
+        let store = AuditStore::new(database.pool.clone());
+        let matching_ids = |filters: HistoryFilters| async {
+            store
+                .list_history(HistoryQuery::new(filters, Some(20), Some(0)).unwrap())
+                .await
+                .unwrap()
+                .items
+                .into_iter()
+                .map(|record| record.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                source_account_id: Some("src-a".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-c", "job-a"]
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                source_channel: Some("MOCK".into()),
+                ..HistoryFilters::default()
+            })
+            .await
+            .len(),
+            3
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                source_account_id: Some("src-a".into()),
+                source_group_id: Some("same-group".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-a"]
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                destination_account_id: Some("dst-a".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-c", "job-a"]
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                destination_channel: Some("MOCK".into()),
+                ..HistoryFilters::default()
+            })
+            .await
+            .len(),
+            3
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                destination_account_id: Some("dst-a".into()),
+                destination_group_id: Some("same-destination".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-c", "job-a"]
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                route_id: Some("route-b".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-b"]
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                status: Some("FAILED".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-b"]
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                sub_id: Some("sub-a".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-c", "job-a"]
+        );
+        assert_eq!(
+            matching_ids(HistoryFilters {
+                from: Some("2026-11-20T12:00:00Z".into()),
+                to: Some("2026-11-20T12:00:00Z".into()),
+                ..HistoryFilters::default()
+            })
+            .await,
+            ["job-c", "job-a"]
+        );
+        let combined = store
+            .list_history(
+                HistoryQuery::new(
+                    HistoryFilters {
+                        source_account_id: Some("src-a".into()),
+                        source_group_id: Some("other-group".into()),
+                        destination_account_id: Some("dst-a".into()),
+                        route_id: Some("route-a".into()),
+                        status: Some("UNKNOWN".into()),
+                        sub_id: Some("sub-a".into()),
+                        ..HistoryFilters::default()
+                    },
+                    Some(1),
+                    Some(0),
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(combined.total, 1);
+        assert_eq!(combined.items[0].id, "job-c");
+        assert!(!combined.has_more);
+
+        let page = store
+            .list_history(HistoryQuery::new(HistoryFilters::default(), Some(1), Some(1)).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(page.total, 3);
+        assert_eq!(page.items[0].id, "job-c");
+        assert!(page.has_more);
+        let empty = store
+            .list_history(HistoryQuery::new(HistoryFilters::default(), Some(1), Some(10)).unwrap())
+            .await
+            .unwrap();
+        assert!(empty.items.is_empty());
+        assert_eq!(empty.total, 3);
+        assert!(!empty.has_more);
+
+        let exported = store
+            .export_history(
+                HistoryQuery::new(
+                    HistoryFilters {
+                        source_account_id: Some("src-a".into()),
+                        ..HistoryFilters::default()
+                    },
+                    None,
+                    Some(0),
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(exported.total, 2);
+        assert_eq!(
+            exported
+                .items
+                .iter()
+                .map(|record| record.id.as_str())
+                .collect::<Vec<_>>(),
+            ["job-c", "job-a"]
+        );
+        assert!(!exported.truncated);
+
+        let failed_export = store
+            .export_history(
+                HistoryQuery::new(
+                    HistoryFilters {
+                        source_account_id: Some("src-b".into()),
+                        status: Some("FAILED".into()),
+                        ..HistoryFilters::default()
+                    },
+                    None,
+                    Some(0),
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(failed_export.items.len(), 1);
+        let exported_error = failed_export.items[0].last_error.as_deref().unwrap();
+        assert!(exported_error.contains("[PII]"));
+        assert!(!exported_error.contains("private@example.test"));
+        let unknown_detail = store.get_history("job-c").await.unwrap().unwrap();
+        assert!(unknown_detail
+            .job
+            .last_error
+            .as_deref()
+            .unwrap()
+            .contains("reconcile the provider result"));
+
+        let detail = store
+            .get_history("job-b")
+            .await
+            .unwrap()
+            .expect("history detail exists");
+        assert!(detail.job.last_error.as_deref().unwrap().contains("[PII]"));
+        assert!(!detail
+            .job
+            .last_error
+            .as_deref()
+            .unwrap()
+            .contains("private@example.test"));
+        let timeline_event = event(
+            "timeline-private",
+            "2026-11-21T12:01:00Z",
+            Some("route-b"),
+            Some("job-b"),
+        );
+        store.append(timeline_event).await.unwrap();
+        let detail = store.get_history("job-b").await.unwrap().unwrap();
+        assert_eq!(detail.timeline.len(), 1);
+        assert_eq!(detail.timeline[0].route_id.as_deref(), Some("route-b"));
+        assert_eq!(
+            detail.timeline[0].correlation_id.as_deref(),
+            Some("corr-01")
+        );
+        assert!(!serde_json::to_string(&detail)
+            .unwrap()
+            .contains("private@example.test"));
+
+        for invalid in [
+            HistoryQuery::new(
+                HistoryFilters {
+                    source_channel: Some("UNKNOWN".into()),
+                    ..HistoryFilters::default()
+                },
+                None,
+                None,
+            ),
+            HistoryQuery::new(
+                HistoryFilters {
+                    status: Some("RETRYABLE_FAILED".into()),
+                    ..HistoryFilters::default()
+                },
+                None,
+                None,
+            ),
+            HistoryQuery::new(
+                HistoryFilters {
+                    sub_id: Some("*".into()),
+                    ..HistoryFilters::default()
+                },
+                None,
+                None,
+            ),
+            HistoryQuery::new(
+                HistoryFilters {
+                    source_group_id: Some("same-group".into()),
+                    ..HistoryFilters::default()
+                },
+                None,
+                None,
+            ),
+            HistoryQuery::new(
+                HistoryFilters {
+                    destination_group_id: Some("same-destination".into()),
+                    ..HistoryFilters::default()
+                },
+                None,
+                None,
+            ),
+            HistoryQuery::new(
+                HistoryFilters {
+                    from: Some("2026-11-22T00:00:00Z".into()),
+                    to: Some("2026-11-21T00:00:00Z".into()),
+                    ..HistoryFilters::default()
+                },
+                None,
+                None,
+            ),
+            HistoryQuery::new(HistoryFilters::default(), Some(201), None),
+        ] {
+            assert!(matches!(invalid, Err(AuditError::InvalidInput(_))));
+        }
     });
 }
 
