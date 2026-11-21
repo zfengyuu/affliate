@@ -76,7 +76,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P06-T05` **Deal review queue UI** (P0); deps: P05-T06, P03-T07; status: `DONE` (implementation `c2868b8`, scheduled-MOCK fix `e743573`; app 163/163, workspace 98/98, Rust 117/117, typecheck/lint/build pass; Grace PASS `c05cc64c`, Linus PASS `e1dccb29`, Vera PASS `fa9656db`; mock-only; P05-T10 quiet-hours/recovery remains separately tracked)
 - [ ] `P06-T06` **History & event timeline UI** (P0); deps: P02-T05, P05-T07, P06-T06A; status: `TODO` (UI follows History API; NULL legacy sub_id is unavailable)
 - [ ] `P06-T06A` **History API, audit timeline, and filtered export** (P0); deps: P02-T05, P05-T07, P06-T11; status: `IN_PROGRESS` (owner Devon; exact backend/API scope; metadata commit precedes source edits; no raw events/provider calls)
-- [ ] `P06-T07` **Settings UX & operations** (P0); deps: P02-T03, P02-T06, P05-T07; status: `TODO`
+- [ ] `P06-T07` **Settings UX & operations** (P0); deps: P02-T03, P02-T06, P05-T07; status: `IN_PROGRESS` (exact scope `src/pages/settings/` only; typed backup/retention/export/pause/purge/account/profile APIs; Grace → Linus → Vera)
 - [ ] `P06-T08` **Broadcast composer UI** (P1); deps: P05-T07, P06-T03; status: `TODO`
 - [ ] `P06-T09` **Analytics UI & attribution import** (P2); deps: P03-T06, P06-T06; status: `TODO`
 - [ ] `P06-T10` **Polish UI design system/accessibility** (P0); deps: P06-T01, P06-T02, P06-T03, P06-T04, P06-T05, P06-T06; status: `TODO`

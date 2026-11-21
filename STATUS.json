@@ -1245,12 +1245,17 @@
       "blocker": null
     },
     "P06-T07": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T21:53:46+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Dependencies P02-T03, P02-T06, and P05-T07 verified DONE; P06-T11 is DONE and its typed affiliate-profile CRUD is present.",
+        "Exact source scope: src/pages/settings/ only; existing router is already wired. No backend, contracts, or additional source paths approved.",
+        "Readiness reference: /Users/phongvudzz/OpenBot/Shared/P06-T07-ux-readiness.md. Its affiliate IPC blocker is stale after P06-T11; current typed client has list/create/update/delete profile methods.",
+        "Current close-to-tray setting is session-only. OS auto-start must be shown unavailable with a reason unless an existing supported API is found; no new backend path planned."
+      ],
       "blocker": null
     },
     "P06-T08": {
