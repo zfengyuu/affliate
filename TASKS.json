@@ -1671,8 +1671,8 @@
       ],
       "phase": "P07",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "P07-T02 started 2026-11-21. Approved scope: tests/e2e/, docs/demo/. Dependencies P05-T08, P05-T09, and P06-T05 are DONE. Cover the four offline flows: group bot reply, cross-group review, message converter, and error retry with happy and unhappy paths. Prove no real account/provider/message/send is used. Metadata committed before implementation."
+      "status": "DONE",
+      "notes": "P07-T02 completed 2026-11-21. Scope tests/e2e/ and docs/demo/. Commits fe33d24, 5044f93, b8247db, 7c44115, caffbf6, b41a452, 3d3e0a2, 31a01b0, 7d5dea4. Four offline mock flows (group bot reply, cross-group review, message converter, error retry) pass deterministically (26/26 E2E, 100/100 workspace). 12 call sites across 8 runtime transports intercepted fail-closed. Zero credentials, connectors, or network access used. Linus review PASS (c0dd7a91-7dfa-4e40-9aaf-ef4beaf9b4e5); Vera QA PASS."
     },
     {
       "id": "P07-T03",

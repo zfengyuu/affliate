@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P07-T02",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-21T21:55:00+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-21T22:55:00+07:00",
   "commit": "31a01b0",
   "acceptance": [
     {
