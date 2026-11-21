@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-21T21:51:04+07:00",
+  "last_updated": "2026-11-21T21:55:00+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1346,12 +1346,16 @@
       "blocker": null
     },
     "P07-T02": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T21:55:00+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Dependencies P05-T08, P05-T09, and P06-T05 verified DONE.",
+        "Approved initial scope: tests/e2e/ and docs/demo/.",
+        "Scope and status metadata committed before implementation; no app or backend source touched."
+      ],
       "blocker": null
     },
     "P07-T03": {

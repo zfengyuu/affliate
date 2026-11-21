@@ -1,42 +1,33 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P06-T06A",
+  "task_id": "P07-T02",
   "status": "IN_PROGRESS",
-  "started_at": "2026-11-21T21:51:04+07:00",
+  "started_at": "2026-11-21T21:55:00+07:00",
   "finished_at": null,
   "commit": null,
   "acceptance": [
     {
-      "criterion": "Typed History API validates source, destination, status, sub_id, and inclusive UTC date filters; account and route mappings fail closed when missing or ambiguous.",
+      "criterion": "Four offline mock flows (group bot reply, cross-group review, message converter, error retry) pass with deterministic logs/artifacts",
       "status": "PENDING",
       "evidence": []
     },
     {
-      "criterion": "History returns stable bounded pagination and total count, with deterministic newest-first ordering, inclusive date bounds, and well-defined empty pages.",
+      "criterion": "No real account, social connector, message, or provider network call is used by any test",
       "status": "PENDING",
       "evidence": []
     },
     {
-      "criterion": "Detail timeline exposes redacted, actionable audit errors with cause/phase/route/job correlation through the existing AuditStore sanitizer; every job status transition is appended to the audit timeline.",
-      "status": "PENDING",
-      "evidence": []
-    },
-    {
-      "criterion": "Filtered export matches list filters and ordering, enforces record/size caps, and applies CSV formula safety and redaction.",
-      "status": "PENDING",
-      "evidence": []
-    },
-    {
-      "criterion": "IPC request/response contracts and client reject invalid filters; raw provider/event payload details are never exposed and no provider calls are made.",
+      "criterion": "Unhappy paths and boundary failures included and verified for all four flows",
       "status": "PENDING",
       "evidence": []
     }
   ],
   "tests": [],
   "evidence": [
-    "Exact approved backend/API scope recorded; source implementation has not started.",
-    "Dependencies P02-T05, P05-T07, and P06-T11 verified DONE; use P06-T11 nullable sub_id, with no new migration."
+    "Prerequisites P05-T08 (in-group reply), P05-T09 (cross-group republish), and P06-T05 (deal review queue UI) verified DONE.",
+    "Approved initial scope: tests/e2e/ and docs/demo/.",
+    "Initial scope and status metadata committed prior to implementation; no application or backend source files modified."
   ],
   "next_task": null,
   "blocker": null
