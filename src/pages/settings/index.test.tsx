@@ -23,6 +23,7 @@ const { tauriClient, setTheme } = vi.hoisted(() => ({
     getRetentionPolicy: vi.fn(),
     setRetentionPolicy: vi.fn(),
     runRetentionCleanup: vi.fn(),
+    cleanupActivityExports: vi.fn(),
     exportActivity: vi.fn(),
     listAffiliateProfiles: vi.fn(),
     createAffiliateProfile: vi.fn(),
@@ -131,6 +132,11 @@ beforeEach(() => {
   tauriClient.exportActivity.mockResolvedValue({
     csv_path: "/local/activity.csv",
     row_count: 2,
+  });
+  tauriClient.cleanupActivityExports.mockResolvedValue({
+    deleted_files: ["activity-1.csv"],
+    deleted_count: 1,
+    bytes_freed: 1024,
   });
   tauriClient.listAffiliateProfiles.mockResolvedValue({
     items: [profile],
@@ -565,5 +571,34 @@ describe("SettingsPage", () => {
       ).disabled,
     ).toBe(true);
     expect(tauriClient.listBackups).toHaveBeenCalledOnce();
+  });
+
+  it("triggers activity CSV export cleanup via explicit confirmation dialog", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    const cleanupBtn = await screen.findByRole("button", {
+      name: "Xóa tệp CSV đã xuất",
+    });
+    await user.click(cleanupBtn);
+
+    expect(screen.getByText("Xóa các tệp CSV xuất nhật ký?")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Thao tác sẽ xóa tất cả các tệp activity-*.csv đã xuất trong thư mục exports. Cơ sở dữ liệu và các cấu hình khác không bị ảnh hưởng.",
+      ),
+    ).toBeTruthy();
+
+    const confirmActionBtn = screen.getByRole("button", {
+      name: "Xóa tệp CSV đã xuất",
+    });
+    await user.click(confirmActionBtn);
+
+    await waitFor(() => {
+      expect(tauriClient.cleanupActivityExports).toHaveBeenCalledOnce();
+      expect(
+        screen.getByText("Đã xóa 1 tệp CSV xuất nhật ký (giải phóng 1.0 KB)."),
+      ).toBeTruthy();
+    });
   });
 });

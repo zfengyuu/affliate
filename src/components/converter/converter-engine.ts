@@ -17,7 +17,9 @@ function isValidPercentEncoding(value: string): boolean {
   }
 }
 
-function decodeInputUrl(input: unknown): { ok: true; url: URL } | { ok: false; error: string } {
+function decodeInputUrl(
+  input: unknown,
+): { ok: true; url: URL } | { ok: false; error: string } {
   if (typeof input !== "string") {
     return { ok: false, error: "Đầu vào không phải là chuỗi văn bản." };
   }
@@ -27,7 +29,10 @@ function decodeInputUrl(input: unknown): { ok: true; url: URL } | { ok: false; e
     return { ok: false, error: "Đường dẫn không được để trống." };
   }
   if (value.length > MAX_INPUT_LENGTH) {
-    return { ok: false, error: `Đường dẫn vượt quá giới hạn độ dài (${MAX_INPUT_LENGTH} ký tự).` };
+    return {
+      ok: false,
+      error: `Đường dẫn vượt quá giới hạn độ dài (${MAX_INPUT_LENGTH} ký tự).`,
+    };
   }
 
   const containsControlCharacter = Array.from(value).some((char) => {
@@ -35,7 +40,10 @@ function decodeInputUrl(input: unknown): { ok: true; url: URL } | { ok: false; e
     return code <= 0x1f || code === 0x7f;
   });
   if (containsControlCharacter || value.includes("\\") || /\s/u.test(value)) {
-    return { ok: false, error: "Đường dẫn chứa ký tự điều khiển hoặc khoảng trắng không hợp lệ." };
+    return {
+      ok: false,
+      error: "Đường dẫn chứa ký tự điều khiển hoặc khoảng trắng không hợp lệ.",
+    };
   }
 
   if (/^https?%3a%2f%2f/iu.test(value)) {
@@ -58,11 +66,17 @@ function decodeInputUrl(input: unknown): { ok: true; url: URL } | { ok: false; e
   }
 
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return { ok: false, error: "Giao thức không được hỗ trợ (chỉ chấp nhận http hoặc https)." };
+    return {
+      ok: false,
+      error: "Giao thức không được hỗ trợ (chỉ chấp nhận http hoặc https).",
+    };
   }
 
   if (url.username !== "" || url.password !== "" || url.port !== "") {
-    return { ok: false, error: "URL không được chứa thông tin đăng nhập hoặc cổng tùy chỉnh." };
+    return {
+      ok: false,
+      error: "URL không được chứa thông tin đăng nhập hoặc cổng tùy chỉnh.",
+    };
   }
 
   return { ok: true, url };
@@ -72,8 +86,7 @@ const MAX_EXTRA_PARAMS_LENGTH = 4_096;
 const MAX_MODEL_ID_LENGTH = 20;
 
 type ModelIdResult =
-  | { ok: true; modelId: string | null }
-  | { ok: false; error: string };
+  { ok: true; modelId: string | null } | { ok: false; error: string };
 
 type JsonObjectScan = {
   duplicateKey: boolean;
@@ -86,7 +99,10 @@ function isJsonWhitespace(code: number): boolean {
 }
 
 function skipWhitespace(source: string, cursor: { value: number }): void {
-  while (cursor.value < source.length && isJsonWhitespace(source.charCodeAt(cursor.value))) {
+  while (
+    cursor.value < source.length &&
+    isJsonWhitespace(source.charCodeAt(cursor.value))
+  ) {
     cursor.value += 1;
   }
 }
@@ -119,7 +135,8 @@ function scanJsonObject(source: string): JsonObjectScan {
 
   const expect = (character: string): void => {
     skipWhitespace(source, cursor);
-    if (source[cursor.value] !== character) throw new Error("Invalid JSON structure");
+    if (source[cursor.value] !== character)
+      throw new Error("Invalid JSON structure");
     cursor.value += 1;
   };
 
@@ -142,7 +159,13 @@ function scanJsonObject(source: string): JsonObjectScan {
     while (cursor.value < source.length) {
       const char = source[cursor.value];
       const code = source.charCodeAt(cursor.value);
-      if (char === "," || char === "]" || char === "}" || isJsonWhitespace(code)) break;
+      if (
+        char === "," ||
+        char === "]" ||
+        char === "}" ||
+        isJsonWhitespace(code)
+      )
+        break;
       cursor.value += 1;
     }
     if (cursor.value === start) throw new Error("Invalid JSON value");
@@ -184,7 +207,8 @@ function scanJsonObject(source: string): JsonObjectScan {
       skipWhitespace(source, cursor);
       const valueStart = cursor.value;
       parseValue(depth + 1);
-      if (depth === 0) result.rootProperties.set(key, source.slice(valueStart, cursor.value));
+      if (depth === 0)
+        result.rootProperties.set(key, source.slice(valueStart, cursor.value));
       else if (key === "display_model_id") result.nestedModelId = true;
       skipWhitespace(source, cursor);
       if (source[cursor.value] === "}") {
@@ -217,14 +241,25 @@ function decodeExtraParams(value: string): string | null {
 
 function extractModelIdFromExtraParams(url: URL): ModelIdResult {
   const entries = [...url.searchParams.entries()];
-  const extraParamsEntries = entries.filter(([key]) => key.toLowerCase() === "extraparams");
-  const directModelEntries = entries.filter(([key]) => key.toLowerCase() === "display_model_id");
+  const extraParamsEntries = entries.filter(
+    ([key]) => key.toLowerCase() === "extraparams",
+  );
+  const directModelEntries = entries.filter(
+    ([key]) => key.toLowerCase() === "display_model_id",
+  );
 
   if (directModelEntries.length > 1 || extraParamsEntries.length > 1) {
-    return { ok: false, error: "Tham số extraParams hoặc display_model_id bị trùng lặp." };
+    return {
+      ok: false,
+      error: "Tham số extraParams hoặc display_model_id bị trùng lặp.",
+    };
   }
   if (directModelEntries.length === 1) {
-    return { ok: false, error: "display_model_id trực tiếp trên URL không được hỗ trợ (phải nằm trong extraParams)." };
+    return {
+      ok: false,
+      error:
+        "display_model_id trực tiếp trên URL không được hỗ trợ (phải nằm trong extraParams).",
+    };
   }
   if (extraParamsEntries.length === 0) {
     return { ok: true, modelId: null };
@@ -236,14 +271,20 @@ function extractModelIdFromExtraParams(url: URL): ModelIdResult {
 
   const jsonText = decodeExtraParams(extraParamsEntries[0][1]);
   if (jsonText === null || jsonText.length === 0) {
-    return { ok: false, error: "Tham số extraParams không hợp lệ hoặc quá dài." };
+    return {
+      ok: false,
+      error: "Tham số extraParams không hợp lệ hoặc quá dài.",
+    };
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
   } catch {
-    return { ok: false, error: "Tham số extraParams không phải là chuỗi JSON hợp lệ." };
+    return {
+      ok: false,
+      error: "Tham số extraParams không phải là chuỗi JSON hợp lệ.",
+    };
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { ok: false, error: "Tham số extraParams phải là một JSON object." };
@@ -253,21 +294,33 @@ function extractModelIdFromExtraParams(url: URL): ModelIdResult {
   try {
     scanned = scanJsonObject(jsonText);
   } catch {
-    return { ok: false, error: "Cấu trúc JSON trong extraParams không hợp lệ." };
+    return {
+      ok: false,
+      error: "Cấu trúc JSON trong extraParams không hợp lệ.",
+    };
   }
 
   if (scanned.duplicateKey) {
-    return { ok: false, error: "Tham số extraParams chứa các khóa bị trùng lặp." };
+    return {
+      ok: false,
+      error: "Tham số extraParams chứa các khóa bị trùng lặp.",
+    };
   }
 
   const rawModel = scanned.rootProperties.get("display_model_id");
   if (rawModel === undefined) {
     return scanned.nestedModelId
-      ? { ok: false, error: "display_model_id không được nằm trong object lồng nhau." }
+      ? {
+          ok: false,
+          error: "display_model_id không được nằm trong object lồng nhau.",
+        }
       : { ok: true, modelId: null };
   }
   if (scanned.nestedModelId) {
-    return { ok: false, error: "display_model_id bị trùng lặp ở cấp lồng nhau." };
+    return {
+      ok: false,
+      error: "display_model_id bị trùng lặp ở cấp lồng nhau.",
+    };
   }
 
   let selectedModelId: string;
@@ -275,21 +328,37 @@ function extractModelIdFromExtraParams(url: URL): ModelIdResult {
     try {
       const value: unknown = JSON.parse(rawModel);
       if (typeof value !== "string") {
-        return { ok: false, error: "Giá trị display_model_id phải là chuỗi chữ số hợp lệ." };
+        return {
+          ok: false,
+          error: "Giá trị display_model_id phải là chuỗi chữ số hợp lệ.",
+        };
       }
       selectedModelId = value;
     } catch {
-      return { ok: false, error: "Chuỗi display_model_id trong JSON không hợp lệ." };
+      return {
+        ok: false,
+        error: "Chuỗi display_model_id trong JSON không hợp lệ.",
+      };
     }
   } else if (/^\d+$/u.test(rawModel)) {
     selectedModelId = rawModel;
   } else {
     // Malformed numeric token: e.g. float (1.5), scientific notation (1e3), negative (-10)
-    return { ok: false, error: `Mã biến thể '${rawModel}' không hợp lệ (phải là các chữ số nguyên dương).` };
+    return {
+      ok: false,
+      error: `Mã biến thể '${rawModel}' không hợp lệ (phải là các chữ số nguyên dương).`,
+    };
   }
 
-  if (selectedModelId.length === 0 || selectedModelId.length > MAX_MODEL_ID_LENGTH || !/^\d+$/u.test(selectedModelId)) {
-    return { ok: false, error: `Mã biến thể '${selectedModelId}' không hợp lệ (tối đa ${MAX_MODEL_ID_LENGTH} chữ số nguyên).` };
+  if (
+    selectedModelId.length === 0 ||
+    selectedModelId.length > MAX_MODEL_ID_LENGTH ||
+    !/^\d+$/u.test(selectedModelId)
+  ) {
+    return {
+      ok: false,
+      error: `Mã biến thể '${selectedModelId}' không hợp lệ (tối đa ${MAX_MODEL_ID_LENGTH} chữ số nguyên).`,
+    };
   }
 
   return { ok: true, modelId: selectedModelId };
@@ -319,7 +388,8 @@ export function parseAndConvertShopeeLink(
       id,
       rawInput: trimmed,
       isValid: false,
-      error: "Mã sub_id không hợp lệ (yêu cầu chữ, số, gạch dưới hoặc gạch ngang, tối đa 64 ký tự).",
+      error:
+        "Mã sub_id không hợp lệ (yêu cầu chữ, số, gạch dưới hoặc gạch ngang, tối đa 64 ký tự).",
       attribution: AttributionStatus.UNVERIFIED,
     };
   }
@@ -381,7 +451,8 @@ export function parseAndConvertShopeeLink(
           id,
           rawInput: trimmed,
           isValid: false,
-          error: "Liên kết rút gọn s.shopee.vn cần bước giải mã chuyển hướng HTTP để trích xuất mã sản phẩm.",
+          error:
+            "Liên kết rút gọn s.shopee.vn cần bước giải mã chuyển hướng HTTP để trích xuất mã sản phẩm.",
           redirects,
           attribution: AttributionStatus.UNVERIFIED,
         };
@@ -410,7 +481,9 @@ export function parseAndConvertShopeeLink(
   const pathname = url.pathname;
 
   // Pattern 1: /product/{shopId}/{itemId}
-  const productPathMatch = /^\/product\/(\d{1,20})\/(\d{1,20})(?:\/.*)?$/u.exec(pathname);
+  const productPathMatch = /^\/product\/(\d{1,20})\/(\d{1,20})(?:\/.*)?$/u.exec(
+    pathname,
+  );
   if (productPathMatch) {
     shopId = productPathMatch[1];
     itemId = productPathMatch[2];
@@ -418,19 +491,26 @@ export function parseAndConvertShopeeLink(
 
   // Pattern 2: /slug-i.{shopId}.{itemId} or /i.{shopId}.{itemId}
   if (!shopId || !itemId) {
-    const longFormMatch = /(?:^|\/)(?:.*-)?i\.(\d{1,20})\.(\d{1,20})(?:\/.*)?$/u.exec(pathname);
+    const longFormMatch =
+      /(?:^|\/)(?:.*-)?i\.(\d{1,20})\.(\d{1,20})(?:\/.*)?$/u.exec(pathname);
     if (longFormMatch) {
       shopId = longFormMatch[1];
       itemId = longFormMatch[2];
     }
   }
 
-  if (!shopId || !itemId || shopId.length > MAX_ID_LENGTH || itemId.length > MAX_ID_LENGTH) {
+  if (
+    !shopId ||
+    !itemId ||
+    shopId.length > MAX_ID_LENGTH ||
+    itemId.length > MAX_ID_LENGTH
+  ) {
     return {
       id,
       rawInput: trimmed,
       isValid: false,
-      error: "Không tìm thấy mã cửa hàng (shop_id) và mã sản phẩm (item_id) hợp lệ trong đường dẫn.",
+      error:
+        "Không tìm thấy mã cửa hàng (shop_id) và mã sản phẩm (item_id) hợp lệ trong đường dẫn.",
       attribution: AttributionStatus.UNVERIFIED,
     };
   }
@@ -496,7 +576,10 @@ function stripTrailingPunctuation(rawUrl: string): string {
   return cleaned;
 }
 
-export function parseBatchInput(text: string, options: ConvertOptions): ConvertedRow[] {
+export function parseBatchInput(
+  text: string,
+  options: ConvertOptions,
+): ConvertedRow[] {
   const lines = text.split(/\r?\n/);
   const rows: ConvertedRow[] = [];
   let counter = 1;
@@ -510,7 +593,9 @@ export function parseBatchInput(text: string, options: ConvertOptions): Converte
     if (urlMatches && urlMatches.length > 0) {
       for (const urlStr of urlMatches) {
         const cleanedUrl = stripTrailingPunctuation(urlStr);
-        rows.push(parseAndConvertShopeeLink(cleanedUrl, options, String(counter++)));
+        rows.push(
+          parseAndConvertShopeeLink(cleanedUrl, options, String(counter++)),
+        );
       }
     } else {
       // Line without http(s) URL -> report inline error
@@ -519,6 +604,34 @@ export function parseBatchInput(text: string, options: ConvertOptions): Converte
   }
 
   return rows;
+}
+
+/**
+ * Quotes a CSV field and prefixes spreadsheet formula-leading values with an apostrophe
+ * to prevent CSV Formula Injection (DDE) in Excel, Google Sheets, and LibreOffice.
+ *
+ * Values starting with =, +, -, @, \t, or \r are neutralized.
+ */
+export function sanitizeCsvCell(val: string | undefined | null): string {
+  if (val === undefined || val === null) return '""';
+  let str = String(val);
+  const trimmedStart = str.trimStart();
+  if (
+    str.startsWith("=") ||
+    str.startsWith("+") ||
+    str.startsWith("-") ||
+    str.startsWith("@") ||
+    str.startsWith("\t") ||
+    str.startsWith("\r") ||
+    trimmedStart.startsWith("=") ||
+    trimmedStart.startsWith("+") ||
+    trimmedStart.startsWith("-") ||
+    trimmedStart.startsWith("@")
+  ) {
+    str = `'${str}`;
+  }
+  const escaped = str.replace(/"/g, '""');
+  return `"${escaped}"`;
 }
 
 export function formatRowsAsCsv(rows: ConvertedRow[]): string {
@@ -537,27 +650,21 @@ export function formatRowsAsCsv(rows: ConvertedRow[]): string {
     "Canh Bao Bien The",
   ];
 
-  const escapeCsv = (val: string | undefined | null) => {
-    if (val === undefined || val === null) return '""';
-    const str = String(val).replace(/"/g, '""');
-    return `"${str}"`;
-  };
-
   const lines = [
     headers.join(","),
     ...validRows.map((row, idx) =>
       [
         idx + 1,
-        escapeCsv(row.shopId),
-        escapeCsv(row.itemId),
-        escapeCsv(row.subId),
-        escapeCsv(row.affiliateId),
-        escapeCsv(row.selectedModelId),
-        escapeCsv(row.rawInput),
-        escapeCsv(row.canonicalUrl),
-        escapeCsv(row.affiliateUrl),
-        escapeCsv(row.attribution),
-        escapeCsv(row.variantWarning),
+        sanitizeCsvCell(row.shopId),
+        sanitizeCsvCell(row.itemId),
+        sanitizeCsvCell(row.subId),
+        sanitizeCsvCell(row.affiliateId),
+        sanitizeCsvCell(row.selectedModelId),
+        sanitizeCsvCell(row.rawInput),
+        sanitizeCsvCell(row.canonicalUrl),
+        sanitizeCsvCell(row.affiliateUrl),
+        sanitizeCsvCell(row.attribution),
+        sanitizeCsvCell(row.variantWarning),
       ].join(","),
     ),
   ];

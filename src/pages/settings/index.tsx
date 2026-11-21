@@ -83,6 +83,7 @@ type PurgeTarget = "EXPIRED" | "ALL_MESSAGES" | "ALL_HISTORY";
 type ConfirmAction =
   | { kind: "restore"; backupId: string }
   | { kind: "cleanup" }
+  | { kind: "cleanup-exports" }
   | { kind: "purge"; target: PurgeTarget; olderThanDays?: number }
   | { kind: "logout"; account: ChannelAccount }
   | { kind: "delete-profile"; profile: AffiliateProfile }
@@ -472,6 +473,13 @@ export function SettingsPage() {
           );
           break;
         }
+        case "cleanup-exports": {
+          const result = await tauriClient.cleanupActivityExports();
+          setStatusMessage(
+            `Đã xóa ${result.deleted_count} tệp CSV xuất nhật ký (giải phóng ${(result.bytes_freed / 1024).toFixed(1)} KB).`,
+          );
+          break;
+        }
         case "purge": {
           const result = await tauriClient.purgeData({
             target: confirmAction.target,
@@ -568,6 +576,13 @@ export function SettingsPage() {
           description:
             "Các bản ghi quá hạn theo chính sách lưu trữ đã lưu sẽ bị xóa. Hãy tạo bản sao lưu nếu bạn cần giữ lại dữ liệu.",
           action: "Dọn dữ liệu",
+        };
+      case "cleanup-exports":
+        return {
+          title: "Xóa các tệp CSV xuất nhật ký?",
+          description:
+            "Thao tác sẽ xóa tất cả các tệp activity-*.csv đã xuất trong thư mục exports. Cơ sở dữ liệu và các cấu hình khác không bị ảnh hưởng.",
+          action: "Xóa tệp CSV đã xuất",
         };
       case "purge": {
         const descriptions: Record<PurgeTarget, string> = {
@@ -1075,6 +1090,13 @@ export function SettingsPage() {
             disabled={!desktop || actionBusy || !validExportRange}
           >
             <Download aria-hidden="true" /> Xuất CSV
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setConfirmAction({ kind: "cleanup-exports" })}
+            disabled={!desktop || actionBusy}
+          >
+            <Trash2 aria-hidden="true" /> Xóa tệp CSV đã xuất
           </Button>
         </CardContent>
       </Card>

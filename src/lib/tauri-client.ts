@@ -502,6 +502,7 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
     schedule: cleanupSchedule,
   }),
   [TAURI_COMMANDS.RUN_RETENTION_CLEANUP]: z.undefined(),
+  [TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS]: z.undefined(),
 };
 
 const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
@@ -593,6 +594,11 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
     deals_deleted: z.number().int().nonnegative(),
     source_messages_deleted: z.number().int().nonnegative(),
     activity_events_deleted: z.number().int().nonnegative(),
+  }),
+  [TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS]: z.object({
+    deleted_files: z.array(z.string()),
+    deleted_count: z.number().int().nonnegative(),
+    bytes_freed: z.number().int().nonnegative(),
   }),
 };
 
@@ -755,6 +761,8 @@ export function createTauriClient(
     ) => call(TAURI_COMMANDS.SET_RETENTION_POLICY, request),
     runRetentionCleanup: () =>
       call(TAURI_COMMANDS.RUN_RETENTION_CLEANUP, undefined),
+    cleanupActivityExports: () =>
+      call(TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS, undefined),
   };
 }
 

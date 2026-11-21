@@ -77,6 +77,7 @@ export const TAURI_COMMANDS = {
   GET_RETENTION_POLICY: "get_retention_policy",
   SET_RETENTION_POLICY: "set_retention_policy",
   RUN_RETENTION_CLEANUP: "run_retention_cleanup",
+  CLEANUP_ACTIVITY_EXPORTS: "cleanup_activity_exports",
 } as const;
 export type TauriCommandName =
   (typeof TAURI_COMMANDS)[keyof typeof TAURI_COMMANDS];
@@ -325,7 +326,21 @@ export interface IpcCommandSchema {
       activity_events_deleted: number;
     };
   };
+  [TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS]: {
+    request: void;
+    response: {
+      deleted_files: string[];
+      deleted_count: number;
+      bytes_freed: number;
+    };
+  };
 }
+
+export type CleanupActivityExportsResult = {
+  deleted_files: string[];
+  deleted_count: number;
+  bytes_freed: number;
+};
 
 export type CleanupSchedule = "MANUAL" | "DAILY" | "WEEKLY";
 

@@ -104,6 +104,7 @@ pub fn run() {
             commands::get_retention_policy,
             commands::set_retention_policy,
             commands::run_retention_cleanup,
+            backup::commands::cleanup_activity_exports,
             desktop::get_close_to_tray_enabled,
             desktop::set_close_to_tray_enabled
         ]);

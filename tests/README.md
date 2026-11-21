@@ -38,5 +38,6 @@ After Cargo dependencies are cached, `TAURI_CONFIG='{"bundle":{"externalBin":[]}
 | Sidecar                      | `sidecar/src/adapters/mock/mock-adapter.integration.test.mjs` and `sidecar/src/transport/dispatcher.test.mjs` (shared chat fixtures) |
 | UI                           | `src/**/*.test.{ts,tsx}` (Vitest, jsdom, and repository mocks)                                                                       |
 | End-to-end mock flows        | `tests/e2e/` (`corepack pnpm test:e2e`, 4 offline mock flows and artifacts)                                                           |
+| Security & privacy QA        | `tests/security/` (`corepack pnpm test:security`, CSP policy, formula injection, and path traversal safety)                          |
 
 The GitHub Actions workflow runs `pnpm -r test`, root `pnpm test`, and `cargo test --manifest-path src-tauri/Cargo.toml --lib`, in addition to lint, typecheck, and build steps.

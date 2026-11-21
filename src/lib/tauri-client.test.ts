@@ -512,4 +512,22 @@ describe("typed Tauri client", () => {
     ).rejects.toThrow();
     expect(invoke).not.toHaveBeenCalled();
   });
+
+  it("invokes cleanup_activity_exports through cleanupActivityExports", async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      deleted_files: ["activity-1.csv", "activity-2.csv"],
+      deleted_count: 2,
+      bytes_freed: 2048,
+    });
+    const client = createTauriClient(invoke, () => true);
+
+    const result = await client.cleanupActivityExports();
+    expect(invoke).toHaveBeenCalledWith(
+      TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS,
+      undefined,
+    );
+    expect(result.deleted_count).toBe(2);
+    expect(result.deleted_files).toEqual(["activity-1.csv", "activity-2.csv"]);
+    expect(result.bytes_freed).toBe(2048);
+  });
 });
