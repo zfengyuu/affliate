@@ -1,83 +1,84 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P07-T04",
+  "task_id": "P07-T03",
   "status": "DONE",
-  "started_at": "2026-11-21T23:05:00+07:00",
-  "finished_at": "2026-11-21T23:35:00+07:00",
-  "commit": "df6c993e47fd8fc5ecd82b34689de6b4ea4646b6",
+  "started_at": "2026-11-21T23:14:49+07:00",
+  "finished_at": "2026-11-22T00:32:41+07:00",
+  "commit": "7788b78711ed6953087b23f1138937fd15ecafce",
   "acceptance": [
     {
-      "criterion": "Strict production CSP configured alongside separate dev CSP in tauri.conf.json",
+      "criterion": "Reopen temporary SQLite after each durable queue state (PENDING_REVIEW, APPROVED, QUEUED, SENDING, SENT, FAILED, UNKNOWN, SKIPPED, CANCELLED) and verify persisted state and lease invariants",
       "status": "PASS",
       "evidence": [
-        "src-tauri/tauri.conf.json (app.security.csp without unsafe-eval, app.security.devCsp allowing ws://localhost:5173)",
-        "tests/security/csp-policy.test.ts (3/3 passed)"
+        "Rust queue tests 6/6; Rust library 135/135; Vera QA PASS."
       ]
     },
     {
-      "criterion": "Spreadsheet formula injection escaping (=, +, -, @, \\t, \\r) implemented for converter CSV with regression tests",
+      "criterion": "Crash before provider acknowledgement preserves a retryable queued job without a duplicate send; ambiguous crash after send becomes UNKNOWN and is never retried automatically",
       "status": "PASS",
       "evidence": [
-        "src/components/converter/converter-engine.ts (sanitizeCsvCell prepending ' to formula triggers)",
-        "src/components/converter/converter-batch.test.tsx (3/3 passed)",
-        "tests/security/csv-formula-injection.test.ts (3/3 passed against 11 DDE vectors)"
+        "Queue crash/restart stress coverage; queue tests 6/6; Vera QA PASS."
       ]
     },
     {
-      "criterion": "Settings confirmation button triggers only cleanup of generated regular activity-*.csv files under app exports directory; no automatic deletion, no DB/WAL/SHM, rejects symlinks and path traversal",
+      "criterion": "Expired SENDING lease becomes UNKNOWN and only explicit manual reconciliation can resolve it",
       "status": "PASS",
       "evidence": [
-        "src-tauri/src/backup/cleanup.rs (cleanup_exported_activity_csv inspecting exports_dir symlink_metadata before canonicalization and child symlinks)",
-        "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup (5/5 passed, including test_cleanup_rejects_symlinked_exports_root)",
-        "tests/security/path-traversal-cleanup.test.ts (5/5 passed, including root symlink & child symlink rejection)",
-        "src/pages/settings/index.tsx (user-triggered button + explicit AlertDialog)",
-        "src/pages/settings/index.test.tsx (18/18 passed)"
+        "Queue state recovery coverage; Rust library 135/135; Vera QA PASS."
       ]
     },
     {
-      "criterion": "Isolated backup cleanup command registered in src-tauri/src/lib.rs preserving src-tauri/src/commands.rs",
+      "criterion": "Concurrent workers claim each job at most once and do not duplicate sends",
       "status": "PASS",
       "evidence": [
-        "src-tauri/src/backup/commands.rs (isolated cleanup_activity_exports)",
-        "src-tauri/src/lib.rs (registered backup::commands::cleanup_activity_exports; src-tauri/src/commands.rs untouched)",
-        "packages/contracts/src/ipc.ts (TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS)",
-        "src/lib/tauri-client.ts (cleanupActivityExports client method with Zod runtime validation)",
-        "src/lib/tauri-client.test.ts (19/19 passed)"
+        "8 workers / 24 jobs produce distinct mock receipts; queue tests 6/6; Vera QA PASS."
       ]
     },
     {
-      "criterion": "No secret exposure across fixtures, telemetry, and logs; SSRF private IP blocked",
+      "criterion": "Replay 1000 duplicate inbox events and verify one persisted source row per unique key and no duplicate deals",
       "status": "PASS",
       "evidence": [
-        "docs/security/QA.md audit report",
-        "Zero credentials in fixture scan",
-        "Zero network requests in tests (offline invariant preserved; 26/26 E2E pass)",
-        "Alan Security Reviewer PASS (53c0c32f-232e-49fc-b685-be9dd5f5f076)",
-        "Linus Developer review PASS (5301b0be-96ab-4109-bd81-9cbb99fb04ca)",
-        "Vera QA acceptance PASS (e5f46b4e-bdf0-47d6-b0cc-ab0d6ee5eb28)"
+        "1,000-event replay test 1/1; Rust library 135/135; Vera QA PASS."
+      ]
+    },
+    {
+      "criterion": "Kill/restart the fake sidecar under bounded backpressure; preserve queued work, recover transport, and do not replay ambiguous sends",
+      "status": "PASS",
+      "evidence": [
+        "Sidecar tests 7/7; three fake-sidecar crash/restart cycles; deterministic backpressure; Vera QA PASS."
       ]
     }
   ],
   "tests": [
     {
-      "name": "Security regression tests",
-      "command": "corepack pnpm test:security",
+      "name": "Queue stress",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline",
       "result": "PASS"
     },
     {
-      "name": "Converter, client, and settings tests",
-      "command": "corepack pnpm vitest run src/components/converter/converter-batch.test.tsx src/pages/converter/converter-batch.test.tsx src/lib/tauri-client.test.ts src/pages/settings/index.test.tsx",
+      "name": "Sidecar stress",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib sidecar::tests --offline",
       "result": "PASS"
     },
     {
-      "name": "Backup cleanup tests",
-      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup",
+      "name": "1,000-event inbox replay",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests::replay_of_one_thousand_events_keeps_exactly_one_row_per_key --offline",
       "result": "PASS"
     },
     {
-      "name": "Offline E2E tests",
-      "command": "corepack pnpm test:e2e",
+      "name": "Rust library suite",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline",
+      "result": "PASS"
+    },
+    {
+      "name": "Rust cargo check",
+      "command": "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline",
+      "result": "PASS"
+    },
+    {
+      "name": "Sidecar package tests",
+      "command": "corepack pnpm --filter @bonbon/sidecar test",
       "result": "PASS"
     },
     {
@@ -86,34 +87,18 @@
       "result": "PASS"
     },
     {
-      "name": "Lint checks",
-      "command": "corepack pnpm lint",
+      "name": "Scoped formatting/syntax/diff checks",
+      "command": "scoped rustfmt --check; node --check tests/stress/fake-sidecar.mjs; git diff --check",
       "result": "PASS"
     }
   ],
   "evidence": [
-    "src-tauri/tauri.conf.json (app.security.csp without unsafe-eval, app.security.devCsp allowing ws://localhost:5173)",
-    "tests/security/csp-policy.test.ts (3/3 passed)",
-    "src/components/converter/converter-engine.ts (sanitizeCsvCell prepending ' to formula triggers)",
-    "src/components/converter/converter-batch.test.tsx (3/3 passed)",
-    "tests/security/csv-formula-injection.test.ts (3/3 passed against 11 DDE vectors)",
-    "src-tauri/src/backup/cleanup.rs (cleanup_exported_activity_csv inspecting exports_dir symlink_metadata before canonicalization and child symlinks)",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup (5/5 passed, including test_cleanup_rejects_symlinked_exports_root)",
-    "tests/security/path-traversal-cleanup.test.ts (5/5 passed, including root symlink & child symlink rejection)",
-    "src/pages/settings/index.tsx (user-triggered button + explicit AlertDialog)",
-    "src/pages/settings/index.test.tsx (18/18 passed)",
-    "src-tauri/src/backup/commands.rs (isolated cleanup_activity_exports)",
-    "src-tauri/src/lib.rs (registered backup::commands::cleanup_activity_exports; src-tauri/src/commands.rs untouched)",
-    "packages/contracts/src/ipc.ts (TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS)",
-    "src/lib/tauri-client.ts (cleanupActivityExports client method with Zod runtime validation)",
-    "src/lib/tauri-client.test.ts (19/19 passed)",
-    "docs/security/QA.md audit report",
-    "Zero credentials in fixture scan",
-    "Zero network requests in tests (offline invariant preserved; 26/26 E2E pass)",
-    "Alan Security Reviewer PASS (53c0c32f-232e-49fc-b685-be9dd5f5f076)",
-    "Linus Developer review PASS (5301b0be-96ab-4109-bd81-9cbb99fb04ca)",
-    "Vera QA acceptance PASS (e5f46b4e-bdf0-47d6-b0cc-ab0d6ee5eb28)"
+    "Implementation commit 7788b78711ed6953087b23f1138937fd15ecafce; stress tests are offline, using fixtures, mocks, and temporary SQLite.",
+    "P07-T02 and P06-T06A prerequisite gates passed before implementation.",
+    "Linus review PASS cleared the report-only scope amendment (response a686d9e2).",
+    "Vera QA PASS (response a676b9eb-57b3-4fd2-8003-1dd7f70c5ebd); verified queue 6/6, sidecar 7/7, 1,000-event replay 1/1, Rust 135/135, sidecar package 36/36, workspace 100/100, cargo check; offline/mock-only.",
+    "Approved acceptance report path: .openbot/reports/P07-T03.md. Test implementation limited to tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, and src-tauri/src/sidecar/tests.rs."
   ],
-  "next_task": "P07-T03",
+  "next_task": "P04-T08",
   "blocker": null
 }

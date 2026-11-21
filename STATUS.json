@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-21T23:25:16+07:00",
+  "last_updated": "2026-11-22T00:32:41+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1411,9 +1411,9 @@
       "blocker": null
     },
     "P07-T03": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T23:14:49+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-22T00:32:41+07:00",
       "commit": "7788b78711ed6953087b23f1138937fd15ecafce",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline -> PASS 6/6",
@@ -1426,12 +1426,14 @@
         "Scoped rustfmt --check, node --check tests/stress/fake-sidecar.mjs, and git diff --check -> PASS"
       ],
       "evidence": [
-        "Dependencies passed before implementation: P07-T02 DONE with Linus+Vera PASS (closure 58df8c4); P06-T06A DONE with Linus+Vera PASS (implementation 59a3fd7, closure report 00c68e9; Vera response a71987ea-5b9b-4868-9859-c25b6a5cb76e).",
+        "Dependencies passed before implementation: P07-T02 DONE with Linus+Vera PASS (closure 58df8c4); P06-T06A DONE with Linus+Vera PASS (implementation 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e, closure daf728e4a2e0ce18831de7db1209514b7e8e64cb; Vera response a71987ea-5b9b-4868-9859-c25b6a5cb76e).",
         "Implementation commit 7788b78711ed6953087b23f1138937fd15ecafce changes only the approved queue/sidecar test modules, stress fixture/docs, and P07-T03 reports.",
         "State reopen, 8-worker/24-job single mock receipts, 1,000-event replay, deterministic bounded backpressure, queued DB restart, and three child crash/restart cycles are covered offline.",
-        "Approved implementation paths: tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, src-tauri/src/sidecar/tests.rs. Queue/sidecar production files and P06-T06A paths are out of scope."
+        "Approved implementation paths: tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, src-tauri/src/sidecar/tests.rs. Queue/sidecar production files and P06-T06A paths are out of scope.",
+        "Linus review PASS: scope amendment cleared, response a686d9e2.",
+        "Vera QA PASS: response a676b9eb-57b3-4fd2-8003-1dd7f70c5ebd; independently reported offline/mock-only suite results."
       ],
-      "blocker": "Linus review PASS pending; Vera QA follows after Linus PASS."
+      "blocker": null
     },
     "P07-T04": {
       "status": "DONE",
