@@ -1152,21 +1152,21 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T21:01:11+07:00",
       "finished_at": null,
-      "commit": "17cf15e",
+      "commit": "24a2d0a",
       "test_results": [
-        "corepack pnpm@11.1.2 exec vitest run src/pages/dashboard/index.test.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx --reporter=dot -> PASS (30/30)",
-        "corepack pnpm@11.1.2 test -> PASS (18 files, 178/178)",
+        "corepack pnpm@11.1.2 exec vitest run src/pages/dashboard/index.test.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx --reporter=dot -> PASS (31/31)",
+        "corepack pnpm@11.1.2 test -> PASS (18 files, 179/179)",
         "corepack pnpm@11.1.2 typecheck -> PASS",
         "corepack pnpm@11.1.2 lint -> PASS",
-        "corepack pnpm@11.1.2 build -> PASS (768.27 kB chunk advisory)",
+        "corepack pnpm@11.1.2 build -> PASS (768.40 kB chunk advisory)",
         "Scoped Prettier check and git diff --check -> PASS"
       ],
       "evidence": [
         "Dependencies P02-T05, P04-T05, P05-T06, and P06-T05 verified DONE.",
         "Ada approved scope: src/pages/dashboard/, src/components/dashboard/, plus dashboard-only route wiring/coverage in src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx. Scope/status commit must precede source edits.",
         "Readiness reference: /Users/phongvudzz/OpenBot/Shared/P06-T01-T02-comparison-readiness.md. Local typed APIs only; no live connector/account/metrics/send.",
-        "Implementation commit 17cf15e; evidence report .openbot/reports/P06-T02.md; report metadata commit 5b20b0b.",
-        "Grace UX/accessibility PASS (review 701291e8-d1d2-4876-a2e4-1cbc278c0571); Linus review pending, Vera follows Linus PASS."
+        "Implementation commit 17cf15e; Linus stale dry-run race fix 24a2d0a; evidence report .openbot/reports/P06-T02.md; report metadata commit 5b20b0b.",
+        "Grace UX/accessibility PASS (review 701291e8-d1d2-4876-a2e4-1cbc278c0571); initial Linus finding a3cf1eb1-21a3-4ea2-85fe-97967150f237 fixed; Linus re-review pending, Vera follows Linus PASS."
       ],
       "blocker": null
     },
