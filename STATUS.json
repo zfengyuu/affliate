@@ -1264,12 +1264,17 @@
       "blocker": null
     },
     "P07-T01": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T20:02:27+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Dependencies P01-T03 and P00-T05 are DONE.",
+        "Initial approved paths: tests/fixtures/ and tests/README.md. Existing fixture files and workflow were inspected before edits.",
+        "CI gap identified: workflow runs pnpm -r test, but not root pnpm test or cargo test; Vite only discovers src/**/*.test.{ts,tsx}. Exact additional paths will be requested from Ada before edits.",
+        "P06-T05 active source modifications and unrelated historical reports are preserved; no fixture/source edits yet."
+      ],
       "blocker": null
     },
     "P07-T02": {

@@ -1573,8 +1573,8 @@
       ],
       "phase": "P07",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "P07-T01 ownership started 2026-11-21. Approved initial scope is tests/fixtures/ and tests/README.md; scope/status metadata must be committed before any test or fixture edits. Inspection: existing sidecar mock tests read tests/fixtures/chat/*.json; CI runs pnpm -r test but omits root pnpm test and cargo test; vite.config.ts only discovers src/**/*.test.{ts,tsx}. Request Ada approval before editing any additional test/config/workflow path. Preserve active P06-T05 source changes and historical report dirt. No credentials or real accounts; fixtures must remain deterministic and offline."
     },
     {
       "id": "P07-T02",

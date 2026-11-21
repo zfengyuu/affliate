@@ -1,65 +1,36 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P05-T09",
-  "status": "DONE",
-  "started_at": "2026-11-20T19:29:59+07:00",
-  "finished_at": "2026-11-20T19:43:30+07:00",
-  "commit": "23a6aad",
+  "task_id": "P07-T01",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-21T20:02:27+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Only user-authorized exact source group content is accepted",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P05-T09.md; focused 4/4 and Rust library 110/110 passed."
-      ]
+      "criterion": "Deterministic tests run offline from fixtures",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Destination group has an explicit opt-in on an exact account/channel/group tuple; ambiguous account mapping fails closed",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P05-T09.md; focused 4/4 and Rust library 110/110 passed."
-      ]
+      "criterion": "No hard-coded login data, credentials, or real account identifiers in fixtures",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Caption is newly generated from structured deal facts and does not copy source text or images",
-      "status": "PASS",
+      "criterion": "CI executes application and relevant offline test suites",
+      "status": "PENDING",
       "evidence": [
-        "See .openbot/reports/P05-T09.md; focused 4/4 and Rust library 110/110 passed."
-      ]
-    },
-    {
-      "criterion": "Publish jobs default to manual PENDING_REVIEW approval",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P05-T09.md; focused 4/4 and Rust library 110/110 passed."
-      ]
-    },
-    {
-      "criterion": "Durable metadata links source message, route, and publish job",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P05-T09.md; focused 4/4 and Rust library 110/110 passed."
-      ]
-    },
-    {
-      "criterion": "Offline A-to-B and unauthorized source/destination rejection tests pass",
-      "status": "PASS",
-      "evidence": [
-        "See .openbot/reports/P05-T09.md; focused 4/4 and Rust library 110/110 passed."
+        "CI currently runs workspace tests but omits root pnpm test and cargo test; scope request sent before changing workflow/test discovery."
       ]
     }
   ],
-  "tests": [
-    "Focused mode tests: 4/4 passed (offline temporary SQLite/mock fixtures).",
-    "Rust library suite: 110/110 passed.",
-    "Cargo check, scoped rustfmt, and diff checks passed."
-  ],
+  "tests": [],
   "evidence": [
-    "Approved scope commits a65abf5/fd237b1; implementation commit 23a6aad touches only src-tauri/src/modes/republish.rs and src-tauri/src/lib.rs module registration.",
-    "Offline acceptance covers exact source permission, explicit destination opt-in, fresh structured-only disclosed caption, PENDING_REVIEW, durable linkage, and A-to-B plus denial cases.",
-    "Linus PASS c2db502b-4e83-4188-bd96-0224c5971394; Vera PASS 57cee1f8-3b2e-4f0b-8d04-6b08e7626950. No live connector/account/message/credential/network/send. Historical dirty reports preserved."
+    "Dependencies P01-T03 and P00-T05 are DONE. Initial approved paths: tests/fixtures/ and tests/README.md.",
+    "Initial scope/status metadata is committed before fixture edits.",
+    "Existing CI/harness inspection identified exact extra path needs; source/fixture edits are paused pending Ada scope decision. P06-T05 worktree changes and unrelated historical reports remain untouched."
   ],
-  "next_task": "P05-T10",
+  "next_task": null,
   "blocker": null
 }
