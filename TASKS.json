@@ -1278,25 +1278,39 @@
         "P01-T05",
         "P03-T07",
         "P04-T06",
-        "P06-T06"
+        "P06-T06",
+        "P06-T11"
       ],
-      "goal": "Steps local setup \u2192 affiliate \u2192 mock/connector \u2192 groups \u2192 route \u2192 dry-run; progress persist.",
+      "goal": "Build an accessible six-step local setup \u2192 affiliate \u2192 mock/connector \u2192 groups \u2192 route \u2192 dry-run wizard with resumable progress and honest readiness/risk states.",
       "files": [
-        "src/pages/onboarding/"
+        "src/pages/onboarding/index.tsx",
+        "src/pages/onboarding/index.test.tsx",
+        "src/app/router.tsx",
+        "src/app/router.test.tsx",
+        "src/pages/page-placeholder.test.tsx"
       ],
       "acceptance": [
-        "Exit/reopen resumes",
-        "Skip unavailable Zalo live until qualified",
-        "Clear risks, no deceptive \"ready\""
+        "The six steps cover local setup, affiliate profile, mock/connector, group permissions, route creation, and a non-sending dry-run.",
+        "Progress persists across exit/reopen and resumes at the last saved step without losing entered local form state where supported.",
+        "Stepper uses semantic ordered steps, aria-current, keyboard navigation, and moves focus to the new step heading.",
+        "Empty, blocked, and unavailable connector states explain what is unavailable; Zalo live setup is skipped until qualified and no state is described as ready without evidence.",
+        "Affiliate profile validation and route/group setup use existing typed local APIs; all routing rules remain disabled and approval-required by default.",
+        "Dry-run is explicitly local/non-sending; completing or skipping navigates to /dashboard.",
+        "/onboarding mounts OnboardingPage and is excluded from placeholder-only assertions."
       ],
       "tests": [
-        "Wizard route tests",
-        "Empty/blocked tests"
+        "Hydration/resume and step navigation tests",
+        "Affiliate validation and mocked save tests",
+        "Mock connector selection and unavailable Zalo risk-state tests",
+        "Empty/blocked group permissions and source/destination assignment tests",
+        "Disabled approval-required route creation and dry-run no-send tests",
+        "Accessible stepper, focus movement, keyboard controls, and route registration tests",
+        "Run focused onboarding/router/placeholder tests, full app tests, typecheck, lint, build, Prettier, and diff checks"
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "TODO",
-      "notes": "Sequenced after P06-T06 because onboarding shares src/app/router.tsx and src/pages/page-placeholder.test.tsx; do not overlap router ownership."
+      "status": "IN_PROGRESS",
+      "notes": "Scope authorized after P06-T06 released src/app/router.tsx and src/pages/page-placeholder.test.tsx. Readiness: /Users/phongvudzz/OpenBot/Shared/P06-T01-onboarding-readiness.md. Scope/status metadata is committed before source edits. Mock/local fixtures and typed APIs only; no live account, connector, provider, network, credential, or send. Skip live Zalo until qualified."
     },
     {
       "id": "P06-T02",

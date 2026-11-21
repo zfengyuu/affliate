@@ -1140,12 +1140,18 @@
       "blocker": null
     },
     "P06-T01": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T23:58:00+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Dependencies P01-T05, P03-T07, P04-T06, P06-T06, and P06-T11 verified DONE before source work.",
+        "Readiness: /Users/phongvudzz/OpenBot/Shared/P06-T01-onboarding-readiness.md.",
+        "Approved exact scope: src/pages/onboarding/index.tsx, src/pages/onboarding/index.test.tsx, src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx.",
+        "Scope/status metadata is required to commit before source edits; implementation and all verification/review gates are pending.",
+        "Local typed APIs and mock fixtures only; no live account, connector, provider, network, credentials, or sends."
+      ],
       "blocker": null
     },
     "P06-T02": {
