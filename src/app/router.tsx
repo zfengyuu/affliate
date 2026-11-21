@@ -16,6 +16,7 @@ import { GroupsPage } from "@/pages/groups";
 import { ConnectionsPage } from "@/pages/connections";
 import { RoutesPage } from "@/pages/routes";
 import { QueuePage } from "@/pages/queue";
+import { DashboardPage } from "@/pages/dashboard";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -27,7 +28,9 @@ export const appRoutes: RouteObject[] = [
       ...appPages.map((page) => ({
         path: page.path.slice(1),
         element:
-          page.path === "/settings" ? (
+          page.path === "/dashboard" ? (
+            <DashboardPage />
+          ) : page.path === "/settings" ? (
             <SettingsPage />
           ) : page.path === "/converter" ? (
             <ConverterPage />

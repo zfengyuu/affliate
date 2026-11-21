@@ -33,6 +33,19 @@ describe("P01-T04 app shell", () => {
     });
   });
 
+  it("renders the real dashboard at its declared route", async () => {
+    const { router } = renderApp("/dashboard");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/dashboard");
+      expect(screen.getByTestId("dashboard-page")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Tổng quan" }),
+      ).toBeTruthy();
+      expect(screen.getByText("Cần ứng dụng desktop")).toBeTruthy();
+    });
+  });
+
   it("renders and navigates all 11 declared P0/P1 pages from the sidebar", async () => {
     const user = userEvent.setup();
     const { router } = renderApp("/onboarding");
