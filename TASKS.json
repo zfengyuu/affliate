@@ -1726,14 +1726,23 @@
         "src/components/converter/converter-engine.ts",
         "src/components/converter/converter-batch.test.tsx",
         "src-tauri/src/backup/cleanup.rs",
-        "src-tauri/src/backup/mod.rs"
+        "src-tauri/src/backup/mod.rs",
+        "src-tauri/src/backup/commands.rs",
+        "src-tauri/src/lib.rs",
+        "packages/contracts/src/ipc.ts",
+        "src/lib/tauri-client.ts",
+        "src/lib/tauri-client.test.ts",
+        "src/pages/settings/index.tsx",
+        "src/pages/settings/index.test.tsx"
       ],
       "acceptance": [
         "No secret exposure across fixtures, telemetry, and logs",
         "SSRF private IP blocked and least privilege checked",
         "Strict production CSP configured alongside separate dev CSP in tauri.conf.json",
         "Spreadsheet formula injection escaping (=, +, -, @, \\t, \\r) implemented for converter CSV with regression tests",
-        "User-triggered, explicit-confirmation activity CSV cleanup with symlink-safe path validation; never touches database data"
+        "Settings confirmation button triggers only cleanup of generated regular activity-*.csv files under app exports directory; no automatic deletion, no DB/WAL/SHM, rejects symlinks and path traversal",
+        "Isolated backup cleanup command registered in src-tauri/src/lib.rs preserving src-tauri/src/commands.rs",
+        "Typed IPC contract and client methods verified with unit tests"
       ],
       "tests": [
         "Security checklist + audit",
@@ -1744,8 +1753,8 @@
       ],
       "phase": "P07",
       "priority": "P0",
-      "status": "TODO",
-      "notes": "Scope prepared 2026-11-21; source implementation deferred pending Linus/Vera completion of P07-T02 and P06-T07 settings ownership handoff. Covers Alan's confirmed gaps: 1) Strict production CSP + separate dev CSP in tauri.conf.json; 2) Spreadsheet formula escaping for converter CSV export in src/components/converter/converter-engine.ts; 3) User-triggered, explicit-confirmation activity CSV cleanup deleting only activity-*.csv with symlink-safe path validation, never touching DB data. Integration isolated from active src-tauri/src/commands.rs via dedicated backup/cleanup command module. No automatic deletion, live service, or provider use."
+      "status": "IN_PROGRESS",
+      "notes": "P07-T04 started 2026-11-21. Dependencies P07-T02 DONE (commit 58df8c4) and P06-T07 DONE (commit 827a472; settings ownership released). Ada-approved scope encompasses Alan's 3 confirmed gaps with complete IPC/UI wiring: 1) Strict production CSP + separate dev CSP in tauri.conf.json; 2) Spreadsheet formula escaping for converter CSV export in src/components/converter/converter-engine.ts; 3) User-triggered Settings confirmation button calling isolated src-tauri/src/backup/commands.rs to delete only regular activity-*.csv files under app exports with symlink-safe path validation, never touching DB/WAL/SHM. Scope additions: src-tauri/src/backup/commands.rs, src-tauri/src/lib.rs, packages/contracts/src/ipc.ts, src/lib/tauri-client.ts, src/lib/tauri-client.test.ts, src/pages/settings/index.tsx, src/pages/settings/index.test.tsx. Metadata committed before implementation."
     },
     {
       "id": "P07-T05",

@@ -1,73 +1,47 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P07-T02",
-  "status": "DONE",
-  "started_at": "2026-11-21T21:55:00+07:00",
-  "finished_at": "2026-11-21T22:55:00+07:00",
-  "commit": "31a01b0",
+  "task_id": "P07-T04",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-21T23:05:00+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Four offline mock flows (group bot reply, cross-group review, message converter, error retry) pass with deterministic logs/artifacts",
-      "status": "MET",
-      "evidence": [
-        "tests/e2e/flow-a-bot-reply.e2e.test.ts (7 tests passed)",
-        "tests/e2e/flow-b-cross-group-review.e2e.test.tsx (5 tests passed)",
-        "tests/e2e/flow-c-message-converter.e2e.test.ts (7 tests passed)",
-        "tests/e2e/flow-d-error-retry.e2e.test.ts (5 tests passed)",
-        "tests/e2e/e2e-all-flows.e2e.test.ts (2 tests passed)",
-        "docs/demo/artifacts/e2e-summary.json",
-        "docs/demo/artifacts/flow-a-bot-reply.log",
-        "docs/demo/artifacts/flow-b-cross-group.log",
-        "docs/demo/artifacts/flow-c-converter.log",
-        "docs/demo/artifacts/flow-d-error-retry.log"
-      ]
+      "criterion": "Strict production CSP configured alongside separate dev CSP in tauri.conf.json",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "No real account, social connector, message, or provider network call is used by any test",
-      "status": "MET",
-      "evidence": [
-        "enforceZeroNetwork() active in all test suites",
-        "Deterministic regression test in tests/e2e/e2e-all-flows.e2e.test.ts asserts 12 call sites across 8 runtime transports throw ILLEGAL_NETWORK_ACCESS (fetch, http.get, http.request, https.get, https.request, net.connect, net.createConnection, tls.connect, dgram.send, WebSocket, EventSource, XMLHttpRequest.open)",
-        "Fixture credential scan verified 0 secrets or tokens in tests/fixtures/chat/"
-      ]
+      "criterion": "Spreadsheet formula injection escaping (=, +, -, @, \\t, \\r) implemented for converter CSV with regression tests",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Unhappy paths and boundary failures included and verified for all four flows",
-      "status": "MET",
-      "evidence": [
-        "Flow A: disabled route, echo/bot loop suppression, adapter GROUP_NOT_FOUND gate, non-HTTPS rejection, rewriter MESSAGE_TOO_LONG and processor MESSAGE_TOO_LARGE bounds, approval hold",
-        "Flow B: deal skip & undo skip, future schedule lock, contract ROUTE_CYCLE prevention, contract ROUTE_GROUP_REQUIRED and adapter GROUP_NOT_FOUND gates",
-        "Flow C: non-Shopee URLs unchanged, malformed URLs safe bypass, unsupported schemes blocked, non-numeric affiliate ID failure, resolver limit diagnostics",
-        "Flow D: ambiguous outcome UNKNOWN_OUTCOME hold, disconnect/reconnect recovery, ConnectionLifecycleManager 3-attempt DEGRADED transition, adapter idempotency deduplication"
-      ]
+      "criterion": "Settings confirmation button triggers only cleanup of generated regular activity-*.csv files under app exports directory; no automatic deletion, no DB/WAL/SHM, rejects symlinks and path traversal",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "Isolated backup cleanup command registered in src-tauri/src/lib.rs preserving src-tauri/src/commands.rs",
+      "status": "PENDING",
+      "evidence": []
+    },
+    {
+      "criterion": "No secret exposure across fixtures, telemetry, and logs; SSRF private IP blocked",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
   "tests": [
-    "corepack pnpm test:e2e -> 5 files, 26/26 passed (100%) in 0.94s",
-    "corepack pnpm -r test -> 3 packages, 100/100 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 36/36",
-    "Zero-network invariant -> 12 call sites across 8 runtime transports intercepted & verified fail-closed (fetch, http.get, http.request, https.get, https.request, net.connect, net.createConnection, tls.connect, dgram.send, WebSocket, EventSource, XMLHttpRequest.open)",
-    "Flow A pipeline gates -> actual evaluateInGroupReplyPipeline invoked for route matching, echo suppression, and approval gates; 0 stubbed dryRunRoute in unhappy paths",
-    "Fixture credential scan -> 0 sensitive secrets or real credentials found in tests/fixtures/chat/"
-  ],
-  "evidence": [
-    "tests/e2e/flow-a-bot-reply.e2e.test.ts",
-    "tests/e2e/flow-b-cross-group-review.e2e.test.tsx",
-    "tests/e2e/flow-c-message-converter.e2e.test.ts",
-    "tests/e2e/flow-d-error-retry.e2e.test.ts",
-    "tests/e2e/e2e-all-flows.e2e.test.ts",
-    "tests/e2e/helpers/mock-environment.ts",
-    "docs/demo/README.md",
-    "docs/demo/flow-a-group-bot-reply.md",
-    "docs/demo/flow-b-cross-group-review.md",
-    "docs/demo/flow-c-message-converter.md",
-    "docs/demo/flow-d-error-retry.md",
-    "docs/demo/artifacts/e2e-summary.json",
-    "docs/demo/artifacts/flow-a-bot-reply.log",
-    "docs/demo/artifacts/flow-b-cross-group.log",
-    "docs/demo/artifacts/flow-c-converter.log",
-    "docs/demo/artifacts/flow-d-error-retry.log"
-  ],
-  "next_task": null,
-  "blocker": null
+    "Security checklist + audit in docs/security/QA.md",
+    "Secret search scanner across repository fixtures",
+    "tests/security/csp-policy.test.ts",
+    "tests/security/csv-formula-injection.test.ts",
+    "tests/security/path-traversal-cleanup.test.ts",
+    "src/components/converter/converter-batch.test.tsx",
+    "src/lib/tauri-client.test.ts",
+    "src/pages/settings/index.test.tsx",
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup"
+  ]
 }
