@@ -46,6 +46,19 @@ describe("P01-T04 app shell", () => {
     });
   });
 
+  it("P06-T06: renders the real History page at its declared route", async () => {
+    const { router } = renderApp("/history");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/history");
+      expect(screen.getByTestId("history-page")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Lịch sử hoạt động" }),
+      ).toBeTruthy();
+      expect(screen.getByText("Cần ứng dụng desktop")).toBeTruthy();
+    });
+  });
+
   it("renders and navigates all 11 declared P0/P1 pages from the sidebar", async () => {
     const user = userEvent.setup();
     const { router } = renderApp("/onboarding");

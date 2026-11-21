@@ -17,6 +17,7 @@ import { ConnectionsPage } from "@/pages/connections";
 import { RoutesPage } from "@/pages/routes";
 import { QueuePage } from "@/pages/queue";
 import { DashboardPage } from "@/pages/dashboard";
+import { HistoryPage } from "@/pages/history";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -30,6 +31,8 @@ export const appRoutes: RouteObject[] = [
         element:
           page.path === "/dashboard" ? (
             <DashboardPage />
+          ) : page.path === "/history" ? (
+            <HistoryPage />
           ) : page.path === "/settings" ? (
             <SettingsPage />
           ) : page.path === "/converter" ? (

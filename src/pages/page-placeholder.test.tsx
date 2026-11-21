@@ -30,7 +30,8 @@ describe("mock-backed placeholder screens", () => {
         item.path !== "/connections" &&
         item.path !== "/routes" &&
         item.path !== "/queue" &&
-        item.path !== "/dashboard",
+        item.path !== "/dashboard" &&
+        item.path !== "/history",
     )) {
       const { unmount } = renderPage(page.path);
       expect(
@@ -60,13 +61,13 @@ describe("mock-backed placeholder screens", () => {
     ["success", "MẪU · KHÔNG PHẢI DỮ LIỆU THỰC"],
   ])("renders the %s scenario from the route query", async (scenario, text) => {
     vi.stubEnv("DEV", true);
-    renderPage(`/history?mock=${scenario}`);
+    renderPage(`/broadcast?mock=${scenario}`);
     expect(await screen.findByText(text)).toBeTruthy();
   });
 
   it("shows a safe unavailable message when development mocks are disabled", async () => {
     vi.stubEnv("DEV", false);
-    renderPage("/history?mock=success");
+    renderPage("/broadcast?mock=success");
 
     expect(await screen.findByText("Không thể đọc dữ liệu")).toBeTruthy();
     await waitFor(() => {
