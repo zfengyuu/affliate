@@ -27,8 +27,52 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Validate offline fixture JSON and reject credential fields
+        run: |
+          node --input-type=module -e '
+            import { readdir, readFile } from "node:fs/promises";
+            import { join } from "node:path";
+            const forbidden = /(password|passphrase|username|email|cookie|session|token|api[_-]?key|secret|authorization|credential|login|qr[_-]?data)/i;
+            function inspect(value, file) {
+              if (Array.isArray(value)) return value.forEach((item) => inspect(item, file));
+              if (value && typeof value === "object") {
+                for (const [key, child] of Object.entries(value)) {
+                  if (forbidden.test(key)) throw new Error(`${file}: forbidden credential field ${key}`);
+                  inspect(child, file);
+                }
+              }
+            }
+            async function visit(directory) {
+              for (const entry of await readdir(directory, { withFileTypes: true })) {
+                const file = join(directory, entry.name);
+                if (entry.isDirectory()) await visit(file);
+                else if (entry.isFile() && file.endsWith(".json")) {
+                  inspect(JSON.parse(await readFile(file, "utf8")), file);
+                }
+              }
+            }
+            await visit("tests/fixtures");
+          '
 
       - name: Lint workspace packages
         run: pnpm -r lint
@@ -38,6 +82,12 @@ jobs:
 
       - name: Test workspace packages
         run: pnpm -r test
+
+      - name: Test application UI
+        run: pnpm test
+
+      - name: Test Rust library
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
       - name: Lint application
         run: pnpm lint
