@@ -1275,7 +1275,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T20:57:45+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "778ce8bb1a846d329cecc61cfbf9822caa4741d7",
       "test_results": [
         "cargo test --lib commands::tests:: --offline -> PASS 15/15",
         "cargo test --lib backup::tests::v6_backup_restores_into_v7_with_unconverted_sub_id_unavailable --offline -> PASS 1/1",

@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-21T20:57:45+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "778ce8bb1a846d329cecc61cfbf9822caa4741d7",
   "acceptance": [
     {
       "criterion": "Typed list/create/update/delete IPC uses the existing AffiliateProfileRepository and validates requests.",
