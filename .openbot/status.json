@@ -38,7 +38,7 @@
   "evidence": [
     "Scope/status commits 88cc6f6/0c6d54a; implementation 4d5d056 and CI overlay fix 332ed41.",
     "CI configured to execute workspace tests, root pnpm test, and Rust lib tests; sidecar and group-sync tests consume shared fake JSON fixtures.",
-    "Current mixed worktree has uncommitted P06-T05 changes and its Rust run has 7/117 unrelated in-progress failures; clean P07 snapshot passes 110/110. No P06 source path changed.",
+    "Linus review request b4165612-531d-45cf-8178-dd4904ba414f queued; response pending. Vera QA follows Linus PASS. No live connectors or real accounts.",
     "Review gates pending: Linus then Vera. No real accounts or credentials used; no live connector/network calls."
   ],
   "next_task": null,
