@@ -1456,7 +1456,8 @@
       "test_results": [],
       "evidence": [
         "Ada approved the exact backend/API path list; metadata committed before source implementation.",
-        "Dependencies P02-T05, P05-T07, and P06-T11 are recorded DONE; P06-T11 provides nullable persisted sub_id."
+        "Dependencies P02-T05, P05-T07, and P06-T11 are recorded DONE; P06-T11 provides nullable persisted sub_id.",
+        "Ada approved src-tauri/src/audit/mod.rs to expose history DTOs and transactional audit append; scope amendment metadata committed before editing that file."
       ],
       "blocker": null
     }

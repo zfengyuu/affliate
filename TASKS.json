@@ -1931,6 +1931,7 @@
         "src-tauri/src/audit/types.rs",
         "src-tauri/src/audit/store.rs",
         "src-tauri/src/audit/tests.rs",
+        "src-tauri/src/audit/mod.rs",
         "src-tauri/src/queue/mod.rs",
         "src-tauri/src/queue/sender.rs",
         "packages/contracts/src/models.ts",
@@ -1954,7 +1955,7 @@
       "phase": "P06",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "Owner: Devon. Backend/API half split from P06-T06. Exact scope approved by Ada on 2026-11-21; metadata committed before source edits. P06-T11 is DONE and migration 0007 supplies nullable deals.sub_id; do not add another sub_id migration. Reuse AuditStore detail sanitizer; no raw provider/event details or provider calls. UI implementation remains in P06-T06."
+      "notes": "Owner: Devon. Backend/API half split from P06-T06. Initial exact scope approved by Ada on 2026-11-21; metadata committed before source edits. Ada approved src-tauri/src/audit/mod.rs on 2026-11-21 to re-export history DTOs and transactional audit append; scope amendment metadata committed before editing that path. P06-T11 is DONE and migration 0007 supplies nullable deals.sub_id; do not add another sub_id migration. Reuse AuditStore detail sanitizer; no raw provider/event details or provider calls. UI implementation remains in P06-T06."
     }
   ]
 }
