@@ -1210,7 +1210,10 @@
       "started_at": "2026-11-20T21:12:05+07:00",
       "finished_at": "2026-11-21T20:48:57+07:00",
       "commit": "e74357385087f7d6ae8b23f84748db056c8a8323",
-      "test_results": ["Focused Queue/router/client/placeholder QA: 4 files, 41/41 tests; full app 17 files, 163/163; workspace packages 98/98; Rust library 117/117.", "Application typecheck/lint/build, cargo check, scoped rustfmt, Prettier, and diff checks pass. Build advisory: 744.61 kB JavaScript chunk."],
+      "test_results": [
+        "Focused Queue/router/client/placeholder QA: 4 files, 41/41 tests; full app 17 files, 163/163; workspace packages 98/98; Rust library 117/117.",
+        "Application typecheck/lint/build, cargo check, scoped rustfmt, Prettier, and diff checks pass. Build advisory: 744.61 kB JavaScript chunk."
+      ],
       "evidence": [
         "Dependencies P05-T06 and P03-T07 verified DONE",
         "User approved exact scope expansion on 2026-11-21: queue page; router and placeholder tests; typed contracts/client; Tauri commands/queue/sender; new scheduler and job schedule migration; db/tests.rs to update migration-version assertion; Cargo files only if needed. No source files edited before scope approval.",
@@ -1273,12 +1276,28 @@
       "started_at": "2026-11-21T20:57:45+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
+      "test_results": [
+        "cargo test --lib commands::tests:: --offline -> PASS 15/15",
+        "cargo test --lib backup::tests::v6_backup_restores_into_v7_with_unconverted_sub_id_unavailable --offline -> PASS 1/1",
+        "cargo test --lib db::tests::migrations_existing_database_preserves_data_and_applies_schema --offline -> PASS 1/1",
+        "cargo test --lib db::tests::migrations_database_can_open_and_close_twice_without_reapplying --offline -> PASS 1/1",
+        "cargo test --lib sidecar::tests::request_queue_refuses_excess_work_with_backpressure --offline -> PASS 1/1",
+        "cargo test --lib --offline -> PASS 125/125",
+        "cargo check --lib --offline -> PASS",
+        "pnpm --filter ./packages/contracts typecheck && pnpm --filter ./packages/contracts test -> PASS 8/8",
+        "pnpm --filter ./sidecar typecheck && node --test sidecar/src/transport/dispatcher.test.mjs -> PASS 8/8",
+        "pnpm exec vitest run src/lib/tauri-client.test.ts -> PASS 16/16",
+        "Scoped rustfmt, ESLint, Prettier, git diff --check, pnpm --filter ./sidecar build:sidecar -> PASS; arm64 smoke passed; x64 execution unavailable without Rosetta"
+      ],
       "evidence": [
         "Exact implementation scope approved by Ada; metadata committed before source edits.",
         "P06-T05 closure c2d5acb; P05-T03 canonical-source URL policy retained.",
         "Ada approved adding packages/contracts/src/sidecar.ts to the typed CONVERT_AFFILIATE protocol scope; accountId/channel remain required on all other operations.",
-        "Ada approved src-tauri/src/sidecar/tests.rs only to repair the existing SEND_MESSAGE backpressure fixture with required account/channel scope."
+        "Ada approved src-tauri/src/sidecar/tests.rs only to repair the existing SEND_MESSAGE backpressure fixture with required account/channel scope.",
+        "Implementation and AC evidence: .openbot/reports/P06-T11.md.",
+        "Full Rust library suite 125/125 and cargo check passed after approved sidecar backpressure fixture correction.",
+        "Contracts 8/8, sidecar dispatcher 8/8, typed client 16/16; sidecar build and arm64 isolated-PATH HEALTH smoke passed.",
+        "Linus review pending; Vera QA follows Linus PASS. Root test/typecheck/build dashboard-only failures are unrelated P06-T02 changes documented in the report."
       ],
       "blocker": null
     },

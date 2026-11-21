@@ -218,6 +218,65 @@ fn restore_reopens_with_relationships_and_forces_accounts_disconnected() {
 }
 
 #[test]
+fn v6_backup_restores_into_v7_with_unconverted_sub_id_unavailable() {
+    let source = TestDatabase::new("v6-source");
+    let target = TestDatabase::new("v7-target");
+    tauri::async_runtime::block_on(async {
+        insert_account(&source.pool, "acct-v6", None).await;
+        insert_route(&source.pool, "route-v6").await;
+        insert_deal(&source.pool, "deal-v6").await;
+        sqlx::query("INSERT INTO jobs(id,deal_id,route_id,destination_channel,destination_account_id,destination_group_id,status,payload_text,created_at,updated_at) VALUES('job-v6','deal-v6','route-v6','MOCK','acct-v6','group-v6','PENDING_REVIEW','fixture',strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))")
+            .execute(&source.pool).await.expect("insert v6-compatible job fixture");
+        let artifact = create_backup(&source.pool, source.root())
+            .await
+            .expect("create current fixture backup before downgrading it to v6 shape");
+        let path = backup_directory(source.root())
+            .expect("backup directory")
+            .join(backup_file_name(&artifact.id));
+        let mut v6_backup =
+            SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
+                .await
+                .expect("open fixture backup for v6 shape conversion");
+        sqlx::query("DROP INDEX idx_deals_sub_id")
+            .execute(&mut v6_backup)
+            .await
+            .expect("remove v7-only sub_id index");
+        sqlx::query("ALTER TABLE deals DROP COLUMN sub_id")
+            .execute(&mut v6_backup)
+            .await
+            .expect("remove v7-only sub_id column");
+        sqlx::query("DELETE FROM _sqlx_migrations WHERE version=7")
+            .execute(&mut v6_backup)
+            .await
+            .expect("mark fixture as a v6 backup");
+        let version: i64 =
+            sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations WHERE success=1")
+                .fetch_one(&mut v6_backup)
+                .await
+                .expect("read downgraded backup migration version");
+        assert_eq!(version, 6);
+        v6_backup.close().await.expect("close v6 fixture backup");
+
+        restore_backup(&target.pool, source.root(), &artifact.id)
+            .await
+            .expect("restore v6-compatible backup into v7 database");
+        let (sub_id, affiliate_url): (Option<String>, Option<String>) =
+            sqlx::query_as("SELECT sub_id,affiliate_url FROM deals WHERE id='deal-v6'")
+                .fetch_one(&target.pool)
+                .await
+                .expect("read restored legacy deal");
+        assert_eq!((sub_id, affiliate_url), (None, None));
+        assert!(
+            sqlx::query("PRAGMA foreign_key_check")
+                .fetch_optional(&target.pool)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    });
+}
+
+#[test]
 fn failed_restore_rolls_back_without_replacing_active_data() {
     let source = TestDatabase::new("rollback-source");
     let target = TestDatabase::new("rollback-target");

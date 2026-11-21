@@ -24,6 +24,7 @@ import type {
   ChannelAccount,
   RouteRule,
   ActivityEvent,
+  AffiliateProfile,
   AppStatusDto,
   DryRunResultDto,
   ConversionPreviewDto,
@@ -47,6 +48,11 @@ export const TAURI_COMMANDS = {
   DELETE_ROUTE: "delete_route",
   DRY_RUN_ROUTE: "dry_run_route",
   PREVIEW_CONVERT: "preview_convert",
+  LIST_AFFILIATE_PROFILES: "list_affiliate_profiles",
+  CREATE_AFFILIATE_PROFILE: "create_affiliate_profile",
+  UPDATE_AFFILIATE_PROFILE: "update_affiliate_profile",
+  DELETE_AFFILIATE_PROFILE: "delete_affiliate_profile",
+  CONVERT_DEAL: "convert_deal",
   LIST_DEALS: "list_deals",
   GET_DEAL: "get_deal",
   UPDATE_DEAL: "update_deal",
@@ -156,6 +162,26 @@ export interface IpcCommandSchema {
   [TAURI_COMMANDS.PREVIEW_CONVERT]: {
     request: { input_text: string; profile_id?: string };
     response: ConversionPreviewDto;
+  };
+  [TAURI_COMMANDS.LIST_AFFILIATE_PROFILES]: {
+    request: PaginationQuery & { marketplace?: "SHOPEE"; enabled?: boolean };
+    response: PaginatedResponse<AffiliateProfile>;
+  };
+  [TAURI_COMMANDS.CREATE_AFFILIATE_PROFILE]: {
+    request: Omit<AffiliateProfile, "created_at" | "id"> & { id?: string };
+    response: AffiliateProfile;
+  };
+  [TAURI_COMMANDS.UPDATE_AFFILIATE_PROFILE]: {
+    request: Omit<AffiliateProfile, "created_at">;
+    response: AffiliateProfile;
+  };
+  [TAURI_COMMANDS.DELETE_AFFILIATE_PROFILE]: {
+    request: { id: string };
+    response: { success: boolean };
+  };
+  [TAURI_COMMANDS.CONVERT_DEAL]: {
+    request: { id: string; profile_id: string };
+    response: Deal;
   };
   [TAURI_COMMANDS.LIST_DEALS]: {
     request: PaginationQuery & { status?: JobStatus };

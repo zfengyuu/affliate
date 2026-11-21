@@ -6,8 +6,8 @@
  * Includes strict zero-secret enforcement (no cookies, passwords, tokens, or QR secrets in events).
  */
 
-import { SCHEMA_VERSION, type IsoUtcTimestamp } from './common.ts';
-import type { ChannelType, ErrorCode } from './enums.ts';
+import { SCHEMA_VERSION, type IsoUtcTimestamp } from "./common.ts";
+import type { ChannelType, ErrorCode } from "./enums.ts";
 
 export const SIDECAR_PROTOCOL_VERSION = SCHEMA_VERSION;
 
@@ -15,41 +15,57 @@ export const SIDECAR_PROTOCOL_VERSION = SCHEMA_VERSION;
  * Operations sent by Rust Core to Node Sidecar via Stdin.
  */
 export const SIDECAR_OPERATIONS = {
-  CONNECT: 'CONNECT',
-  DISCONNECT: 'DISCONNECT',
-  LIST_GROUPS: 'LIST_GROUPS',
-  SEND_MESSAGE: 'SEND_MESSAGE',
-  HEALTH: 'HEALTH',
-  GET_EPHEMERAL_QR: 'GET_EPHEMERAL_QR',
+  CONNECT: "CONNECT",
+  DISCONNECT: "DISCONNECT",
+  LIST_GROUPS: "LIST_GROUPS",
+  SEND_MESSAGE: "SEND_MESSAGE",
+  HEALTH: "HEALTH",
+  GET_EPHEMERAL_QR: "GET_EPHEMERAL_QR",
+  CONVERT_AFFILIATE: "CONVERT_AFFILIATE",
 } as const;
-export type SidecarOperation = (typeof SIDECAR_OPERATIONS)[keyof typeof SIDECAR_OPERATIONS];
+export type SidecarOperation =
+  (typeof SIDECAR_OPERATIONS)[keyof typeof SIDECAR_OPERATIONS];
 
 /**
  * Event kinds emitted by Node Sidecar to Rust Core via Stdout.
  * Note: QR login text/secrets are NEVER emitted as events.
  */
 export const SIDECAR_EVENT_KINDS = {
-  STATUS: 'STATUS',
-  QR_PAIRING_REQUIRED: 'QR_PAIRING_REQUIRED',
-  MESSAGE: 'MESSAGE',
-  SEND_ACK: 'SEND_ACK',
-  HEALTH: 'HEALTH',
-  ERROR: 'ERROR',
+  STATUS: "STATUS",
+  QR_PAIRING_REQUIRED: "QR_PAIRING_REQUIRED",
+  MESSAGE: "MESSAGE",
+  SEND_ACK: "SEND_ACK",
+  HEALTH: "HEALTH",
+  ERROR: "ERROR",
 } as const;
-export type SidecarEventKind = (typeof SIDECAR_EVENT_KINDS)[keyof typeof SIDECAR_EVENT_KINDS];
+export type SidecarEventKind =
+  (typeof SIDECAR_EVENT_KINDS)[keyof typeof SIDECAR_EVENT_KINDS];
 
 /**
  * Synchronous / Correlated RPC Request envelope (Rust -> Sidecar).
  */
-export interface RpcRequest<P = unknown> {
+interface RpcRequestEnvelope<P = unknown> {
   v: typeof SIDECAR_PROTOCOL_VERSION;
   id: string;
-  op: SidecarOperation;
-  accountId: string;
-  channel: ChannelType;
   sentAt: IsoUtcTimestamp;
   payload: P;
 }
+
+/**
+ * Account-scoped connector operations require both accountId and channel. Affiliate conversion
+ * is local and deliberately accountless. HEALTH remains accountless for the existing supervisor
+ * heartbeat protocol; other operations cannot omit their scope.
+ */
+export type RpcRequest<P = unknown> = RpcRequestEnvelope<P> &
+  (
+    | { op: "CONVERT_AFFILIATE"; accountId?: never; channel?: never }
+    | { op: "HEALTH"; accountId?: string; channel?: ChannelType }
+    | {
+        op: Exclude<SidecarOperation, "CONVERT_AFFILIATE" | "HEALTH">;
+        accountId: string;
+        channel: ChannelType;
+      }
+  );
 
 /**
  * Synchronous / Correlated RPC Response envelope (Sidecar -> Rust).
@@ -140,31 +156,34 @@ export interface ConnectorEvent {
  * Forbidden secret property names that MUST NEVER appear in any event or IPC envelope.
  */
 export const FORBIDDEN_SECRET_KEYS: readonly string[] = [
-  'cookie',
-  'zalo_cookie',
-  'cookies',
-  'token',
-  'telegram_token',
-  'bot_token',
-  'api_token',
-  'password',
-  'secret',
-  'session_key',
-  'authorization',
-  'secret_key',
-  'private_key',
-  'qr_secret',
-  'qrcodetext',
-  'qr_code_text',
-  'qr_payload',
+  "cookie",
+  "zalo_cookie",
+  "cookies",
+  "token",
+  "telegram_token",
+  "bot_token",
+  "api_token",
+  "password",
+  "secret",
+  "session_key",
+  "authorization",
+  "secret_key",
+  "private_key",
+  "qr_secret",
+  "qrcodetext",
+  "qr_code_text",
+  "qr_payload",
 ] as const;
 
 /**
  * Recursively scans an object or array to detect any forbidden secret keys.
  * Returns an array of offending path strings (e.g. "payload.user.cookie").
  */
-export function findForbiddenSecretKeys(data: unknown, currentPath = ''): string[] {
-  if (data === null || data === undefined || typeof data !== 'object') {
+export function findForbiddenSecretKeys(
+  data: unknown,
+  currentPath = "",
+): string[] {
+  if (data === null || data === undefined || typeof data !== "object") {
     return [];
   }
 
@@ -180,18 +199,21 @@ export function findForbiddenSecretKeys(data: unknown, currentPath = ''): string
 
   const record = data as Record<string, unknown>;
   for (const [key, val] of Object.entries(record)) {
-    const lowerKey = key.toLowerCase().replace(/[-_]/g, '');
+    const lowerKey = key.toLowerCase().replace(/[-_]/g, "");
     const childPath = currentPath ? `${currentPath}.${key}` : key;
 
     for (const forbidden of FORBIDDEN_SECRET_KEYS) {
-      const normalizedForbidden = forbidden.toLowerCase().replace(/[-_]/g, '');
-      if (lowerKey === normalizedForbidden || lowerKey.includes(normalizedForbidden)) {
+      const normalizedForbidden = forbidden.toLowerCase().replace(/[-_]/g, "");
+      if (
+        lowerKey === normalizedForbidden ||
+        lowerKey.includes(normalizedForbidden)
+      ) {
         detected.push(childPath);
         break;
       }
     }
 
-    if (val && typeof val === 'object') {
+    if (val && typeof val === "object") {
       detected.push(...findForbiddenSecretKeys(val, childPath));
     }
   }
@@ -203,11 +225,11 @@ export function findForbiddenSecretKeys(data: unknown, currentPath = ''): string
  * Asserts that an envelope or payload does not contain any forbidden secrets.
  * Throws an Error with the offending field paths if found.
  */
-export function assertNoSecrets(data: unknown, contextName = 'Payload'): void {
+export function assertNoSecrets(data: unknown, contextName = "Payload"): void {
   const violations = findForbiddenSecretKeys(data);
   if (violations.length > 0) {
     throw new Error(
-      `[SECURITY VIOLATION] ${contextName} contains forbidden secret keys: ${violations.join(', ')}`
+      `[SECURITY VIOLATION] ${contextName} contains forbidden secret keys: ${violations.join(", ")}`,
     );
   }
 }

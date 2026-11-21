@@ -4,6 +4,8 @@
 //! module/repositories; request values are bounded before they reach SQL. Provider connectors
 //! remain fail-closed until concrete adapter implementations are available.
 
+use std::{future::Future, time::Duration};
+
 pub mod automation;
 
 use serde::{Deserialize, Serialize};
@@ -16,9 +18,10 @@ use uuid::Uuid;
 use crate::{
     channels::{ConnectionSnapshot, ConnectionState},
     db::repositories::{
-        AccountListFilter, AccountRepository, AccountStatus, GroupListFilter, GroupRepository,
-        GroupRole, PageRequest, RepositoryError, UpdateAccount, UpdateGroupPermission,
-        UtcTimestamp,
+        AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
+        AffiliateProfileListFilter, AffiliateProfileRepository, GroupListFilter, GroupRepository,
+        GroupRole, NewAffiliateProfile, PageRequest, RepositoryError, UpdateAccount,
+        UpdateAffiliateProfile, UpdateGroupPermission, UtcTimestamp,
     },
     queue::{self, ManualResolution, QueueError},
     security::SecretService,
@@ -142,6 +145,638 @@ fn group_json(row: crate::db::repositories::GroupPermission) -> Value {
         "notes": row.notes.map(|value| crate::security::redact_log_message(&value))})
 }
 
+fn affiliate_profile_json(profile: AffiliateProfile) -> Value {
+    json!({
+        "id": profile.id,
+        "name": profile.name,
+        "marketplace": profile.marketplace,
+        "affiliate_id": profile.affiliate_id,
+        "default_sub_id": profile.default_sub_id,
+        "converter_mode": profile.converter_mode,
+        "enabled": profile.enabled,
+        "is_default": profile.is_default,
+        "created_at": profile.created_at.as_str(),
+    })
+}
+
+#[derive(Clone, Debug)]
+struct ConversionSnapshot {
+    id: String,
+    canonical_url: String,
+    shop_id: String,
+    item_id: String,
+    status: String,
+    affiliate_url: Option<String>,
+    sub_id: Option<String>,
+    has_pending_review_job: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ValidatedAffiliateLink {
+    affiliate_url: String,
+    sub_id: String,
+}
+
+async fn conversion_snapshot(db: &SqlitePool, id: &str) -> IpcResult<ConversionSnapshot> {
+    let row = sqlx::query(
+        "SELECT d.id,d.canonical_url,d.shop_id,d.item_id,d.status,d.affiliate_url,d.sub_id, \
+         EXISTS(SELECT 1 FROM jobs j WHERE j.deal_id=d.id AND j.status='PENDING_REVIEW') \
+         AS has_pending_review_job FROM deals d WHERE d.id=?",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await
+    .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc deal để chuyển đổi.", false))?
+    .ok_or_else(|| AppError::validation("Không tìm thấy deal."))?;
+    Ok(ConversionSnapshot {
+        id: row
+            .try_get("id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        canonical_url: row
+            .try_get("canonical_url")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        shop_id: row
+            .try_get("shop_id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        item_id: row
+            .try_get("item_id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        status: row
+            .try_get("status")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        affiliate_url: row
+            .try_get("affiliate_url")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        sub_id: row
+            .try_get("sub_id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        has_pending_review_job: row
+            .try_get::<i64, _>("has_pending_review_job")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?
+            != 0,
+    })
+}
+
+fn validate_conversion_source(snapshot: &ConversionSnapshot) -> IpcResult<()> {
+    let numeric_id = |value: &str| {
+        !value.is_empty() && value.len() <= 32 && value.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    if !numeric_id(&snapshot.shop_id) || !numeric_id(&snapshot.item_id) {
+        return Err(AppError::validation(
+            "Deal không chứa mã sản phẩm Shopee hợp lệ.",
+        ));
+    }
+    let expected = format!(
+        "https://shopee.vn/product-i.{}.{}",
+        snapshot.shop_id, snapshot.item_id
+    );
+    if snapshot.canonical_url != expected {
+        return Err(AppError::validation(
+            "URL chuẩn của deal không khớp mã sản phẩm đã lưu.",
+        ));
+    }
+    if snapshot.status != "NEEDS_REVIEW" || !snapshot.has_pending_review_job {
+        return Err(AppError::validation(
+            "Chỉ deal đang chờ duyệt mới được chuyển đổi.",
+        ));
+    }
+    Ok(())
+}
+
+fn form_url_encode(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'*' | b'-' | b'.' | b'_') {
+            encoded.push(char::from(byte));
+        } else if byte == b' ' {
+            encoded.push('+');
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+fn validate_generated_conversion(
+    result: &Value,
+    snapshot: &ConversionSnapshot,
+    profile: &AffiliateProfile,
+) -> IpcResult<ValidatedAffiliateLink> {
+    let generated = result
+        .get("data")
+        .filter(|_| result.get("ok").and_then(Value::as_bool) == Some(true))
+        .filter(|data| data.get("mode").and_then(Value::as_str) == Some("DRAFT_AN_REDIR"))
+        .filter(|data| data.get("status").and_then(Value::as_str) == Some("READY"))
+        .and_then(|data| data.get("generated"))
+        .ok_or_else(|| AppError::validation("Bộ chuyển đổi không trả về kết quả draft hợp lệ."))?;
+    if generated.get("originalUrl").and_then(Value::as_str) != Some(snapshot.canonical_url.as_str())
+        || generated.get("canonicalUrl").and_then(Value::as_str)
+            != Some(snapshot.canonical_url.as_str())
+        || generated.get("attribution").and_then(Value::as_str) != Some("UNVERIFIED")
+        || generated.get("variantWarning").is_some()
+    {
+        return Err(AppError::validation(
+            "Kết quả chuyển đổi không khớp URL chuẩn của deal.",
+        ));
+    }
+    let affiliate_url = generated
+        .get("affiliateUrl")
+        .and_then(Value::as_str)
+        .ok_or_else(|| AppError::validation("URL affiliate được tạo không hợp lệ."))?;
+    let expected = format!(
+        "https://s.shopee.vn/an_redir?origin_link={}&affiliate_id={}&sub_id={}",
+        form_url_encode(&snapshot.canonical_url),
+        profile.affiliate_id,
+        profile.default_sub_id,
+    );
+    if affiliate_url != expected {
+        return Err(AppError::validation(
+            "URL affiliate không khớp endpoint hoặc nguồn đã cho phép.",
+        ));
+    }
+    let generated_sub_id = affiliate_url
+        .rsplit_once("&sub_id=")
+        .map(|(_, value)| value)
+        .ok_or_else(|| AppError::validation("Sub ID không có trong URL affiliate đã xác minh."))?;
+    if generated_sub_id != profile.default_sub_id
+        || !(1..=64).contains(&generated_sub_id.len())
+        || !generated_sub_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    {
+        return Err(AppError::validation(
+            "Sub ID trong URL affiliate không hợp lệ.",
+        ));
+    }
+    Ok(ValidatedAffiliateLink {
+        affiliate_url: affiliate_url.to_owned(),
+        sub_id: generated_sub_id.to_owned(),
+    })
+}
+
+async fn persist_generated_conversion(
+    db: &SqlitePool,
+    snapshot: &ConversionSnapshot,
+    profile: &AffiliateProfile,
+    generated: &ValidatedAffiliateLink,
+) -> IpcResult<Value> {
+    let mut transaction = db
+        .begin()
+        .await
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể lưu kết quả chuyển đổi.", false))?;
+    let current = sqlx::query("SELECT * FROM deals WHERE id=?")
+        .bind(&snapshot.id)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể xác nhận deal.", false))?
+        .ok_or_else(|| AppError::validation("Deal đã bị xóa trước khi lưu kết quả."))?;
+    let current_affiliate: Option<String> = current
+        .try_get("affiliate_url")
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?;
+    let current_sub_id: Option<String> = current
+        .try_get("sub_id")
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?;
+    if current_affiliate.is_some() || current_sub_id.is_some() {
+        if current_affiliate.as_deref() == Some(generated.affiliate_url.as_str())
+            && current_sub_id.as_deref() == Some(generated.sub_id.as_str())
+        {
+            let deal = deal_json(&current)
+                .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc deal.", false))?;
+            transaction
+                .commit()
+                .await
+                .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể xác인 deal.", false))?;
+            return Ok(deal);
+        }
+        return Err(AppError::validation(
+            "Deal đã có attribution khác; không thể ghi đè.",
+        ));
+    }
+
+    let current_snapshot =
+        conversion_snapshot_in_transaction(&mut transaction, &snapshot.id).await?;
+    if current_snapshot.canonical_url != snapshot.canonical_url
+        || current_snapshot.shop_id != snapshot.shop_id
+        || current_snapshot.item_id != snapshot.item_id
+    {
+        return Err(AppError::validation(
+            "Deal đã thay đổi trong lúc chuyển đổi.",
+        ));
+    }
+    validate_conversion_source(&current_snapshot)?;
+    let current_profile: Option<(String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT marketplace,affiliate_id,default_sub_id,converter_mode,enabled \
+         FROM affiliate_profiles WHERE id=?",
+    )
+    .bind(&profile.id)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| {
+        AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể xác nhận hồ sơ affiliate.",
+            false,
+        )
+    })?;
+    if current_profile
+        != Some((
+            profile.marketplace.clone(),
+            profile.affiliate_id.clone(),
+            profile.default_sub_id.clone(),
+            profile.converter_mode.clone(),
+            1,
+        ))
+    {
+        return Err(AppError::validation(
+            "Hồ sơ affiliate đã đổi hoặc bị tắt trong lúc chuyển đổi.",
+        ));
+    }
+
+    let updated = sqlx::query(
+        "UPDATE deals SET affiliate_url=?,sub_id=?,attribution='UNVERIFIED',updated_at=? \
+         WHERE id=? AND status='NEEDS_REVIEW' AND canonical_url=? AND shop_id=? AND item_id=? \
+         AND affiliate_url IS NULL AND sub_id IS NULL \
+         AND EXISTS(SELECT 1 FROM jobs j WHERE j.deal_id=deals.id AND j.status='PENDING_REVIEW') \
+         AND EXISTS(SELECT 1 FROM affiliate_profiles p WHERE p.id=? AND p.marketplace='SHOPEE' \
+           AND p.affiliate_id=? AND p.default_sub_id=? AND p.converter_mode='DRAFT_AN_REDIR' AND p.enabled=1)",
+    )
+    .bind(&generated.affiliate_url)
+    .bind(&generated.sub_id)
+    .bind(now_utc())
+    .bind(&snapshot.id)
+    .bind(&snapshot.canonical_url)
+    .bind(&snapshot.shop_id)
+    .bind(&snapshot.item_id)
+    .bind(&profile.id)
+    .bind(&profile.affiliate_id)
+    .bind(&profile.default_sub_id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể lưu kết quả chuyển đổi.", false))?;
+    if updated.rows_affected() != 1 {
+        return Err(AppError::validation(
+            "Deal hoặc hồ sơ affiliate đã đổi trước khi lưu.",
+        ));
+    }
+    let row = sqlx::query("SELECT * FROM deals WHERE id=?")
+        .bind(&snapshot.id)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(|_| {
+            AppError::new(
+                "INTERNAL_ERROR",
+                "Không thể đọc deal sau chuyển đổi.",
+                false,
+            )
+        })?;
+    let deal = deal_json(&row).map_err(|_| {
+        AppError::new(
+            "INTERNAL_ERROR",
+            "Không thể đọc deal sau chuyển đổi.",
+            false,
+        )
+    })?;
+    transaction
+        .commit()
+        .await
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể lưu kết quả chuyển đổi.", false))?;
+    Ok(deal)
+}
+
+async fn conversion_snapshot_in_transaction(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    id: &str,
+) -> IpcResult<ConversionSnapshot> {
+    let row = sqlx::query(
+        "SELECT d.id,d.canonical_url,d.shop_id,d.item_id,d.status,d.affiliate_url,d.sub_id, \
+         EXISTS(SELECT 1 FROM jobs j WHERE j.deal_id=d.id AND j.status='PENDING_REVIEW') \
+         AS has_pending_review_job FROM deals d WHERE d.id=?",
+    )
+    .bind(id)
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể xác nhận deal.", false))?;
+    Ok(ConversionSnapshot {
+        id: row
+            .try_get("id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        canonical_url: row
+            .try_get("canonical_url")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        shop_id: row
+            .try_get("shop_id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        item_id: row
+            .try_get("item_id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        status: row
+            .try_get("status")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        affiliate_url: row
+            .try_get("affiliate_url")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        sub_id: row
+            .try_get("sub_id")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?,
+        has_pending_review_job: row
+            .try_get::<i64, _>("has_pending_review_job")
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Dữ liệu deal không hợp lệ.", false))?
+            != 0,
+    })
+}
+
+async fn convert_deal_inner<F, Fut>(
+    db: &SqlitePool,
+    deal_id: &str,
+    profile_id: &str,
+    converter: F,
+) -> IpcResult<Value>
+where
+    F: FnOnce(Value) -> Fut,
+    Fut: Future<Output = IpcResult<Value>>,
+{
+    let snapshot = conversion_snapshot(db, deal_id).await?;
+    if snapshot.affiliate_url.is_some() || snapshot.sub_id.is_some() {
+        if snapshot.affiliate_url.is_some() && snapshot.sub_id.is_some() {
+            let row = sqlx::query("SELECT * FROM deals WHERE id=?")
+                .bind(deal_id)
+                .fetch_one(db)
+                .await
+                .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc deal.", false))?;
+            return deal_json(&row)
+                .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc deal.", false));
+        }
+        return Err(AppError::validation("Deal có attribution chưa hoàn chỉnh."));
+    }
+    validate_conversion_source(&snapshot)?;
+    validate_id(profile_id)?;
+    let profile = AffiliateProfileRepository::new(db.clone())
+        .get(profile_id)
+        .await
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy hồ sơ affiliate."))?;
+    validate_draft_profile(&profile)?;
+    let payload = json!({
+        "mode": "DRAFT_AN_REDIR",
+        "originalUrl": snapshot.canonical_url,
+        "affiliateId": profile.affiliate_id,
+        "subId": profile.default_sub_id,
+    });
+    let result = converter(payload).await?;
+    let generated = validate_generated_conversion(&result, &snapshot, &profile)?;
+    persist_generated_conversion(db, &snapshot, &profile, &generated).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConvertDealRequest {
+    id: String,
+    profile_id: String,
+}
+
+#[tauri::command]
+pub async fn convert_deal(
+    request: ConvertDealRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    validate_id(&request.profile_id)?;
+    let handle = sidecar.0.clone();
+    convert_deal_inner(
+        &db,
+        &request.id,
+        &request.profile_id,
+        move |payload| async move {
+            let response = tauri::async_runtime::spawn_blocking(move || {
+                handle.request(
+                    "CONVERT_AFFILIATE",
+                    None,
+                    None,
+                    payload,
+                    Some(Duration::from_secs(5)),
+                )
+            })
+            .await
+            .map_err(|_| AppError::unavailable("Bộ chuyển đổi cục bộ không phản hồi."))?
+            .map_err(|_| AppError::unavailable("Không thể gọi bộ chuyển đổi cục bộ."))?;
+            if !response.ok {
+                return Err(AppError::validation(
+                    "Bộ chuyển đổi cục bộ từ chối dữ liệu deal.",
+                ));
+            }
+            response
+                .result
+                .ok_or_else(|| AppError::validation("Bộ chuyển đổi cục bộ không trả về kết quả."))
+        },
+    )
+    .await
+}
+
+fn validate_affiliate_profile_fields(
+    name: &str,
+    marketplace: &str,
+    affiliate_id: &str,
+    default_sub_id: &str,
+    converter_mode: &str,
+) -> IpcResult<()> {
+    if name.trim().is_empty() {
+        return Err(AppError::validation(
+            "Tên hồ sơ affiliate không được để trống.",
+        ));
+    }
+    validate_text(name, 200, "name")?;
+    if marketplace != "SHOPEE" {
+        return Err(AppError::validation("Sàn affiliate chưa được hỗ trợ."));
+    }
+    validate_enum(
+        converter_mode,
+        &["DRAFT_AN_REDIR", "OFFICIAL_API", "DISABLED"],
+        "converter_mode",
+    )?;
+    if !(1..=20).contains(&affiliate_id.len())
+        || !affiliate_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AppError::validation(
+            "Affiliate ID phải gồm 1 đến 20 chữ số.",
+        ));
+    }
+    if !(1..=64).contains(&default_sub_id.len())
+        || !default_sub_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    {
+        return Err(AppError::validation(
+            "Sub ID chỉ được gồm chữ, số, gạch dưới hoặc gạch ngang.",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_draft_profile(profile: &AffiliateProfile) -> IpcResult<()> {
+    if !profile.enabled {
+        return Err(AppError::validation("Hồ sơ affiliate đang tắt."));
+    }
+    if profile.converter_mode != "DRAFT_AN_REDIR" {
+        return Err(AppError::validation(
+            "Chỉ hồ sơ chuyển đổi draft mới được sử dụng.",
+        ));
+    }
+    validate_affiliate_profile_fields(
+        &profile.name,
+        &profile.marketplace,
+        &profile.affiliate_id,
+        &profile.default_sub_id,
+        &profile.converter_mode,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListAffiliateProfilesRequest {
+    limit: Option<u32>,
+    offset: Option<u64>,
+    marketplace: Option<String>,
+    enabled: Option<bool>,
+}
+
+#[tauri::command]
+pub async fn list_affiliate_profiles(
+    request: ListAffiliateProfilesRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    if request
+        .marketplace
+        .as_deref()
+        .is_some_and(|value| value != "SHOPEE")
+    {
+        return Err(AppError::validation("Sàn affiliate chưa được hỗ trợ."));
+    }
+    let page_request = page(request.limit, request.offset)?;
+    let result = AffiliateProfileRepository::new(db.inner().clone())
+        .list(
+            AffiliateProfileListFilter {
+                marketplace: request.marketplace,
+                enabled: request.enabled,
+            },
+            page_request,
+        )
+        .await
+        .map_err(repo_error)?;
+    Ok(json!({
+        "items": result.items.into_iter().map(affiliate_profile_json).collect::<Vec<_>>(),
+        "total": result.total,
+        "limit": result.limit,
+        "offset": result.offset,
+        "has_more": result.has_more,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateAffiliateProfileRequest {
+    id: Option<String>,
+    name: String,
+    marketplace: String,
+    affiliate_id: String,
+    default_sub_id: String,
+    converter_mode: String,
+    enabled: bool,
+    is_default: bool,
+}
+
+#[tauri::command]
+pub async fn create_affiliate_profile(
+    request: CreateAffiliateProfileRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    if let Some(id) = request.id.as_deref() {
+        validate_id(id)?;
+    }
+    validate_affiliate_profile_fields(
+        &request.name,
+        &request.marketplace,
+        &request.affiliate_id,
+        &request.default_sub_id,
+        &request.converter_mode,
+    )?;
+    let profile = AffiliateProfileRepository::new(db.inner().clone())
+        .create(NewAffiliateProfile {
+            id: request.id.unwrap_or_else(|| Uuid::new_v4().to_string()),
+            name: request.name,
+            marketplace: request.marketplace,
+            affiliate_id: request.affiliate_id,
+            default_sub_id: request.default_sub_id,
+            converter_mode: request.converter_mode,
+            enabled: request.enabled,
+            is_default: request.is_default,
+        })
+        .await
+        .map_err(repo_error)?;
+    Ok(affiliate_profile_json(profile))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateAffiliateProfileRequest {
+    id: String,
+    name: String,
+    marketplace: String,
+    affiliate_id: String,
+    default_sub_id: String,
+    converter_mode: String,
+    enabled: bool,
+    is_default: bool,
+}
+
+#[tauri::command]
+pub async fn update_affiliate_profile(
+    request: UpdateAffiliateProfileRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    validate_affiliate_profile_fields(
+        &request.name,
+        &request.marketplace,
+        &request.affiliate_id,
+        &request.default_sub_id,
+        &request.converter_mode,
+    )?;
+    let profile = AffiliateProfileRepository::new(db.inner().clone())
+        .update(
+            &request.id,
+            UpdateAffiliateProfile {
+                name: request.name,
+                marketplace: request.marketplace,
+                affiliate_id: request.affiliate_id,
+                default_sub_id: request.default_sub_id,
+                converter_mode: request.converter_mode,
+                enabled: request.enabled,
+                is_default: request.is_default,
+            },
+        )
+        .await
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy hồ sơ affiliate."))?;
+    Ok(affiliate_profile_json(profile))
+}
+
+#[tauri::command]
+pub async fn delete_affiliate_profile(
+    request: IdRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    let removed = AffiliateProfileRepository::new(db.inner().clone())
+        .delete(&request.id)
+        .await
+        .map_err(repo_error)?;
+    if !removed {
+        return Err(AppError::validation("Không tìm thấy hồ sơ affiliate."));
+    }
+    Ok(json!({"success": true}))
+}
+
 fn validate_enum(value: &str, options: &[&str], field: &str) -> IpcResult<()> {
     if options.contains(&value) {
         Ok(())
@@ -172,6 +807,7 @@ fn deal_json(row: &sqlx::sqlite::SqliteRow) -> Result<Value, sqlx::Error> {
         "raw_url": crate::security::redact_log_message(&row_value(row, "raw_url")?),
         "canonical_url": crate::security::redact_log_message(&row_value(row, "canonical_url")?),
         "affiliate_url": row.try_get::<Option<String>, _>("affiliate_url")?.map(|v| crate::security::redact_log_message(&v)),
+        "sub_id": row.try_get::<Option<String>, _>("sub_id")?,
         "shop_id": row_value(row, "shop_id")?, "item_id": row_value(row, "item_id")?,
         "display_model_id": row.try_get::<Option<String>, _>("display_model_id")?,
         "title": row.try_get::<Option<String>, _>("title")?.map(|v| crate::security::redact_log_message(&v)),
@@ -1649,7 +2285,10 @@ mod tests {
     use std::{
         fs,
         path::PathBuf,
-        sync::atomic::{AtomicU64, Ordering},
+        sync::{
+            Arc,
+            atomic::{AtomicBool, AtomicU64, Ordering},
+        },
         time::{SystemTime, UNIX_EPOCH},
     };
 
@@ -1737,6 +2376,76 @@ mod tests {
         .expect("insert route fixture");
     }
 
+    async fn seed_reviewable_deal(pool: &SqlitePool, id: &str) {
+        let route_id = format!("route-{id}");
+        seed_mock_route(pool, &route_id, "source", "destination").await;
+        sqlx::query(
+            "INSERT INTO deals(id,raw_url,canonical_url,shop_id,item_id,attribution,status,created_at,updated_at) \
+             VALUES(?, 'https://shopee.vn/product-i.501.601?sub_id=untrusted-source-value', \
+             'https://shopee.vn/product-i.501.601', '501', '601', 'UNVERIFIED', 'NEEDS_REVIEW', \
+             '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("insert reviewable deal fixture");
+        sqlx::query(
+            "INSERT INTO jobs(id,deal_id,route_id,destination_channel,destination_account_id, \
+             destination_group_id,status,payload_text,created_at,updated_at) \
+             VALUES(?,?,?,'MOCK','mock-account','destination','PENDING_REVIEW','fixture', \
+             '2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+        )
+        .bind(format!("job-{id}"))
+        .bind(id)
+        .bind(route_id)
+        .execute(pool)
+        .await
+        .expect("insert pending review job fixture");
+    }
+
+    async fn seed_affiliate_profile(
+        pool: &SqlitePool,
+        id: &str,
+        enabled: bool,
+        converter_mode: &str,
+    ) -> AffiliateProfile {
+        AffiliateProfileRepository::new(pool.clone())
+            .create(NewAffiliateProfile {
+                id: id.to_owned(),
+                name: "Fixture profile".to_owned(),
+                marketplace: "SHOPEE".to_owned(),
+                affiliate_id: "123456".to_owned(),
+                default_sub_id: "bonbon_fixture_1".to_owned(),
+                converter_mode: converter_mode.to_owned(),
+                enabled,
+                is_default: false,
+            })
+            .await
+            .expect("insert affiliate profile fixture")
+    }
+
+    fn fixture_conversion_result(payload: Value) -> Value {
+        let original = payload["originalUrl"].as_str().unwrap();
+        let affiliate_id = payload["affiliateId"].as_str().unwrap();
+        let sub_id = payload["subId"].as_str().unwrap();
+        json!({
+            "ok": true,
+            "data": {
+                "mode": "DRAFT_AN_REDIR",
+                "status": "READY",
+                "generated": {
+                    "originalUrl": original,
+                    "canonicalUrl": original,
+                    "affiliateUrl": format!(
+                        "https://s.shopee.vn/an_redir?origin_link={}&affiliate_id={}&sub_id={}",
+                        form_url_encode(original), affiliate_id, sub_id
+                    ),
+                    "attribution": "UNVERIFIED"
+                }
+            }
+        })
+    }
+
     #[test]
     fn rejects_malformed_ids_and_bounds() {
         assert!(validate_id("ok-id.1").is_ok());
@@ -1749,6 +2458,216 @@ mod tests {
             !valid_hhmm("aébc"),
             "non-ASCII invalid input must not panic"
         );
+    }
+
+    #[test]
+    fn profile_validation_rejects_invalid_affiliate_ids_and_sub_ids() {
+        assert!(
+            validate_affiliate_profile_fields(
+                "Fixture",
+                "SHOPEE",
+                "123456",
+                "valid_sub-1",
+                "DRAFT_AN_REDIR"
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_affiliate_profile_fields(
+                "Fixture",
+                "SHOPEE",
+                "affiliate-123",
+                "valid_sub-1",
+                "DRAFT_AN_REDIR"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_affiliate_profile_fields(
+                "Fixture",
+                "SHOPEE",
+                "123456",
+                "bad sub id",
+                "DRAFT_AN_REDIR"
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn deal_conversion_uses_the_stored_canonical_url_and_is_idempotent() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            seed_reviewable_deal(&database.pool, "convert-success").await;
+            seed_affiliate_profile(&database.pool, "profile-success", true, "DRAFT_AN_REDIR").await;
+            let converted = convert_deal_inner(
+                &database.pool,
+                "convert-success",
+                "profile-success",
+                |payload| async move { Ok(fixture_conversion_result(payload)) },
+            )
+            .await
+            .expect("eligible reviewable deal converts");
+            assert_eq!(
+                converted["canonical_url"],
+                "https://shopee.vn/product-i.501.601"
+            );
+            assert_eq!(converted["sub_id"], "bonbon_fixture_1");
+            assert_eq!(converted["attribution"], "UNVERIFIED");
+            assert!(
+                !converted["affiliate_url"]
+                    .as_str()
+                    .unwrap()
+                    .contains("untrusted-source-value")
+            );
+
+            let retried = convert_deal_inner(
+                &database.pool,
+                "convert-success",
+                "profile-success",
+                |_| async {
+                    Err(AppError::validation(
+                        "converter must not be called on retry",
+                    ))
+                },
+            )
+            .await
+            .expect("same conversion retry returns the already persisted result");
+            assert_eq!(retried["affiliate_url"], converted["affiliate_url"]);
+            assert_eq!(retried["sub_id"], converted["sub_id"]);
+        });
+    }
+
+    #[test]
+    fn disabled_or_invalid_profile_fails_before_sidecar_conversion() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            seed_reviewable_deal(&database.pool, "convert-disabled").await;
+            seed_affiliate_profile(&database.pool, "profile-disabled", false, "DRAFT_AN_REDIR")
+                .await;
+            let called = Arc::new(AtomicBool::new(false));
+            let called_by_converter = called.clone();
+            let result = convert_deal_inner(
+                &database.pool,
+                "convert-disabled",
+                "profile-disabled",
+                move |payload| async move {
+                    called_by_converter.store(true, Ordering::SeqCst);
+                    Ok(fixture_conversion_result(payload))
+                },
+            )
+            .await;
+            assert_eq!(result.unwrap_err().code, "VALIDATION_FAILED");
+            assert!(!called.load(Ordering::SeqCst));
+            let (affiliate_url, sub_id): (Option<String>, Option<String>) = sqlx::query_as(
+                "SELECT affiliate_url,sub_id FROM deals WHERE id='convert-disabled'",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .unwrap();
+            assert_eq!((affiliate_url, sub_id), (None, None));
+        });
+    }
+
+    #[test]
+    fn tampered_converter_host_or_origin_never_persists_either_value() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            seed_reviewable_deal(&database.pool, "convert-tampered").await;
+            seed_affiliate_profile(&database.pool, "profile-tampered", true, "DRAFT_AN_REDIR")
+                .await;
+            let result = convert_deal_inner(
+                &database.pool,
+                "convert-tampered",
+                "profile-tampered",
+                |payload| async move {
+                    let mut result = fixture_conversion_result(payload);
+                    result["data"]["generated"]["affiliateUrl"] =
+                        Value::String("https://evil.invalid/an_redir?sub_id=forged".to_owned());
+                    Ok(result)
+                },
+            )
+            .await;
+            assert_eq!(result.unwrap_err().code, "VALIDATION_FAILED");
+
+            let (affiliate_url, sub_id): (Option<String>, Option<String>) = sqlx::query_as(
+                "SELECT affiliate_url,sub_id FROM deals WHERE id='convert-tampered'",
+            )
+            .fetch_one(&database.pool)
+            .await
+            .unwrap();
+            assert_eq!((affiliate_url, sub_id), (None, None));
+
+            let profile = AffiliateProfileRepository::new(database.pool.clone())
+                .get("profile-tampered")
+                .await
+                .unwrap()
+                .unwrap();
+            let snapshot = conversion_snapshot(&database.pool, "convert-tampered")
+                .await
+                .unwrap();
+            let mut tampered_origin = fixture_conversion_result(json!({
+                "originalUrl": snapshot.canonical_url,
+                "affiliateId": profile.affiliate_id,
+                "subId": profile.default_sub_id,
+            }));
+            tampered_origin["data"]["generated"]["canonicalUrl"] =
+                Value::String("https://shopee.vn/product-i.999.999".to_owned());
+            assert!(validate_generated_conversion(&tampered_origin, &snapshot, &profile).is_err());
+        });
+    }
+
+    #[test]
+    fn conversion_rechecks_profile_state_and_database_failure_rolls_back_both_fields() {
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            seed_reviewable_deal(&database.pool, "convert-race").await;
+            seed_affiliate_profile(&database.pool, "profile-race", true, "DRAFT_AN_REDIR").await;
+            let race_pool = database.pool.clone();
+            let raced = convert_deal_inner(
+                &database.pool,
+                "convert-race",
+                "profile-race",
+                move |payload| async move {
+                    sqlx::query("UPDATE affiliate_profiles SET enabled=0 WHERE id='profile-race'")
+                        .execute(&race_pool)
+                        .await
+                        .unwrap();
+                    Ok(fixture_conversion_result(payload))
+                },
+            )
+            .await;
+            assert_eq!(raced.unwrap_err().code, "VALIDATION_FAILED");
+            let (affiliate_url, sub_id): (Option<String>, Option<String>) =
+                sqlx::query_as("SELECT affiliate_url,sub_id FROM deals WHERE id='convert-race'")
+                    .fetch_one(&database.pool)
+                    .await
+                    .unwrap();
+            assert_eq!((affiliate_url, sub_id), (None, None));
+
+            sqlx::query("UPDATE affiliate_profiles SET enabled=1 WHERE id='profile-race'")
+                .execute(&database.pool)
+                .await
+                .unwrap();
+            sqlx::query("CREATE TRIGGER fail_generated_conversion BEFORE UPDATE OF affiliate_url ON deals BEGIN SELECT RAISE(ABORT, 'fixture rollback'); END")
+                .execute(&database.pool)
+                .await
+                .unwrap();
+            let failed = convert_deal_inner(
+                &database.pool,
+                "convert-race",
+                "profile-race",
+                |payload| async move { Ok(fixture_conversion_result(payload)) },
+            )
+            .await;
+            assert_eq!(failed.unwrap_err().code, "INTERNAL_ERROR");
+            let (affiliate_url, sub_id): (Option<String>, Option<String>) =
+                sqlx::query_as("SELECT affiliate_url,sub_id FROM deals WHERE id='convert-race'")
+                    .fetch_one(&database.pool)
+                    .await
+                    .unwrap();
+            assert_eq!((affiliate_url, sub_id), (None, None));
+        });
     }
 
     #[test]

@@ -110,7 +110,7 @@ fn request_queue_refuses_excess_work_with_backpressure() {
     let first = thread::spawn(move || {
         first_handle.request(
             "SEND_MESSAGE",
-            None,
+            Some("test-account"),
             Some("MOCK"),
             json!({"delayMs": 300}),
             Some(Duration::from_secs(2)),
@@ -119,7 +119,7 @@ fn request_queue_refuses_excess_work_with_backpressure() {
     thread::sleep(Duration::from_millis(50));
     let second = handle.request(
         "SEND_MESSAGE",
-        None,
+        Some("test-account"),
         Some("MOCK"),
         json!({}),
         Some(Duration::from_secs(2)),

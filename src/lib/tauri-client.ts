@@ -47,6 +47,11 @@ const groupRole = z.enum([
   "BIDIRECTIONAL",
 ]);
 const routeMode = z.enum(["CROSS_GROUP_REPUBLISH", "IN_GROUP_REPLY"]);
+const affiliateConverterMode = z.enum([
+  "DRAFT_AN_REDIR",
+  "OFFICIAL_API",
+  "DISABLED",
+]);
 const jobStatus = z.enum([
   "PENDING_REVIEW",
   "FAILED",
@@ -142,12 +147,24 @@ const route = z.object({
   created_at: isoUtc,
   updated_at: isoUtc,
 });
+const affiliateProfile = z.object({
+  id,
+  name: z.string().min(1).max(200),
+  marketplace: z.literal("SHOPEE"),
+  affiliate_id: z.string().regex(/^[0-9]{1,20}$/u),
+  default_sub_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u),
+  converter_mode: affiliateConverterMode,
+  enabled: z.boolean(),
+  is_default: z.boolean(),
+  created_at: isoUtc,
+});
 const deal = z.object({
   id,
   source_message_id: optional(id),
   raw_url: z.string(),
   canonical_url: z.string(),
   affiliate_url: optional(z.string()),
+  sub_id: z.string().nullable().optional(),
   shop_id: z.string(),
   item_id: z.string(),
   display_model_id: optional(z.string()),
@@ -285,6 +302,33 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
     input_text: z.string().max(4000),
     profile_id: id.optional(),
   }),
+  [TAURI_COMMANDS.LIST_AFFILIATE_PROFILES]: z.object({
+    ...pagination,
+    marketplace: z.literal("SHOPEE").optional(),
+    enabled: z.boolean().optional(),
+  }),
+  [TAURI_COMMANDS.CREATE_AFFILIATE_PROFILE]: z.object({
+    id: id.optional(),
+    name: z.string().min(1).max(200),
+    marketplace: z.literal("SHOPEE"),
+    affiliate_id: z.string().regex(/^[0-9]{1,20}$/u),
+    default_sub_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u),
+    converter_mode: affiliateConverterMode,
+    enabled: z.boolean(),
+    is_default: z.boolean(),
+  }),
+  [TAURI_COMMANDS.UPDATE_AFFILIATE_PROFILE]: z.object({
+    id,
+    name: z.string().min(1).max(200),
+    marketplace: z.literal("SHOPEE"),
+    affiliate_id: z.string().regex(/^[0-9]{1,20}$/u),
+    default_sub_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u),
+    converter_mode: affiliateConverterMode,
+    enabled: z.boolean(),
+    is_default: z.boolean(),
+  }),
+  [TAURI_COMMANDS.DELETE_AFFILIATE_PROFILE]: z.object({ id }),
+  [TAURI_COMMANDS.CONVERT_DEAL]: z.object({ id, profile_id: id }),
   [TAURI_COMMANDS.LIST_DEALS]: z.object({
     ...pagination,
     status: jobStatus.optional(),
@@ -388,6 +432,11 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
       }),
     ),
   }),
+  [TAURI_COMMANDS.LIST_AFFILIATE_PROFILES]: pageOf(affiliateProfile),
+  [TAURI_COMMANDS.CREATE_AFFILIATE_PROFILE]: affiliateProfile,
+  [TAURI_COMMANDS.UPDATE_AFFILIATE_PROFILE]: affiliateProfile,
+  [TAURI_COMMANDS.DELETE_AFFILIATE_PROFILE]: z.object({ success: z.boolean() }),
+  [TAURI_COMMANDS.CONVERT_DEAL]: deal,
   [TAURI_COMMANDS.LIST_DEALS]: pageOf(deal),
   [TAURI_COMMANDS.GET_DEAL]: deal,
   [TAURI_COMMANDS.UPDATE_DEAL]: deal,
@@ -535,6 +584,20 @@ export function createTauriClient(
       call(TAURI_COMMANDS.DRY_RUN_ROUTE, request),
     previewConvert: (request: Request<typeof TAURI_COMMANDS.PREVIEW_CONVERT>) =>
       call(TAURI_COMMANDS.PREVIEW_CONVERT, request),
+    listAffiliateProfiles: (
+      request: Request<typeof TAURI_COMMANDS.LIST_AFFILIATE_PROFILES> = {},
+    ) => call(TAURI_COMMANDS.LIST_AFFILIATE_PROFILES, request),
+    createAffiliateProfile: (
+      request: Request<typeof TAURI_COMMANDS.CREATE_AFFILIATE_PROFILE>,
+    ) => call(TAURI_COMMANDS.CREATE_AFFILIATE_PROFILE, request),
+    updateAffiliateProfile: (
+      request: Request<typeof TAURI_COMMANDS.UPDATE_AFFILIATE_PROFILE>,
+    ) => call(TAURI_COMMANDS.UPDATE_AFFILIATE_PROFILE, request),
+    deleteAffiliateProfile: (
+      request: Request<typeof TAURI_COMMANDS.DELETE_AFFILIATE_PROFILE>,
+    ) => call(TAURI_COMMANDS.DELETE_AFFILIATE_PROFILE, request),
+    convertDeal: (request: Request<typeof TAURI_COMMANDS.CONVERT_DEAL>) =>
+      call(TAURI_COMMANDS.CONVERT_DEAL, request),
     listDeals: (request: Request<typeof TAURI_COMMANDS.LIST_DEALS>) =>
       call(TAURI_COMMANDS.LIST_DEALS, request),
     getDeal: (request: Request<typeof TAURI_COMMANDS.GET_DEAL>) =>

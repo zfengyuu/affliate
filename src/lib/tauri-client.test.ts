@@ -151,6 +151,108 @@ describe("typed Tauri client", () => {
     }
   });
 
+  it("uses typed affiliate profile CRUD and generated deal conversion commands", async () => {
+    const profile = {
+      id: "profile-1",
+      name: "Fixture profile",
+      marketplace: "SHOPEE" as const,
+      affiliate_id: "123456",
+      default_sub_id: "bonbon_fixture_1",
+      converter_mode: "DRAFT_AN_REDIR" as const,
+      enabled: true,
+      is_default: false,
+      created_at: "2026-11-17T00:00:00Z",
+    };
+    const profileInput = {
+      name: profile.name,
+      marketplace: profile.marketplace,
+      affiliate_id: profile.affiliate_id,
+      default_sub_id: profile.default_sub_id,
+      converter_mode: profile.converter_mode,
+      enabled: profile.enabled,
+      is_default: profile.is_default,
+    };
+    const convertedDeal = {
+      id: "deal-1",
+      source_message_id: undefined,
+      raw_url: "https://shopee.vn/product-i.501.601?sub_id=untrusted",
+      canonical_url: "https://shopee.vn/product-i.501.601",
+      affiliate_url:
+        "https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct-i.501.601&affiliate_id=123456&sub_id=bonbon_fixture_1",
+      sub_id: "bonbon_fixture_1",
+      shop_id: "501",
+      item_id: "601",
+      attribution: "UNVERIFIED" as const,
+      status: "NEEDS_REVIEW" as const,
+      created_at: "2026-11-17T00:00:00Z",
+      updated_at: "2026-11-17T00:00:00Z",
+    };
+    const invoke = vi.fn().mockImplementation((command: string) => {
+      if (command === TAURI_COMMANDS.DELETE_AFFILIATE_PROFILE) {
+        return Promise.resolve({ success: true });
+      }
+      if (command === TAURI_COMMANDS.CONVERT_DEAL)
+        return Promise.resolve(convertedDeal);
+      if (command === TAURI_COMMANDS.LIST_AFFILIATE_PROFILES) {
+        return Promise.resolve({
+          items: [profile],
+          total: 1,
+          limit: 50,
+          offset: 0,
+          has_more: false,
+        });
+      }
+      return Promise.resolve(profile);
+    });
+    const client = createTauriClient(invoke, () => true);
+
+    await expect(
+      client.listAffiliateProfiles({ marketplace: "SHOPEE" }),
+    ).resolves.toMatchObject({
+      items: [{ id: "profile-1", converter_mode: "DRAFT_AN_REDIR" }],
+    });
+    await expect(
+      client.createAffiliateProfile(profileInput),
+    ).resolves.toMatchObject({ id: "profile-1" });
+    await expect(
+      client.updateAffiliateProfile({ ...profileInput, id: profile.id }),
+    ).resolves.toMatchObject({ id: "profile-1" });
+    await expect(
+      client.deleteAffiliateProfile({ id: "profile-1" }),
+    ).resolves.toEqual({ success: true });
+    await expect(
+      client.convertDeal({ id: "deal-1", profile_id: "profile-1" }),
+    ).resolves.toMatchObject({
+      affiliate_url: convertedDeal.affiliate_url,
+      sub_id: "bonbon_fixture_1",
+      attribution: "UNVERIFIED",
+    });
+
+    expect(invoke).toHaveBeenNthCalledWith(5, TAURI_COMMANDS.CONVERT_DEAL, {
+      request: { id: "deal-1", profile_id: "profile-1" },
+    });
+  });
+
+  it("rejects invalid affiliate profile and conversion inputs before Rust IPC", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => true);
+    await expect(
+      client.createAffiliateProfile({
+        name: "Invalid fixture",
+        marketplace: "SHOPEE",
+        affiliate_id: "not-digits",
+        default_sub_id: "valid_sub",
+        converter_mode: "DRAFT_AN_REDIR",
+        enabled: true,
+        is_default: false,
+      } as never),
+    ).rejects.toThrow();
+    await expect(
+      client.convertDeal({ id: "bad id", profile_id: "profile-1" } as never),
+    ).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("requires an explicit publish allow and the supported schedule timezone before IPC", async () => {
     const invoke = vi.fn();
     const client = createTauriClient(invoke, () => true);

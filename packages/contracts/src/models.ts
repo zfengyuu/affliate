@@ -14,6 +14,7 @@ import type {
   AttributionStatus,
   LogSeverity,
 } from "./enums.ts";
+import type { AffiliateConverterMode } from "./affiliate.ts";
 
 /**
  * Normalized source chat message stored in local SQLite database.
@@ -42,6 +43,7 @@ export interface Deal {
   raw_url: string;
   canonical_url: string;
   affiliate_url?: string;
+  sub_id?: string | null;
   shop_id: string;
   item_id: string;
   display_model_id?: string;
@@ -170,8 +172,11 @@ export interface ActivityEvent {
 export interface AffiliateProfile {
   id: string;
   name: string;
+  marketplace: "SHOPEE";
   affiliate_id: string;
   default_sub_id: string;
+  converter_mode: AffiliateConverterMode;
+  enabled: boolean;
   is_default: boolean;
   created_at: IsoUtcTimestamp;
 }

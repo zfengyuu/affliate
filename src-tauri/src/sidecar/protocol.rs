@@ -70,8 +70,32 @@ impl RpcRequest {
                 | "HEALTH"
                 | "GET_EPHEMERAL_QR"
                 | "PROCESS_CONTENT"
+                | "CONVERT_AFFILIATE"
         ) {
             return Err(ProtocolError::InvalidOperation);
+        }
+        match self.op.as_str() {
+            "CONVERT_AFFILIATE" => {
+                if self.account_id.is_some() || self.channel.is_some() {
+                    return Err(ProtocolError::InvalidEnvelope);
+                }
+            }
+            // HEALTH is the supervisor's existing process-wide heartbeat and is intentionally
+            // accountless. Every connector/content operation must carry both scope fields.
+            "HEALTH" => {}
+            _ => {
+                if self
+                    .account_id
+                    .as_deref()
+                    .is_none_or(|value| value.trim().is_empty())
+                    || self
+                        .channel
+                        .as_deref()
+                        .is_none_or(|value| value.trim().is_empty())
+                {
+                    return Err(ProtocolError::InvalidEnvelope);
+                }
+            }
         }
         let mut bytes = serde_json::to_vec(self).map_err(|_| ProtocolError::MalformedJson)?;
         if bytes.len() + 1 > max_frame_bytes {
@@ -199,6 +223,43 @@ mod tests {
             .expect("processor RPC should be allowed");
         assert!(frame.ends_with(b"\n"));
         assert!(frame.len() <= 256 * 1024);
+    }
+
+    #[test]
+    fn local_affiliate_conversion_is_allowed_without_account_scope() {
+        let request = RpcRequest::new(
+            "CONVERT_AFFILIATE",
+            None,
+            None,
+            json!({
+                "mode": "DRAFT_AN_REDIR",
+                "originalUrl": "https://shopee.vn/product-i.501.601",
+                "affiliateId": "12345",
+                "subId": "fixture_1",
+            }),
+        );
+        let frame = request
+            .encode(256 * 1024)
+            .expect("local conversion RPC is an allowlisted, accountless operation");
+        let envelope: serde_json::Value =
+            serde_json::from_slice(&frame[..frame.len() - 1]).expect("valid JSON frame");
+        assert_eq!(envelope["op"], "CONVERT_AFFILIATE");
+        assert!(envelope.get("accountId").is_none());
+        assert!(envelope.get("channel").is_none());
+    }
+
+    #[test]
+    fn connector_rpc_requires_account_and_channel_scope() {
+        let missing_account = RpcRequest::new("PROCESS_CONTENT", None, Some("MOCK"), json!({}));
+        assert_eq!(
+            missing_account.encode(256 * 1024).unwrap_err(),
+            ProtocolError::InvalidEnvelope
+        );
+        let missing_channel = RpcRequest::new("PROCESS_CONTENT", Some("account"), None, json!({}));
+        assert_eq!(
+            missing_channel.encode(256 * 1024).unwrap_err(),
+            ProtocolError::InvalidEnvelope
+        );
     }
 
     #[test]

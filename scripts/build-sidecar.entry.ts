@@ -1,13 +1,14 @@
-import { Zalo, ZaloApiError } from 'zca-js';
-import { WebSocket } from 'ws';
-import QRCode from 'qrcode';
-import { createRpcDispatcher } from '../sidecar/src/transport/dispatcher.js';
-import { runStdioTransport } from '../sidecar/src/transport/stdio.js';
-import { processMessageContent } from '../packages/affiliate-core/src/message-processor.ts';
-import { resolveShopeeShortLink } from '../packages/affiliate-core/src/resolver.ts';
+import { Zalo, ZaloApiError } from "zca-js";
+import { WebSocket } from "ws";
+import QRCode from "qrcode";
+import { createRpcDispatcher } from "../sidecar/src/transport/dispatcher.js";
+import { runStdioTransport } from "../sidecar/src/transport/stdio.js";
+import { processMessageContent } from "../packages/affiliate-core/src/message-processor.ts";
+import { resolveShopeeShortLink } from "../packages/affiliate-core/src/resolver.ts";
+import { convertAffiliateLink } from "../packages/affiliate-core/src/converters/index.ts";
 
 export interface SmokeResult {
-  status: 'ok' | 'error';
+  status: "ok" | "error";
   target: string;
   bundler: string;
   modules: {
@@ -21,26 +22,30 @@ export interface SmokeResult {
 }
 
 export async function runSmokeCheck(): Promise<SmokeResult> {
-  const isZcaOk = typeof Zalo === 'function' && typeof ZaloApiError === 'function';
-  const isWsOk = typeof WebSocket === 'function';
-  const isQrOk = typeof QRCode.toDataURL === 'function';
+  const isZcaOk =
+    typeof Zalo === "function" && typeof ZaloApiError === "function";
+  const isWsOk = typeof WebSocket === "function";
+  const isQrOk = typeof QRCode.toDataURL === "function";
 
   if (!isZcaOk || !isWsOk || !isQrOk) {
     throw new Error(
-      `Module smoke-load validation failed: zca=${isZcaOk}, ws=${isWsOk}, qr=${isQrOk}`
+      `Module smoke-load validation failed: zca=${isZcaOk}, ws=${isWsOk}, qr=${isQrOk}`,
     );
   }
 
   // Verify runtime QR code generation works in memory
-  const testDataUrl = await QRCode.toDataURL('https://bonbon.local/smoke-test', {
-    errorCorrectionLevel: 'M',
-    margin: 1,
-  });
+  const testDataUrl = await QRCode.toDataURL(
+    "https://bonbon.local/smoke-test",
+    {
+      errorCorrectionLevel: "M",
+      margin: 1,
+    },
+  );
 
   return {
-    status: 'ok',
+    status: "ok",
     target: process.arch,
-    bundler: 'node-sea+esbuild',
+    bundler: "node-sea+esbuild",
     modules: {
       zca_js: isZcaOk,
       ws: isWsOk,
@@ -54,26 +59,33 @@ export async function runSmokeCheck(): Promise<SmokeResult> {
 async function main() {
   const args = process.argv.slice(2);
 
-  if (args.includes('--version') || args.includes('-v')) {
-    console.log('0.1.0');
+  if (args.includes("--version") || args.includes("-v")) {
+    console.log("0.1.0");
     process.exit(0);
   }
 
-  if (args.includes('--help') || args.includes('-h')) {
-    console.log('BonBon Automation Sidecar');
-    console.log('Usage: sidecar [options]');
-    console.log('  --smoke     Run smoke check for zca-js, ws, qrcode');
-    console.log('  --ipc-jsonl Serve bounded JSONL IPC on stdin/stdout');
-    console.log('  --version   Print sidecar version');
-    console.log('  --help      Print this help message');
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log("BonBon Automation Sidecar");
+    console.log("Usage: sidecar [options]");
+    console.log("  --smoke     Run smoke check for zca-js, ws, qrcode");
+    console.log("  --ipc-jsonl Serve bounded JSONL IPC on stdin/stdout");
+    console.log("  --version   Print sidecar version");
+    console.log("  --help      Print this help message");
     process.exit(0);
   }
 
   try {
-    if (args.includes('--ipc-jsonl')) {
+    if (args.includes("--ipc-jsonl")) {
       const dispatcher = createRpcDispatcher({
         resolve: () => undefined,
-        processContent: (content) => processMessageContent(content, { resolveShortLink: resolveShopeeShortLink }),
+        processContent: (content) =>
+          processMessageContent(content, {
+            resolveShortLink: resolveShopeeShortLink,
+          }),
+        convertAffiliate: (input) =>
+          convertAffiliateLink(
+            input as Parameters<typeof convertAffiliateLink>[0],
+          ),
       });
       await runStdioTransport(dispatcher);
       return;
@@ -85,16 +97,16 @@ async function main() {
   } catch (err) {
     console.error(
       JSON.stringify({
-        status: 'error',
+        status: "error",
         error: err instanceof Error ? err.message : String(err),
         timestamp: new Date().toISOString(),
-      })
+      }),
     );
     process.exit(1);
   }
 }
 
 // Execute when invoked as entrypoint
-if (typeof process !== 'undefined') {
+if (typeof process !== "undefined") {
   main();
 }

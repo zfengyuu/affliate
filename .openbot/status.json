@@ -9,38 +9,99 @@
   "acceptance": [
     {
       "criterion": "Typed list/create/update/delete IPC uses the existing AffiliateProfileRepository and validates requests.",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        ".openbot/reports/P06-T11.md"
+      ]
     },
     {
       "criterion": "Explicit deal conversion requires an eligible reviewable deal and an enabled validated DRAFT_AN_REDIR profile; conversion uses stored canonical_url.",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        ".openbot/reports/P06-T11.md"
+      ]
     },
     {
       "criterion": "Sidecar conversion reuses affiliate-core; Rust validates exact generated host/path, canonical origin, affiliate ID and sub_id before persistence.",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        ".openbot/reports/P06-T11.md"
+      ]
     },
     {
       "criterion": "affiliate_url and sub_id persist atomically after RPC, with deal/profile state rechecked in the transaction; retries are idempotent and failure writes neither value.",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        ".openbot/reports/P06-T11.md"
+      ]
     },
     {
       "criterion": "Schema v7 keeps legacy/unconverted sub_id NULL and preserves v6 backup restore compatibility; attribution remains UNVERIFIED.",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        ".openbot/reports/P06-T11.md"
+      ]
     },
     {
       "criterion": "No UI changes, network lookup, live resolver/provider/account, credentials, or sends.",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        ".openbot/reports/P06-T11.md"
+      ]
     }
   ],
-  "tests": [],
+  "tests": [
+    {
+      "command": "cargo test --lib commands::tests:: --offline",
+      "result": "PASS 15/15"
+    },
+    {
+      "command": "cargo test --lib backup::tests::v6_backup_restores_into_v7_with_unconverted_sub_id_unavailable --offline",
+      "result": "PASS 1/1"
+    },
+    {
+      "command": "cargo test --lib db::tests::migrations_existing_database_preserves_data_and_applies_schema --offline",
+      "result": "PASS 1/1"
+    },
+    {
+      "command": "cargo test --lib db::tests::migrations_database_can_open_and_close_twice_without_reapplying --offline",
+      "result": "PASS 1/1"
+    },
+    {
+      "command": "cargo test --lib sidecar::tests::request_queue_refuses_excess_work_with_backpressure --offline",
+      "result": "PASS 1/1"
+    },
+    {
+      "command": "cargo test --lib --offline",
+      "result": "PASS 125/125"
+    },
+    {
+      "command": "cargo check --lib --offline",
+      "result": "PASS"
+    },
+    {
+      "command": "pnpm --filter ./packages/contracts typecheck && pnpm --filter ./packages/contracts test",
+      "result": "PASS 8/8"
+    },
+    {
+      "command": "pnpm --filter ./sidecar typecheck && node --test sidecar/src/transport/dispatcher.test.mjs",
+      "result": "PASS 8/8"
+    },
+    {
+      "command": "pnpm exec vitest run src/lib/tauri-client.test.ts",
+      "result": "PASS 16/16"
+    },
+    {
+      "command": "Scoped rustfmt, ESLint, git diff --check, pnpm --filter ./sidecar build:sidecar",
+      "result": "PASS; arm64 smoke passed; x64 execution unavailable without Rosetta"
+    }
+  ],
   "evidence": [
-    "Exact approved scope/dependencies recorded; implementation has not started."
+    "Exact approved scope/dependencies recorded; implementation has not started.",
+    "Rust full library suite: 125/125; cargo check, scoped rustfmt, scoped ESLint and git diff check passed.",
+    "Contracts 8/8, sidecar dispatcher 8/8, typed client 16/16; sidecar build/arm64 smoke passed.",
+    "Root suite has one unrelated P06-T02 dashboard failure; root typecheck/build dashboard-only errors documented in report.",
+    "Review gates pending: Linus first, then Vera QA."
   ],
   "next_task": null,
   "blocker": null

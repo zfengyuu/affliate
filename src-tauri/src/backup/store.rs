@@ -20,8 +20,9 @@ const EXPORT_DIRECTORY: &str = "exports";
 const BACKUP_PREFIX: &str = "bonbon-backup-";
 const BACKUP_SUFFIX: &str = ".sqlite";
 const LEGACY_MIGRATION_VERSION: i64 = 4;
-const PREVIOUS_MIGRATION_VERSION: i64 = 5;
-const CURRENT_MIGRATION_VERSION: i64 = 6;
+const QUEUE_MIGRATION_VERSION: i64 = 5;
+const SCHEDULE_MIGRATION_VERSION: i64 = 6;
+const CURRENT_MIGRATION_VERSION: i64 = 7;
 const MAX_BACKUP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 const RESTORE_V4_JOBS_SQL: &str = r#"
@@ -241,18 +242,34 @@ async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, B
             "INSERT INTO routes SELECT * FROM restore_source.routes",
             "INSERT INTO group_permissions SELECT * FROM restore_source.group_permissions",
             "INSERT INTO source_messages SELECT * FROM restore_source.source_messages",
-            "INSERT INTO deals SELECT * FROM restore_source.deals",
             "INSERT INTO activity_events (id,severity,component,event_type,message,details,created_at,cause,phase,correlation_id,trace_id,route_id,job_id) \
              SELECT id,severity,component,event_type,message,details,created_at,cause,phase,correlation_id,trace_id,route_id,job_id FROM restore_source.activity_events",
         ] {
             sqlx::query(sql).execute(&mut *transaction).await?;
         }
 
+        if source_migration_version == CURRENT_MIGRATION_VERSION {
+            sqlx::query("INSERT INTO deals SELECT * FROM restore_source.deals")
+                .execute(&mut *transaction)
+                .await?;
+        } else {
+            sqlx::query(
+                "INSERT INTO deals (id,source_message_id,raw_url,canonical_url,affiliate_url, \
+                 shop_id,item_id,display_model_id,title,price_amount,price_currency,original_caption, \
+                 edited_caption,variant_warning,attribution,status,created_at,updated_at) \
+                 SELECT id,source_message_id,raw_url,canonical_url,affiliate_url,shop_id,item_id, \
+                 display_model_id,title,price_amount,price_currency,original_caption,edited_caption, \
+                 variant_warning,attribution,status,created_at,updated_at FROM restore_source.deals",
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+
         if source_migration_version == LEGACY_MIGRATION_VERSION {
             sqlx::query(RESTORE_V4_JOBS_SQL)
                 .execute(&mut *transaction)
                 .await?;
-        } else if source_migration_version == PREVIOUS_MIGRATION_VERSION {
+        } else if source_migration_version == QUEUE_MIGRATION_VERSION {
             sqlx::query(
                 "INSERT INTO jobs (id,deal_id,route_id,destination_channel,destination_account_id, \
                  destination_group_id,status,payload_text,lease_until,lease_until_ms,lease_token, \
@@ -262,6 +279,19 @@ async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, B
                  destination_group_id,status,payload_text,lease_until,lease_until_ms,lease_token, \
                  attempts,last_error,sent_at,external_sent_message_id,created_at,updated_at,NULL,NULL \
                  FROM restore_source.jobs",
+            )
+            .execute(&mut *transaction)
+            .await?;
+        } else if source_migration_version == SCHEDULE_MIGRATION_VERSION {
+            sqlx::query(
+                "INSERT INTO jobs (id,deal_id,route_id,destination_channel,destination_account_id, \
+                 destination_group_id,status,payload_text,lease_until,lease_until_ms,lease_token, \
+                 attempts,last_error,sent_at,external_sent_message_id,created_at,updated_at, \
+                 scheduled_at,schedule_timezone) \
+                 SELECT id,deal_id,route_id,destination_channel,destination_account_id, \
+                 destination_group_id,status,payload_text,lease_until,lease_until_ms,lease_token, \
+                 attempts,last_error,sent_at,external_sent_message_id,created_at,updated_at, \
+                 scheduled_at,schedule_timezone FROM restore_source.jobs",
             )
             .execute(&mut *transaction)
             .await?;
@@ -359,7 +389,8 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
         .await
         .map_err(|_| BackupError::InvalidDatabase)?;
         if migration_version != LEGACY_MIGRATION_VERSION
-            && migration_version != PREVIOUS_MIGRATION_VERSION
+            && migration_version != QUEUE_MIGRATION_VERSION
+            && migration_version != SCHEDULE_MIGRATION_VERSION
             && migration_version != CURRENT_MIGRATION_VERSION
         {
             return Err(BackupError::InvalidDatabase);
@@ -375,7 +406,7 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
         if required_tables != 10 {
             return Err(BackupError::InvalidDatabase);
         }
-        if migration_version >= PREVIOUS_MIGRATION_VERSION {
+        if migration_version >= QUEUE_MIGRATION_VERSION {
             let required_queue_lease_columns: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token','lease_until_ms')",
             )
@@ -386,7 +417,7 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
                 return Err(BackupError::InvalidDatabase);
             }
         }
-        if migration_version == CURRENT_MIGRATION_VERSION {
+        if migration_version >= SCHEDULE_MIGRATION_VERSION {
             let required_schedule_columns: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('scheduled_at','schedule_timezone')",
             )
@@ -394,6 +425,17 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
             .await
             .map_err(|_| BackupError::InvalidDatabase)?;
             if required_schedule_columns != 2 {
+                return Err(BackupError::InvalidDatabase);
+            }
+        }
+        if migration_version == CURRENT_MIGRATION_VERSION {
+            let required_sub_id_column: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM pragma_table_info('deals') WHERE name = 'sub_id'",
+            )
+            .fetch_one(&mut connection)
+            .await
+            .map_err(|_| BackupError::InvalidDatabase)?;
+            if required_sub_id_column != 1 {
                 return Err(BackupError::InvalidDatabase);
             }
         }

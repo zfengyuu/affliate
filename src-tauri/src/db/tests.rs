@@ -72,7 +72,47 @@ fn migrations_fresh_database_applies_schema_and_sqlite_pragmas() {
                 .fetch_one(&pool)
                 .await
                 .expect("read applied SQLx migration version");
-        assert_eq!(migration_version, 6);
+        assert_eq!(migration_version, 7);
+
+        let sub_id_columns: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('deals') WHERE name = 'sub_id'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("check optional persisted sub_id column");
+        assert_eq!(sub_id_columns, 1);
+
+        let sub_id_index: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_deals_sub_id'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("check sub_id filter index");
+        assert_eq!(sub_id_index, 1);
+
+        let valid_sub_id = sqlx::query(
+            "INSERT INTO deals(id,raw_url,canonical_url,shop_id,item_id,sub_id,created_at,updated_at) \
+             VALUES('deal-sub-valid','https://example.invalid','https://example.invalid','shop','item','campaign_1', \
+             strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+        )
+        .execute(&pool)
+        .await;
+        assert!(
+            valid_sub_id.is_ok(),
+            "validated app sub_id values should persist"
+        );
+
+        let invalid_sub_id = sqlx::query(
+            "INSERT INTO deals(id,raw_url,canonical_url,shop_id,item_id,sub_id,created_at,updated_at) \
+             VALUES('deal-sub-invalid','https://example.invalid','https://example.invalid','shop','item','bad value', \
+             strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+        )
+        .execute(&pool)
+        .await;
+        assert!(
+            invalid_sub_id.is_err(),
+            "SQL guard should reject malformed sub_id values"
+        );
 
         let queue_lease_columns: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token', 'lease_until_ms')",
@@ -179,7 +219,7 @@ fn migrations_existing_database_preserves_data_and_applies_schema() {
                 .fetch_one(&pool)
                 .await
                 .expect("count applied migrations");
-        assert_eq!(migration_count, 6);
+        assert_eq!(migration_count, 7);
         pool.close().await;
     });
 }
@@ -189,7 +229,7 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
     let temporary = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
-        for expected_migration_count in [6_i64, 6_i64] {
+        for expected_migration_count in [7_i64, 7_i64] {
             let pool = open_database_at(temporary.path())
                 .await
                 .expect("open database and apply only pending migrations");
