@@ -1297,7 +1297,8 @@
         "Implementation and AC evidence: .openbot/reports/P06-T11.md.",
         "Full Rust library suite 125/125 and cargo check passed after approved sidecar backpressure fixture correction.",
         "Contracts 8/8, sidecar dispatcher 8/8, typed client 16/16; sidecar build and arm64 isolated-PATH HEALTH smoke passed.",
-        "Linus review pending; Vera QA follows Linus PASS. Root test/typecheck/build dashboard-only failures are unrelated P06-T02 changes documented in the report."
+        "Linus review pending; Vera QA follows Linus PASS. Root test/typecheck/build dashboard-only failures are unrelated P06-T02 changes documented in the report.",
+        "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); no blocker, no tests rerun."
       ],
       "blocker": null
     },

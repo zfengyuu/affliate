@@ -101,7 +101,8 @@
     "Rust full library suite: 125/125; cargo check, scoped rustfmt, scoped ESLint and git diff check passed.",
     "Contracts 8/8, sidecar dispatcher 8/8, typed client 16/16; sidecar build/arm64 smoke passed.",
     "Root suite has one unrelated P06-T02 dashboard failure; root typecheck/build dashboard-only errors documented in report.",
-    "Review gates pending: Linus first, then Vera QA."
+    "Review gates pending: Linus first, then Vera QA.",
+    "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); source scope verified, no source edits or test reruns."
   ],
   "next_task": null,
   "blocker": null
