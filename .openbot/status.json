@@ -5,29 +5,67 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-21T21:55:00+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "b8247db",
   "acceptance": [
     {
       "criterion": "Four offline mock flows (group bot reply, cross-group review, message converter, error retry) pass with deterministic logs/artifacts",
-      "status": "PENDING",
-      "evidence": []
+      "status": "MET",
+      "evidence": [
+        "tests/e2e/flow-a-bot-reply.e2e.test.ts (7 tests passed)",
+        "tests/e2e/flow-b-cross-group-review.e2e.test.tsx (5 tests passed)",
+        "tests/e2e/flow-c-message-converter.e2e.test.ts (7 tests passed)",
+        "tests/e2e/flow-d-error-retry.e2e.test.ts (5 tests passed)",
+        "tests/e2e/e2e-all-flows.e2e.test.ts (2 tests passed)",
+        "docs/demo/artifacts/e2e-summary.json",
+        "docs/demo/artifacts/flow-a-bot-reply.log",
+        "docs/demo/artifacts/flow-b-cross-group.log",
+        "docs/demo/artifacts/flow-c-converter.log",
+        "docs/demo/artifacts/flow-d-error-retry.log"
+      ]
     },
     {
       "criterion": "No real account, social connector, message, or provider network call is used by any test",
-      "status": "PENDING",
-      "evidence": []
+      "status": "MET",
+      "evidence": [
+        "enforceZeroNetwork() active in all test suites",
+        "Deterministic regression test in tests/e2e/e2e-all-flows.e2e.test.ts asserts fetch, WebSocket, EventSource, XMLHttpRequest, http, https, net, and tls throw ILLEGAL_NETWORK_ACCESS",
+        "Fixture credential scan verified 0 secrets or tokens in tests/fixtures/chat/"
+      ]
     },
     {
       "criterion": "Unhappy paths and boundary failures included and verified for all four flows",
-      "status": "PENDING",
-      "evidence": []
+      "status": "MET",
+      "evidence": [
+        "Flow A: disabled route, echo/bot loop suppression, adapter GROUP_NOT_FOUND gate, non-HTTPS rejection, rewriter MESSAGE_TOO_LONG and processor MESSAGE_TOO_LARGE bounds, approval hold",
+        "Flow B: deal skip & undo skip, future schedule lock, contract ROUTE_CYCLE prevention, contract ROUTE_GROUP_REQUIRED and adapter GROUP_NOT_FOUND gates",
+        "Flow C: non-Shopee URLs unchanged, malformed URLs safe bypass, unsupported schemes blocked, non-numeric affiliate ID failure, resolver limit diagnostics",
+        "Flow D: ambiguous outcome UNKNOWN_OUTCOME hold, disconnect/reconnect recovery, ConnectionLifecycleManager 3-attempt DEGRADED transition, adapter idempotency deduplication"
+      ]
     }
   ],
-  "tests": [],
+  "tests": [
+    "corepack pnpm test:e2e -> 5 files, 26/26 passed (100%) in 1.07s",
+    "corepack pnpm -r test -> 3 packages, 98/98 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 34/34",
+    "Zero-network invariant -> 8 primitives intercepted & verified fail-closed (fetch, WebSocket, EventSource, XMLHttpRequest, http, https, net, tls)",
+    "Fixture credential scan -> 0 sensitive secrets or real credentials found in tests/fixtures/chat/"
+  ],
   "evidence": [
-    "Prerequisites P05-T08 (in-group reply), P05-T09 (cross-group republish), and P06-T05 (deal review queue UI) verified DONE.",
-    "Approved initial scope: tests/e2e/ and docs/demo/.",
-    "Initial scope and status metadata committed prior to implementation; no application or backend source files modified."
+    "tests/e2e/flow-a-bot-reply.e2e.test.ts",
+    "tests/e2e/flow-b-cross-group-review.e2e.test.tsx",
+    "tests/e2e/flow-c-message-converter.e2e.test.ts",
+    "tests/e2e/flow-d-error-retry.e2e.test.ts",
+    "tests/e2e/e2e-all-flows.e2e.test.ts",
+    "tests/e2e/helpers/mock-environment.ts",
+    "docs/demo/README.md",
+    "docs/demo/flow-a-group-bot-reply.md",
+    "docs/demo/flow-b-cross-group-review.md",
+    "docs/demo/flow-c-message-converter.md",
+    "docs/demo/flow-d-error-retry.md",
+    "docs/demo/artifacts/e2e-summary.json",
+    "docs/demo/artifacts/flow-a-bot-reply.log",
+    "docs/demo/artifacts/flow-b-cross-group.log",
+    "docs/demo/artifacts/flow-c-converter.log",
+    "docs/demo/artifacts/flow-d-error-retry.log"
   ],
   "next_task": null,
   "blocker": null

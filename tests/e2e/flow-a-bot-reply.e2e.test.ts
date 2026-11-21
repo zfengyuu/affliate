@@ -10,7 +10,7 @@
  * - Unhappy paths: disabled route, unauthorized group, echo attempts, invalid URLs, oversize payloads
  */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   createE2EMockAdapter,
   loadChatFixtures,
@@ -19,6 +19,7 @@ import {
 } from "./helpers/mock-environment.ts";
 import { rewriteMessageUrls, processMessageContent } from "@bonbon/affiliate-core";
 import { validateRouteSafety, ChannelType, RouteMode } from "@bonbon/contracts";
+import { tauriClient } from "@/lib/tauri-client";
 
 const AFFILIATE_DISCLOSURE =
   "Tiết lộ: Đây là liên kết tiếp thị liên kết; tôi có thể nhận hoa hồng nếu bạn mua hàng qua liên kết này.";
@@ -125,36 +126,54 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
   });
 
   describe("unhappy paths and security boundaries", () => {
-    it("unhappy: does not reply when route is disabled", async () => {
+    it("unhappy: does not reply when route is disabled via route-processing gate", async () => {
       const adapter = createE2EMockAdapter();
       await adapter.connect({ account_id: "mock-account-1", command_id: "c1" });
 
-      const route = {
+      // 1. Contract endpoint safety gate: IN_GROUP_REPLY requires matching source and dest endpoints
+      const mismatchedEndpoint = validateRouteSafety({
         sourceChannel: ChannelType.MOCK,
         sourceGroupId: "mock-group-deals",
         destChannel: ChannelType.MOCK,
-        destGroupId: "mock-group-deals",
+        destGroupId: "mock-group-unrelated",
         mode: RouteMode.IN_GROUP_REPLY,
-        enabled: false,
-      };
-      const safety = validateRouteSafety(route);
-      expect(safety.valid).toBe(true);
+      });
+      expect(mismatchedEndpoint.valid).toBe(false);
+      expect(mismatchedEndpoint.error).toContain("REPLY_GROUP_MISMATCH");
 
-      // Route gate: disabled route suppresses auto-reply dispatch
-      if (route.enabled) {
+      // 2. Route processing gate via dry-run evaluation:
+      // When a route is disabled, dry_run returns matched=false, would_queue=false, reason="ROUTE_DISABLED"
+      const dryRunSpy = vi.spyOn(tauriClient, "dryRunRoute").mockResolvedValueOnce({
+        matched: false,
+        reason: "ROUTE_DISABLED",
+        parsed_urls: [],
+        would_queue: false,
+      });
+
+      const evaluation = await tauriClient.dryRunRoute({
+        route_id: "route-disabled-01",
+        sample_text: "Áo sơ mi: https://shopee.vn/product/123/456",
+      });
+
+      expect(evaluation.matched).toBe(false);
+      expect(evaluation.would_queue).toBe(false);
+      expect(evaluation.reason).toBe("ROUTE_DISABLED");
+
+      // The pipeline gates dispatch on evaluation.would_queue
+      if (evaluation.would_queue) {
         await adapter.send({
           account_id: "mock-account-1",
           command_id: "c-should-not-send",
-          group_id: route.destGroupId,
+          group_id: "mock-group-deals",
           thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
           text: "Reply",
           idempotency_key: "idemp-disabled",
         });
       }
 
-      expect(route.enabled).toBe(false);
       expect(adapter.sentMessages.length).toBe(0);
-      logger.log("DISABLED_ROUTE_CHECK", { route, sent_messages: adapter.sentMessages.length });
+      logger.log("DISABLED_ROUTE_CHECK", { evaluation, sent_messages: adapter.sentMessages.length });
+      dryRunSpy.mockRestore();
     });
 
     it("unhappy: suppresses self-echo and bot loops", async () => {

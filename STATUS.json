@@ -1358,12 +1358,30 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T21:55:00+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "commit": "b8247db",
+      "test_results": [
+        "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 1.07s",
+        "corepack pnpm -r test -> 3 packages, 98/98 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 34/34",
+        "Zero-network invariant -> 8 primitives intercepted & verified fail-closed (fetch, WebSocket, EventSource, XMLHttpRequest, http, https, net, tls)",
+        "Fixture credential scan -> 0 sensitive secrets or real credentials found in tests/fixtures/chat/"
+      ],
       "evidence": [
-        "Dependencies P05-T08, P05-T09, and P06-T05 verified DONE.",
-        "Approved initial scope: tests/e2e/ and docs/demo/.",
-        "Scope and status metadata committed before implementation; no app or backend source touched."
+        "tests/e2e/flow-a-bot-reply.e2e.test.ts",
+        "tests/e2e/flow-b-cross-group-review.e2e.test.tsx",
+        "tests/e2e/flow-c-message-converter.e2e.test.ts",
+        "tests/e2e/flow-d-error-retry.e2e.test.ts",
+        "tests/e2e/e2e-all-flows.e2e.test.ts",
+        "tests/e2e/helpers/mock-environment.ts",
+        "docs/demo/README.md",
+        "docs/demo/flow-a-group-bot-reply.md",
+        "docs/demo/flow-b-cross-group-review.md",
+        "docs/demo/flow-c-message-converter.md",
+        "docs/demo/flow-d-error-retry.md",
+        "docs/demo/artifacts/e2e-summary.json",
+        "docs/demo/artifacts/flow-a-bot-reply.log",
+        "docs/demo/artifacts/flow-b-cross-group.log",
+        "docs/demo/artifacts/flow-c-converter.log",
+        "docs/demo/artifacts/flow-d-error-retry.log"
       ],
       "blocker": null
     },

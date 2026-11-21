@@ -1,14 +1,14 @@
 === SCENARIO EXECUTION LOG: Flow-A-Group-Bot-Reply ===
-Executed: 2026-11-21T15:20:51.203Z
+Executed: 2026-11-21T15:27:25.451Z
 Offline Mock Mode: ACTIVE (Zero Network / Zero External Calls)
 
-[2026-11-21T15:20:51.201Z] STEP 1: INBOUND_MESSAGE
+[2026-11-21T15:27:25.449Z] STEP 1: INBOUND_MESSAGE
   • message_id: msg-flow-a-e2e
   • group_id: mock-group-deals
   • sender_id: user-kai
   • text: Áo sơ mi lụa công sở: https://shopee.vn/product/12345/67890
 
-[2026-11-21T15:20:51.203Z] STEP 2: OUTBOUND_DISPATCH
+[2026-11-21T15:27:25.450Z] STEP 2: OUTBOUND_DISPATCH
   • sent_id: mock-message-mock-account-1-1
   • ok: true
 

@@ -10,6 +10,8 @@ import { resolve } from "node:path";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import tls from "node:tls";
+import dgram from "node:dgram";
 import { MockChannelAdapter } from "../../../sidecar/src/adapters/mock/mock-adapter.ts";
 import type {
   MockGroupFixture,
@@ -152,8 +154,15 @@ export function enforceZeroNetwork(): () => void {
   const originalNetConnect = net.connect;
   const originalNetCreateConnection = net.createConnection;
   const originalSocketConnect = net.Socket.prototype.connect;
+  const originalTlsConnect = tls.connect;
+  const originalDgramSend = dgram.Socket.prototype.send;
   const originalWebSocket = globalThis.WebSocket;
   const originalXHR = globalThis.XMLHttpRequest;
+  const originalXhrOpen =
+    typeof globalThis.XMLHttpRequest !== "undefined"
+      ? globalThis.XMLHttpRequest.prototype.open
+      : undefined;
+  const originalEventSource = globalThis.EventSource;
 
   const throwIllegalNetwork = (method: string): never => {
     throw new Error(
@@ -170,10 +179,14 @@ export function enforceZeroNetwork(): () => void {
     };
   }
 
+  // @ts-expect-error Mocking EventSource constructor
+  globalThis.EventSource = function () {
+    throwIllegalNetwork("EventSource");
+  };
+
   if (typeof globalThis.XMLHttpRequest !== "undefined") {
-    const originalOpen = globalThis.XMLHttpRequest.prototype.open;
     globalThis.XMLHttpRequest.prototype.open = function () {
-      throwIllegalNetwork("XMLHttpRequest");
+      throwIllegalNetwork("XMLHttpRequest.open");
     };
   }
 
@@ -208,13 +221,29 @@ export function enforceZeroNetwork(): () => void {
     throwIllegalNetwork("net.Socket.connect");
   };
 
+  // @ts-expect-error Monkey patching tls.connect
+  tls.connect = function () {
+    throwIllegalNetwork("tls.connect");
+  };
+
+  // @ts-expect-error Monkey patching dgram.Socket.prototype.send
+  dgram.Socket.prototype.send = function () {
+    throwIllegalNetwork("dgram.send");
+  };
+
   return () => {
     globalThis.fetch = originalFetch;
     if (typeof globalThis.WebSocket !== "undefined") {
       globalThis.WebSocket = originalWebSocket;
     }
-    if (typeof globalThis.XMLHttpRequest !== "undefined") {
-      globalThis.XMLHttpRequest = originalXHR;
+    if (typeof originalEventSource !== "undefined") {
+      globalThis.EventSource = originalEventSource;
+    } else {
+      // @ts-expect-error cleanup EventSource
+      delete globalThis.EventSource;
+    }
+    if (typeof globalThis.XMLHttpRequest !== "undefined" && originalXhrOpen) {
+      globalThis.XMLHttpRequest.prototype.open = originalXhrOpen;
     }
     http.request = originalHttpRequest;
     http.get = originalHttpGet;
@@ -223,5 +252,7 @@ export function enforceZeroNetwork(): () => void {
     net.connect = originalNetConnect;
     net.createConnection = originalNetCreateConnection;
     net.Socket.prototype.connect = originalSocketConnect;
+    tls.connect = originalTlsConnect;
+    dgram.Socket.prototype.send = originalDgramSend;
   };
 }

@@ -13,6 +13,8 @@ import { resolve } from "node:path";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import tls from "node:tls";
+import dgram from "node:dgram";
 import {
   createE2EMockAdapter,
   loadChatFixtures,
@@ -188,7 +190,7 @@ describe("E2E Comprehensive Multi-Flow Suite", () => {
     writeFileSync(resolve(artifactsDir, "e2e-summary.json"), JSON.stringify(summary, null, 2), "utf8");
   });
 
-  it("enforces zero-network invariant: blocks fetch, http, https, and net sockets", async () => {
+  it("enforces zero-network invariant: blocks fetch, http, https, net/tls sockets, WebSocket, EventSource, and XMLHttpRequest", async () => {
     // 1. globalThis.fetch
     expect(() => globalThis.fetch("https://shopee.vn")).toThrow(/ILLEGAL_NETWORK_ACCESS\[fetch\]/);
 
@@ -203,5 +205,24 @@ describe("E2E Comprehensive Multi-Flow Suite", () => {
     // 4. node:net
     expect(() => net.connect({ port: 8080 })).toThrow(/ILLEGAL_NETWORK_ACCESS\[net\.connect\]/);
     expect(() => net.createConnection({ port: 8080 })).toThrow(/ILLEGAL_NETWORK_ACCESS\[net\.createConnection\]/);
+
+    // 5. node:tls
+    expect(() => tls.connect({ port: 8443 })).toThrow(/ILLEGAL_NETWORK_ACCESS\[tls\.connect\]/);
+
+    // 6. node:dgram
+    const socket = dgram.createSocket("udp4");
+    expect(() => socket.send(Buffer.from("offline"), 8080, "127.0.0.1")).toThrow(
+      /ILLEGAL_NETWORK_ACCESS\[dgram\.send\]/
+    );
+
+    // 7. Browser network primitives (WebSocket, EventSource, XMLHttpRequest)
+    if (typeof globalThis.WebSocket !== "undefined") {
+      expect(() => new globalThis.WebSocket("wss://localhost:8080")).toThrow(/ILLEGAL_NETWORK_ACCESS\[WebSocket\]/);
+    }
+    expect(() => new globalThis.EventSource("https://localhost:8080")).toThrow(/ILLEGAL_NETWORK_ACCESS\[EventSource\]/);
+    if (typeof globalThis.XMLHttpRequest !== "undefined") {
+      const xhr = new globalThis.XMLHttpRequest();
+      expect(() => xhr.open("GET", "https://localhost:8080")).toThrow(/ILLEGAL_NETWORK_ACCESS\[XMLHttpRequest\.open\]/);
+    }
   });
 });

@@ -1,11 +1,11 @@
 === SCENARIO EXECUTION LOG: Flow-C-Message-Converter ===
-Executed: 2026-11-21T15:20:51.205Z
+Executed: 2026-11-21T15:27:25.451Z
 Offline Mock Mode: ACTIVE (Zero Network / Zero External Calls)
 
-[2026-11-21T15:20:51.204Z] STEP 1: RAW_INPUT
+[2026-11-21T15:27:25.451Z] STEP 1: RAW_INPUT
   • rawContent: Khuyến mãi lớn hôm nay! Xem ngay: https://shopee.vn/product/11111/22222
 
-[2026-11-21T15:20:51.205Z] STEP 2: EXTRACTED_PRODUCT
+[2026-11-21T15:27:25.451Z] STEP 2: EXTRACTED_PRODUCT
   • canonical_url: https://shopee.vn/product-i.11111.22222
   • shop_id: 11111
   • item_id: 22222
@@ -14,7 +14,7 @@ Offline Mock Mode: ACTIVE (Zero Network / Zero External Calls)
   • status: READY
   • warnings: []
 
-[2026-11-21T15:20:51.205Z] STEP 3: REWRITTEN_CONTENT
+[2026-11-21T15:27:25.451Z] STEP 3: REWRITTEN_CONTENT
   • convertedCount: 1
   • url: https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct-i.11111.22222&affiliate_id=178000123&sub_id=flow_c_sub
 
