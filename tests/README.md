@@ -23,10 +23,10 @@ Run the workspace package suites (contracts, affiliate parser/processor, and sid
 ```sh
 corepack pnpm@11.1.2 -r test
 corepack pnpm@11.1.2 test
-cargo test --manifest-path src-tauri/Cargo.toml --lib
+TAURI_CONFIG='{"bundle":{"externalBin":[]}}' cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-After Cargo dependencies are cached, `cargo test --manifest-path src-tauri/Cargo.toml --lib --offline` verifies that the Rust tests do not need network access. CI runs the same Rust library tests on Ubuntu after installing Rust and Tauri's Linux build dependencies.
+After Cargo dependencies are cached, `TAURI_CONFIG='{"bundle":{"externalBin":[]}}' cargo test --manifest-path src-tauri/Cargo.toml --lib --offline` verifies that the Rust tests do not need network access. This test-only config overlay skips bundling the platform-specific sidecar binary; sidecar behavior is exercised by the fake-child Rust tests and the Node mock suite. CI runs the same Rust library tests on Ubuntu after installing Rust and Tauri's Linux build dependencies.
 
 ## CI coverage map
 

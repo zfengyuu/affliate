@@ -87,6 +87,8 @@ jobs:
         run: pnpm test
 
       - name: Test Rust library
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]}}'
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
       - name: Lint application
