@@ -59,6 +59,21 @@ describe("P01-T04 app shell", () => {
     });
   });
 
+  it("P06-T01: renders the real onboarding wizard at its declared route", async () => {
+    const { router } = renderApp("/onboarding");
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/onboarding");
+      expect(screen.getByTestId("onboarding-page")).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Thiết lập ban đầu" }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("navigation", { name: "Các bước thiết lập" }),
+      ).toBeTruthy();
+    });
+  });
+
   it("renders and navigates all 11 declared P0/P1 pages from the sidebar", async () => {
     const user = userEvent.setup();
     const { router } = renderApp("/onboarding");

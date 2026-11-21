@@ -18,6 +18,7 @@ import { RoutesPage } from "@/pages/routes";
 import { QueuePage } from "@/pages/queue";
 import { DashboardPage } from "@/pages/dashboard";
 import { HistoryPage } from "@/pages/history";
+import { OnboardingPage } from "@/pages/onboarding";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -29,7 +30,9 @@ export const appRoutes: RouteObject[] = [
       ...appPages.map((page) => ({
         path: page.path.slice(1),
         element:
-          page.path === "/dashboard" ? (
+          page.path === "/onboarding" ? (
+            <OnboardingPage />
+          ) : page.path === "/dashboard" ? (
             <DashboardPage />
           ) : page.path === "/history" ? (
             <HistoryPage />
