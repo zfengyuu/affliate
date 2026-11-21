@@ -5,31 +5,41 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-21T20:02:27+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "4d5d056",
   "acceptance": [
     {
       "criterion": "Deterministic tests run offline from fixtures",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P07-T01.md; offline suites pass and CI workflow includes the test commands."
+      ]
     },
     {
       "criterion": "No hard-coded login data, credentials, or real account identifiers in fixtures",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "See .openbot/reports/P07-T01.md; offline suites pass and CI workflow includes the test commands."
+      ]
     },
     {
       "criterion": "CI executes application and relevant offline test suites",
-      "status": "PENDING",
+      "status": "PASS",
       "evidence": [
-        "CI currently runs workspace tests but omits root pnpm test and cargo test; scope request sent before changing workflow/test discovery."
+        "See .openbot/reports/P07-T01.md; offline suites pass and CI workflow includes the test commands."
       ]
     }
   ],
-  "tests": [],
+  "tests": [
+    "Workspace tests PASS: contracts 8/8, sidecar 34/34, affiliate-core 56/56.",
+    "Root UI tests PASS: 17 files, 160/160.",
+    "Clean P07 Rust suite PASS: 110/110 with TAURI_CONFIG externalBin disabled for unit tests.",
+    "Fixture scan, actionlint, Prettier, and diff checks PASS."
+  ],
   "evidence": [
-    "Dependencies P01-T03 and P00-T05 are DONE. Initial scope and IN_PROGRESS metadata were committed first.",
-    "Ada approved exact scope addition .github/workflows/ci.yml for root pnpm test, cargo test, and Rust toolchain setup; existing fixture consumers remain in workspace tests.",
-    "No vite.config.ts/new test path approved. Do not edit it unless separately approved. No fixture/source edits have begun; P06-T05 and historical dirty reports preserved."
+    "Scope/status commits 88cc6f6/0c6d54a; implementation 4d5d056 and CI overlay fix 332ed41.",
+    "CI configured to execute workspace tests, root pnpm test, and Rust lib tests; sidecar and group-sync tests consume shared fake JSON fixtures.",
+    "Current mixed worktree has uncommitted P06-T05 changes and its Rust run has 7/117 unrelated in-progress failures; clean P07 snapshot passes 110/110. No P06 source path changed.",
+    "Review gates pending: Linus then Vera. No real accounts or credentials used; no live connector/network calls."
   ],
   "next_task": null,
   "blocker": null

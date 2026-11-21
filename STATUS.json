@@ -1267,12 +1267,19 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T20:02:27+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "commit": "4d5d056",
+      "test_results": [
+        "corepack pnpm@11.1.2 -r test -> PASS: contracts 8/8; sidecar 34/34; affiliate-core 56/56 (98 total)",
+        "corepack pnpm@11.1.2 test -> PASS: 17 files, 160/160",
+        "TAURI_CONFIG={\"bundle\":{\"externalBin\":[]}} cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS: 110/110 in clean P07 worktree at 4d5d056",
+        "Fixture JSON/sensitive-field validation -> PASS",
+        "actionlint .github/workflows/ci.yml -> PASS; Prettier check and git diff --check -> PASS"
+      ],
       "evidence": [
-        "Dependencies P01-T03 and P00-T05 are DONE.",
-        "Ada approved adding exactly .github/workflows/ci.yml so CI runs root pnpm test and Rust tests with Rust toolchain setup.",
-        "No vite.config.ts or new test file approved; use existing fixture consumers and test suites. P06-T05 and unrelated report edits remain untouched."
+        "Scope/status commit 88cc6f6; exact CI scope amendment 0c6d54a; implementation 4d5d056 and overlay fix 332ed41.",
+        "Shared fixture consumers: sidecar reads fake chat/failure scenarios; Rust group-sync reads paginated group fixture. Parser/contracts/queue/UI suites use deterministic local fixtures and are now run in CI.",
+        "P06-T05 dirty worktree was preserved. Its mixed Rust suite reported 7/117 failures (two version assertions expected 5 vs migration 6; four backup InvalidDatabase; one past-schedule assertion). Clean P07 commit snapshot passed 110/110; no P06 file changed.",
+        "Linus review pending; Vera after PASS. No real account, login data, credentials, connector call, or provider lookup."
       ],
       "blocker": null
     },

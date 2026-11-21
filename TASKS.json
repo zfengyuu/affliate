@@ -1575,7 +1575,7 @@
       "phase": "P07",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "P07-T01 ownership started 2026-11-21. Ada-approved scope: tests/fixtures/, tests/README.md, and .github/workflows/ci.yml. The CI workflow path is approved to add root pnpm test and cargo test plus Rust toolchain setup; keep the existing fixture consumers under workspace tests. Do not edit vite.config.ts unless a concrete new test location requires it; request that exact path first. P06-T05 active source modifications and historical report dirt are preserved. Fake/offline fixtures only; no credentials or real accounts."
+      "notes": "P07-T01 started 2026-11-21. Approved scope commits 88cc6f6 and 0c6d54a; implementation 4d5d056, CI overlay fix 332ed41. CI runs workspace tests, root pnpm test, fixture JSON credential-field validation, and Rust lib tests with a Tauri externalBin-empty test overlay. Results: workspace 98/98, UI 160/160, clean Rust snapshot 110/110, actionlint/Prettier/diff checks pass. Shared dirty worktree currently includes unrelated P06-T05 changes; its Rust run failed 7/117 due in-progress schema-v6/backup/scheduler mismatches; no P06 paths touched. Linus pending, Vera follows PASS; keep IN_PROGRESS until both pass. Fixtures remain synthetic/offline; no real account or login data."
     },
     {
       "id": "P07-T02",
