@@ -1271,9 +1271,8 @@
       "test_results": [],
       "evidence": [
         "Dependencies P01-T03 and P00-T05 are DONE.",
-        "Initial approved paths: tests/fixtures/ and tests/README.md. Existing fixture files and workflow were inspected before edits.",
-        "CI gap identified: workflow runs pnpm -r test, but not root pnpm test or cargo test; Vite only discovers src/**/*.test.{ts,tsx}. Exact additional paths will be requested from Ada before edits.",
-        "P06-T05 active source modifications and unrelated historical reports are preserved; no fixture/source edits yet."
+        "Ada approved adding exactly .github/workflows/ci.yml so CI runs root pnpm test and Rust tests with Rust toolchain setup.",
+        "No vite.config.ts or new test file approved; use existing fixture consumers and test suites. P06-T05 and unrelated report edits remain untouched."
       ],
       "blocker": null
     },

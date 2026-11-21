@@ -1560,7 +1560,8 @@
       "goal": "Kh\u1edfi t\u1ea1o smoke tests cho parser, contracts, queue, sidecar, UI v\u1edbi test data, kh\u00f4ng d\u00f9ng t\u00e0i kho\u1ea3n th\u1eadt",
       "files": [
         "tests/fixtures/",
-        "tests/README.md"
+        "tests/README.md",
+        ".github/workflows/ci.yml"
       ],
       "acceptance": [
         "Deterministic tests offline",
@@ -1574,7 +1575,7 @@
       "phase": "P07",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "P07-T01 ownership started 2026-11-21. Approved initial scope is tests/fixtures/ and tests/README.md; scope/status metadata must be committed before any test or fixture edits. Inspection: existing sidecar mock tests read tests/fixtures/chat/*.json; CI runs pnpm -r test but omits root pnpm test and cargo test; vite.config.ts only discovers src/**/*.test.{ts,tsx}. Request Ada approval before editing any additional test/config/workflow path. Preserve active P06-T05 source changes and historical report dirt. No credentials or real accounts; fixtures must remain deterministic and offline."
+      "notes": "P07-T01 ownership started 2026-11-21. Ada-approved scope: tests/fixtures/, tests/README.md, and .github/workflows/ci.yml. The CI workflow path is approved to add root pnpm test and cargo test plus Rust toolchain setup; keep the existing fixture consumers under workspace tests. Do not edit vite.config.ts unless a concrete new test location requires it; request that exact path first. P06-T05 active source modifications and historical report dirt are preserved. Fake/offline fixtures only; no credentials or real accounts."
     },
     {
       "id": "P07-T02",

@@ -27,9 +27,9 @@
   ],
   "tests": [],
   "evidence": [
-    "Dependencies P01-T03 and P00-T05 are DONE. Initial approved paths: tests/fixtures/ and tests/README.md.",
-    "Initial scope/status metadata is committed before fixture edits.",
-    "Existing CI/harness inspection identified exact extra path needs; source/fixture edits are paused pending Ada scope decision. P06-T05 worktree changes and unrelated historical reports remain untouched."
+    "Dependencies P01-T03 and P00-T05 are DONE. Initial scope and IN_PROGRESS metadata were committed first.",
+    "Ada approved exact scope addition .github/workflows/ci.yml for root pnpm test, cargo test, and Rust toolchain setup; existing fixture consumers remain in workspace tests.",
+    "No vite.config.ts/new test path approved. Do not edit it unless separately approved. No fixture/source edits have begun; P06-T05 and historical dirty reports preserved."
   ],
   "next_task": null,
   "blocker": null

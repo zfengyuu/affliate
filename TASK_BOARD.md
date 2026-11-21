@@ -82,7 +82,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P07 — QA & Distribution
 
-- [ ] `P07-T01` **Test harness & fixtures** (P0); deps: P01-T03, P00-T05; status: `IN_PROGRESS` (approved initial paths `tests/fixtures/`, `tests/README.md`; CI/root-test discovery gap identified; awaiting exact scope decision before fixture edits)
+- [ ] `P07-T01` **Test harness & fixtures** (P0); deps: P01-T03, P00-T05; status: `IN_PROGRESS` (scope `tests/fixtures/`, `tests/README.md`, `.github/workflows/ci.yml` approved; CI update not started)
 - [ ] `P07-T02` **End-to-end mock flows** (P0); deps: P05-T08, P05-T09, P06-T05; status: `TODO`
 - [ ] `P07-T03` **Recovery & idempotency stress** (P0); deps: P05-T06, P07-T02; status: `TODO`
 - [ ] `P07-T04` **Security & privacy QA** (P0); deps: P02-T03, P03-T02, P07-T02; status: `TODO`
