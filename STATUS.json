@@ -1248,13 +1248,13 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T21:53:46+07:00",
       "finished_at": null,
-      "commit": "5c181a4",
+      "commit": "0d9a8c7",
       "test_results": [
-        "corepack pnpm@11.1.2 exec vitest run src/pages/settings/index.test.tsx -> 16/16 passed",
-        "corepack pnpm@11.1.2 test -> 18 files, 194/194 passed",
-        "corepack pnpm@11.1.2 lint -> PASS; Prettier check and scoped git diff --check -> PASS",
-        "corepack pnpm@11.1.2 typecheck and build -> blocked by unrelated current P06-T06A type errors at src/lib/tauri-client.test.ts:45-46 and src/pages/dashboard/index.tsx:108",
-        "corepack pnpm@11.1.2 exec vite build -> PASS; 785.92 kB main-chunk advisory"
+        "review fix 0d9a8c7: local-date export boundaries and profile-save action locking",
+        "corepack pnpm@11.1.2 exec vitest run src/pages/settings/index.test.tsx -> 17/17 passed",
+        "corepack pnpm@11.1.2 test -> 18 files, 195/195 passed",
+        "corepack pnpm@11.1.2 typecheck, lint, build, Prettier check, and scoped git diff --check -> PASS on the shared working tree",
+        "Build reports a non-blocking 786.36 kB main-chunk advisory"
       ],
       "evidence": [
         "Dependencies P02-T03, P02-T06, and P05-T07 verified DONE; P06-T11 is DONE and its typed affiliate-profile CRUD is present.",
@@ -1262,8 +1262,8 @@
         "Readiness reference: /Users/phongvudzz/OpenBot/Shared/P06-T07-ux-readiness.md. Its affiliate IPC blocker is stale after P06-T11; current typed client has list/create/update/delete profile methods.",
         "Current close-to-tray setting is session-only. OS auto-start is shown unavailable with a reason; no new backend path was added.",
         "Implementation changed only src/pages/settings/index.tsx and src/pages/settings/index.test.tsx; all connector/account/provider interactions remain mocked/local.",
-        "16/16 focused Settings tests and the 194/194 app tests passed. Whole-project typecheck/build are blocked by current P06-T06A working-tree errors outside P06-T07 scope; Vite bundling passed independently.",
-        "Review gates: Grace UX PASS in OpenBot message 86e1964f-df2f-42de-9cb4-7ff801fe3a19; Linus review requested as message 51ad01eb-3e7d-41c8-b671-a534239cbd8d; Vera QA follows Linus PASS."
+        "17/17 focused Settings tests and the 195/195 app tests passed. Typecheck, lint, and build pass after unrelated P06-T06A client/contracts working-tree fixes; those files are outside P06-T07 scope and not in its commits.",
+        "Review gates: Grace UX PASS in OpenBot message 86e1964f-df2f-42de-9cb4-7ff801fe3a19; Linus initial review found two issues in message 37a7b317-6801-454e-9a4d-36ad4562660f, fixed in 0d9a8c7; re-review requested as message baaf18fe-f675-4b82-9011-60365b7b64b2; Vera QA follows Linus PASS."
       ],
       "blocker": null
     },
