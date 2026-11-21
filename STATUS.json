@@ -1281,9 +1281,9 @@
       "blocker": null
     },
     "P06-T11": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T20:57:45+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-21T21:43:24+07:00",
       "commit": "778ce8bb1a846d329cecc61cfbf9822caa4741d7",
       "test_results": [
         "cargo test --lib commands::tests:: --offline -> PASS 15/15",
@@ -1311,7 +1311,11 @@
         "Linus PASS recorded; Vera initial PASS recorded; final combined-HEAD confirmation pending. Earlier root failures were pre-dashboard-fix results; current HEAD ea6649f passes root 178/178, typecheck, lint and build.",
         "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); no blocker, no tests rerun.",
         "Current combined HEAD ea6649f was rerun after P06-T02 dashboard fix: app 178/178, typecheck, lint, and build pass; earlier 173/174 and dashboard-only errors were from the pre-fix snapshot.",
-        "Vera initial PASS recorded (request f96a4525-cea9-40dc-a3bd-f2d4ef74e4c8; response ea1842a9-753d-4f67-a547-d153a4c864ac); Ada requested final current-HEAD confirmation."
+        "Vera initial PASS recorded (request f96a4525-cea9-40dc-a3bd-f2d4ef74e4c8; response ea1842a9-753d-4f67-a547-d153a4c864ac); Ada requested final current-HEAD confirmation.",
+        "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); reviewed implementation 778ce8b.",
+        "Vera initial QA request f96a4525-cea9-40dc-a3bd-f2d4ef74e4c8 PASS (response ea1842a9-753d-4f67-a547-d153a4c864ac).",
+        "Vera current-HEAD confirmation request af263082-4b20-4b67-a3b6-e19a107d8c0c PASS (response 3878d535-f300-453a-8175-3c27b6785b18); independently reran root tests/typecheck/lint/build at combined source HEAD ea6649f.",
+        "P06-T11 DONE after both independent review gates passed; report and task board closed in the scoped metadata commit."
       ],
       "blocker": null
     },

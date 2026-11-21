@@ -79,7 +79,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [ ] `P06-T08` **Broadcast composer UI** (P1); deps: P05-T07, P06-T03; status: `TODO`
 - [ ] `P06-T09` **Analytics UI & attribution import** (P2); deps: P03-T06, P06-T06; status: `TODO`
 - [ ] `P06-T10` **Polish UI design system/accessibility** (P0); deps: P06-T01, P06-T02, P06-T03, P06-T04, P06-T05, P06-T06; status: `TODO`
-- [ ] `P06-T11` **Affiliate profiles and generated attribution persistence** (P0); deps: P03-T04, P05-T03, P06-T05; status: `IN_PROGRESS` (implementation `778ce8b` and evidence in `.openbot/reports/P06-T11.md`; Rust 125/125, contracts 8/8, sidecar 8/8, client 16/16; Linus PASS (`5b847e7f`), Vera initial PASS; current HEAD `ea6649f` app 178/178/typecheck/lint/build pass; final Vera confirmation pending; no live integration)
+- [x] `P06-T11` **Affiliate profiles and generated attribution persistence** (P0); deps: P03-T04, P05-T03, P06-T05; status: `DONE` (implementation `778ce8b`; closure report/evidence in `.openbot/reports/P06-T11.md`; Rust 125/125, contracts 8/8, sidecar 8/8, client 16/16; combined HEAD `ea6649f` app 178/178/typecheck/lint/build pass; Linus PASS `5b847e7f`, Vera PASS `3878d535`; offline/mock only)
 
 ## P07 — QA & Distribution
 

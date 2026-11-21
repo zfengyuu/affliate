@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "task_id": "P06-T11",
-  "status": "IN_PROGRESS",
+  "status": "DONE",
   "started_at": "2026-11-21T20:57:45+07:00",
-  "finished_at": null,
+  "finished_at": "2026-11-21T21:43:24+07:00",
   "commit": "778ce8bb1a846d329cecc61cfbf9822caa4741d7",
   "acceptance": [
     {
@@ -112,7 +112,11 @@
     "Linus PASS and Vera initial PASS are recorded; Ada requested final current-HEAD confirmation from Vera, pending.",
     "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); source scope verified, no source edits or test reruns.",
     "Current combined HEAD ea6649f: root suite 178/178, typecheck, lint and build pass; earlier dashboard failures are historical pre-fix results.",
-    "Initial Vera PASS is recorded; final confirmation against combined HEAD requested by Ada is pending."
+    "Initial Vera PASS is recorded; final confirmation against combined HEAD requested by Ada is pending.",
+    "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); reviewed implementation 778ce8b.",
+    "Vera initial QA request f96a4525-cea9-40dc-a3bd-f2d4ef74e4c8 PASS (response ea1842a9-753d-4f67-a547-d153a4c864ac).",
+    "Vera current-HEAD confirmation request af263082-4b20-4b67-a3b6-e19a107d8c0c PASS (response 3878d535-f300-453a-8175-3c27b6785b18); independently reran root tests/typecheck/lint/build at combined source HEAD ea6649f.",
+    "P06-T11 DONE after Linus PASS and Vera PASS; no live integration was used."
   ],
   "next_task": null,
   "blocker": null
