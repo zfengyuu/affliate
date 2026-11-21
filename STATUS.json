@@ -139,7 +139,7 @@
       "finished_at": "2026-11-16T22:39:32+07:00",
       "commit": "ff3f9e8abb4664053f0ecfd48c575f69963831ab",
       "test_results": [
-        "corepack pnpm tauri init --ci --app-name bonbon-automation --window-title 'B\u00f2n Bon Automation' --frontend-dist ../dist --dev-url http://localhost:5173 --before-dev-command 'corepack pnpm dev' --before-build-command 'corepack pnpm build' -> PASS (generated config, Rust sources, capability, icons)",
+        "corepack pnpm tauri init --ci --app-name bonbon-automation --window-title 'Bòn Bon Automation' --frontend-dist ../dist --dev-url http://localhost:5173 --before-dev-command 'corepack pnpm dev' --before-build-command 'corepack pnpm build' -> PASS (generated config, Rust sources, capability, icons)",
         "corepack pnpm install --frozen-lockfile -> PASS (pnpm 11.1.2; already up to date)",
         "cargo check -> PASS (Tauri 2.12.6 dependency graph; finished in 25.32s)",
         "corepack pnpm tauri dev -> PASS (Vite 8.3.8; window showed Project ready! and Button; stopped via Ctrl-C; no listener remained)"
@@ -864,7 +864,7 @@
         "P04-T09 source/status checklist -> PASS: 8 official source links; unknowns and decision gate present",
         "git diff --check -> PASS",
         "Vera QA rerun: pnpm -r test -> PASS: contracts 8/8, sidecar 11/11, affiliate-core 50/50; pnpm -r typecheck and pnpm -r lint exit 0",
-        "node --test sidecar/src/adapters/zalo-gmf/webhook-signature.test.mjs -> PASS: 2/2; independent digest recomputation matched 9229f31b\u2026a6360",
+        "node --test sidecar/src/adapters/zalo-gmf/webhook-signature.test.mjs -> PASS: 2/2; independent digest recomputation matched 9229f31b…a6360",
         "Vera QA: git diff --check and git show --check 483afa3 -> PASS"
       ],
       "evidence": [
@@ -1239,13 +1239,23 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T23:03:42+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "commit": "32ea502",
+      "test_results": [
+        "corepack pnpm exec vitest run src/pages/history/index.test.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx --reporter=dot -> 31/31 passed",
+        "corepack pnpm test -> 20 files, 213/213 passed",
+        "corepack pnpm typecheck -> PASS",
+        "corepack pnpm lint -> PASS",
+        "corepack pnpm build -> PASS; 808.69 kB main JS chunk advisory",
+        "Scoped Prettier check, git diff --check, and git show --check 32ea502 -> PASS"
+      ],
       "evidence": [
         "Metadata-only scope prepared against committed History API 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e and readiness /Users/phongvudzz/OpenBot/Shared/P06-T06-ux-readiness.md.",
         "Exact source paths: src/pages/history/index.tsx, src/pages/history/index.test.tsx, src/app/router.tsx, src/app/router.test.tsx, src/pages/page-placeholder.test.tsx.",
         "Dependency P06-T06A is DONE at HEAD 749ea36 with Linus and Vera PASS; Vera validated the API on shared source HEAD 7d5dea4 (OpenBot response a71987ea-5b9b-4868-9859-c25b6a5cb76e).",
-        "P06-T01 is sequenced after P06-T06 because both own src/app/router.tsx and src/pages/page-placeholder.test.tsx."
+        "P06-T01 is sequenced after P06-T06 because both own src/app/router.tsx and src/pages/page-placeholder.test.tsx.",
+        "Task scope/approval metadata commit a06d909; dependency-cleared IN_PROGRESS update 233a35a.",
+        "Implementation commit 32ea502 is limited to the five approved History/router files; all data interactions are typed local client mocks in tests and no live account/provider/connector/send was used.",
+        "Grace UX/accessibility PASS in response 397fe6e9-c36c-4691-b08e-576d0dd201ff; Linus PASS in response af88fec5-2369-4516-9dcd-740141ee26a6; Vera QA PASS in response aa372d4c-75cc-4a18-b56e-f078f2a09c68 on request e656954b-cafd-493c-970c-c5e1bbd156c6. Final P06-T06 metadata commit awaits Devon confirmation of the P06-T06A closure commit; task stays IN_PROGRESS until then."
       ],
       "blocker": null
     },
@@ -1418,9 +1428,9 @@
       "blocker": "Linus review PASS pending; Vera QA follows after Linus PASS."
     },
     "P07-T04": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T23:05:00+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-21T23:35:00+07:00",
       "commit": "df6c993",
       "test_results": [
         "corepack pnpm test:security -> 3 test files, 11/11 passed (100%) in 88ms (CSP, formula injection, path traversal)",
@@ -1428,7 +1438,7 @@
         "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup -> 5/5 passed (100%) in 0.00s",
         "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 0.84s (zero regression across all 4 offline mock flows)",
         "corepack pnpm -r test -> 3 packages, 100/100 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 36/36",
-        "corepack pnpm typecheck -> 0 errors; corepack pnpm eslint -> 0 errors/warnings"
+        "corepack pnpm typecheck -> 0 errors; corepack pnpm lint -> 0 errors; corepack pnpm eslint tests/security/ -> 0 errors"
       ],
       "evidence": [
         ".openbot/reports/P07-T04.md",
@@ -1437,7 +1447,8 @@
         "Ada Architect approved scope amendment in collaborator message 549c91a9-9988-4b27-b6bd-9548fca629fa adding isolated backup/commands.rs, lib.rs registration, contracts IPC, tauri-client, and Settings UI/tests.",
         "Commit dbfb9c3 implements Alan's 3 confirmed gaps with complete IPC/UI wiring.",
         "Alan Security Reviewer approved PASS in message 53c0c32f-232e-49fc-b685-be9dd5f5f076.",
-        "Linus Developer review finding on symlinked exports root resolved and tested in commit df6c993; awaiting Linus re-review."
+        "Linus Developer approved review PASS in message 5301b0be-96ab-4109-bd81-9cbb99fb04ca.",
+        "Vera QA completed acceptance testing and approved PASS in message e5f46b4e-bdf0-47d6-b0cc-ab0d6ee5eb28."
       ],
       "blocker": null
     },

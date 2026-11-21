@@ -1753,8 +1753,8 @@
       ],
       "phase": "P07",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "P07-T04 started 2026-11-21. Dependencies P07-T02 DONE (commit 58df8c4) and P06-T07 DONE (commit 827a472; settings ownership released). Ada-approved scope encompasses Alan's 3 confirmed gaps with complete IPC/UI wiring: 1) Strict production CSP + separate dev CSP in tauri.conf.json; 2) Spreadsheet formula escaping for converter CSV export in src/components/converter/converter-engine.ts; 3) User-triggered Settings confirmation button calling isolated src-tauri/src/backup/commands.rs to delete only regular activity-*.csv files under app exports with symlink-safe path validation, never touching DB/WAL/SHM. Implementation landed in commit dbfb9c3 (docs whitespace in 311b5ce). Alan Security Reviewer approved PASS (53c0c32f-232e-49fc-b685-be9dd5f5f076). Linus Developer review finding regarding symlinked exports root addressed in commit df6c993 with symlink_metadata check and canonical parent validation + Rust/TS regression tests; awaiting Linus re-review."
+      "status": "DONE",
+      "notes": "P07-T04 completed 2026-11-21. Dependencies P07-T02 DONE (commit 58df8c4) and P06-T07 DONE (commit 827a472; settings ownership released). Ada-approved scope encompasses Alan's 3 confirmed gaps with complete IPC/UI wiring: 1) Strict production CSP + separate dev CSP in tauri.conf.json; 2) Spreadsheet formula escaping for converter CSV export in src/components/converter/converter-engine.ts; 3) User-triggered Settings confirmation button calling isolated src-tauri/src/backup/commands.rs to delete only regular activity-*.csv files under app exports with symlink-safe path validation, never touching DB/WAL/SHM. Implementation landed in commit dbfb9c3 (docs whitespace in 311b5ce). Alan Security Reviewer approved PASS (53c0c32f-232e-49fc-b685-be9dd5f5f076). Linus Developer review finding on symlinked exports root addressed in commit df6c993 (re-review PASS 5301b0be-96ab-4109-bd81-9cbb99fb04ca). Vera QA acceptance completed with PASS (e5f46b4e-bdf0-47d6-b0cc-ab0d6ee5eb28)."
     },
     {
       "id": "P07-T05",
