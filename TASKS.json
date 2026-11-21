@@ -1664,26 +1664,35 @@
       "title": "Recovery & idempotency stress",
       "deps": [
         "P05-T06",
-        "P07-T02"
+        "P07-T02",
+        "P06-T06A"
       ],
       "goal": "Crash/reboot at every queue state; 1000 duplicated inbox events; sidecar killed and restarted",
       "files": [
         "tests/stress/",
-        "docs/test-reports/"
+        "docs/test-reports/",
+        "src-tauri/src/queue/tests.rs",
+        "src-tauri/src/sidecar/tests.rs"
       ],
       "acceptance": [
-        "No duplicate sends from known states",
-        "UNKNOWN manual review",
-        "No lost jobs"
+        "Reopen temporary SQLite after each durable queue state (PENDING_REVIEW, APPROVED, QUEUED, SENDING, SENT, FAILED, UNKNOWN, SKIPPED, CANCELLED) and verify persisted state and lease invariants",
+        "Crash before provider acknowledgement preserves a retryable queued job without a duplicate send; ambiguous crash after send becomes UNKNOWN and is never retried automatically",
+        "Expired SENDING lease becomes UNKNOWN and only explicit manual reconciliation can resolve it",
+        "Concurrent workers claim each job at most once and do not duplicate sends",
+        "Replay 1000 duplicate inbox events and verify one persisted source row per unique key and no duplicate deals",
+        "Kill/restart the fake sidecar under bounded backpressure; preserve queued work, recover transport, and do not replay ambiguous sends"
       ],
       "tests": [
-        "Crash inject tests",
-        "Lease/ACK reconciliation"
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib sidecar::tests --offline",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests::replay_of_one_thousand_events_keeps_exactly_one_row_per_key --offline",
+        "corepack pnpm --filter @bonbon/sidecar test",
+        "corepack pnpm -r test"
       ],
       "phase": "P07",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "Read-only readiness recorded at HEAD 7d5dea4637edb33fe82cc73a8eb2fd03b463ae4f. Implementation is gated until P07-T02 passes both Linus and Vera review; P06-T06A Vera QA PASS was reported on this HEAD (OpenBot reply a71987ea-5b9b-4868-9859-c25b6a5cb76e), while P07-T02 remains IN_PROGRESS. Exact scope is tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, and src-tauri/src/sidecar/tests.rs; keep queue/sidecar production files and P06-T06A paths untouched. Use fixed clocks, temporary SQLite, mock senders, and the fake sidecar only; no live accounts, connectors, provider calls, network, credentials, or sends."
     },
     {
       "id": "P07-T04",

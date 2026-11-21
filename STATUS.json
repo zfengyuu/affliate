@@ -1393,8 +1393,11 @@
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
-      "blocker": null
+      "evidence": [
+        "Read-only readiness/scope assessment at HEAD 7d5dea4637edb33fe82cc73a8eb2fd03b463ae4f; exact paths and offline test matrix are in TASKS.json and .openbot/reports/P07-T03.md.",
+        "P06-T06A Vera QA PASS reported on this HEAD (OpenBot reply a71987ea-5b9b-4868-9859-c25b6a5cb76e); P07-T02 remains IN_PROGRESS and requires both Linus and Vera PASS before implementation."
+      ],
+      "blocker": "Implementation is gated on P07-T02 Linus PASS and Vera PASS; P06-T06A Vera PASS is reported but its status remains IN_PROGRESS pending closure metadata."
     },
     "P07-T04": {
       "status": "TODO",

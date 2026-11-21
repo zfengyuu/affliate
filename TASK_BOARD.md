@@ -86,7 +86,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 - [x] `P07-T01` **Test harness & fixtures** (P0); deps: P01-T03, P00-T05; status: `DONE` (scope `88cc6f6`/`0c6d54a`; implementation `4d5d056`, fix `332ed41`; workspace 98/98, UI 160/160, clean Rust 110/110; Linus PASS `d6dcd539`; Vera QA PASS `0bd634d3`; mixed dirty P06 Rust failures documented in report)
 - [ ] `P07-T02` **End-to-end mock flows** (P0); deps: P05-T08, P05-T09, P06-T05; status: `IN_PROGRESS` (approved scope `tests/e2e/`, `docs/demo/`; four offline mock flows A/B/C/D; latest fix `31a01b0`; 26/26 E2E, 100/100 workspace pass; Linus re-review pending)
-- [ ] `P07-T03` **Recovery & idempotency stress** (P0); deps: P05-T06, P07-T02; status: `TODO`
+- [ ] `P07-T03` **Recovery & idempotency stress** (P0); deps: P05-T06, P07-T02, P06-T06A; status: `TODO` (scope: `tests/stress/`, `docs/test-reports/`, queue/sidecar tests; deterministic restart, lease-to-UNKNOWN/manual reconciliation, no-double-claim/send, 1000-event replay, sidecar crash/backpressure; gated on P07-T02 Linus+Vera PASS and P06-T06A Vera PASS)
 - [ ] `P07-T04` **Security & privacy QA** (P0); deps: P02-T03, P03-T02, P07-T02, P06-T07; status: `TODO` (scope/metadata prepared; source deferred until P07-T02 and P06-T07 complete; covers Alan's CSP, CSV formula escaping, and symlink-safe cleanup gaps via isolated backup module)
 - [ ] `P07-T05` **Live sandbox GO/NO-GO** (P1); deps: P04-T08, P07-T04, P07-T03; status: `TODO` (includes any P05-T08 sandbox send only after all dependencies and explicit user GO/NO-GO on preview/target)
 - [ ] `P07-T06` **Packaging Windows/macOS** (P0); deps: P04-T03, P07-T03, P06-T10; status: `TODO`
