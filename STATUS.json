@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-21T21:55:00+07:00",
+  "last_updated": "2026-11-21T22:22:00+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1249,12 +1249,21 @@
       "started_at": "2026-11-21T21:53:46+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
+      "test_results": [
+        "corepack pnpm@11.1.2 exec vitest run src/pages/settings/index.test.tsx -> 16/16 passed",
+        "corepack pnpm@11.1.2 test -> 18 files, 194/194 passed",
+        "corepack pnpm@11.1.2 lint -> PASS; Prettier check and scoped git diff --check -> PASS",
+        "corepack pnpm@11.1.2 typecheck and build -> blocked by unrelated current P06-T06A type errors at src/lib/tauri-client.test.ts:45-46 and src/pages/dashboard/index.tsx:108",
+        "corepack pnpm@11.1.2 exec vite build -> PASS; 785.92 kB main-chunk advisory"
+      ],
       "evidence": [
         "Dependencies P02-T03, P02-T06, and P05-T07 verified DONE; P06-T11 is DONE and its typed affiliate-profile CRUD is present.",
         "Exact source scope: src/pages/settings/ only; existing router is already wired. No backend, contracts, or additional source paths approved.",
         "Readiness reference: /Users/phongvudzz/OpenBot/Shared/P06-T07-ux-readiness.md. Its affiliate IPC blocker is stale after P06-T11; current typed client has list/create/update/delete profile methods.",
-        "Current close-to-tray setting is session-only. OS auto-start must be shown unavailable with a reason unless an existing supported API is found; no new backend path planned."
+        "Current close-to-tray setting is session-only. OS auto-start is shown unavailable with a reason; no new backend path was added.",
+        "Implementation changed only src/pages/settings/index.tsx and src/pages/settings/index.test.tsx; all connector/account/provider interactions remain mocked/local.",
+        "16/16 focused Settings tests and the 194/194 app tests passed. Whole-project typecheck/build are blocked by current P06-T06A working-tree errors outside P06-T07 scope; Vite bundling passed independently.",
+        "Review gates: Grace UX pending, then Linus review, then Vera QA."
       ],
       "blocker": null
     },
