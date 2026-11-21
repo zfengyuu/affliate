@@ -1278,8 +1278,8 @@
       "evidence": [
         "Scope/status commit 88cc6f6; exact CI scope amendment 0c6d54a; implementation 4d5d056 and overlay fix 332ed41.",
         "Shared fixture consumers: sidecar reads fake chat/failure scenarios; Rust group-sync reads paginated group fixture. Parser/contracts/queue/UI suites use deterministic local fixtures and are now run in CI.",
-        "Linus review request b4165612-531d-45cf-8178-dd4904ba414f queued; response message e825ecaf-f635-4458-ae62-0c05a5308fbb expected. Vera QA follows Linus PASS.",
-        "Linus review pending; Vera after PASS. No real account, login data, credentials, connector call, or provider lookup."
+        "Linus review request b4165612-531d-45cf-8178-dd4904ba414f PASS (response d6dcd539-0f06-45ee-9227-128ff4df5de3): recursive fixture credential-field validation, CI coverage, and test-only Tauri overlay verified; no edits or test reruns by reviewer.",
+        "Vera QA pending after Linus PASS. No real account, login data, credentials, connector call, or provider lookup."
       ],
       "blocker": null
     },
