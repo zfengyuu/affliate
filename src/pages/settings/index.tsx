@@ -120,6 +120,31 @@ function defaultDateRange() {
   return { from: toInputDate(monthAgo), to: toInputDate(today) };
 }
 
+function localDateBoundary(value: string, endOfDay: boolean) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(
+    endOfDay ? 23 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 999 : 0,
+  );
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
 function profileValidationMessage(profile: ProfileForm) {
   if (!profile.name.trim() || profile.name.trim().length > 200) {
     return "Tên hồ sơ phải có từ 1 đến 200 ký tự.";
@@ -177,7 +202,7 @@ export function SettingsPage() {
   const [profileSaving, setProfileSaving] = useState(false);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const loadGeneration = useRef(0);
-  const actionBusy = loading || busy !== null;
+  const actionBusy = loading || busy !== null || profileSaving;
 
   const refresh = useCallback(async () => {
     if (!desktop) return;
@@ -319,15 +344,9 @@ export function SettingsPage() {
   }
 
   function exportDateRange() {
-    const fromDate = new Date(`${dateRange.from}T00:00:00.000Z`);
-    const toDate = new Date(`${dateRange.to}T23:59:59.999Z`);
-    if (
-      !dateRange.from ||
-      !dateRange.to ||
-      Number.isNaN(fromDate.getTime()) ||
-      Number.isNaN(toDate.getTime()) ||
-      dateRange.from > dateRange.to
-    ) {
+    const fromDate = localDateBoundary(dateRange.from, false);
+    const toDate = localDateBoundary(dateRange.to, true);
+    if (!fromDate || !toDate || dateRange.from > dateRange.to) {
       return null;
     }
     return { from: fromDate, to: toDate };

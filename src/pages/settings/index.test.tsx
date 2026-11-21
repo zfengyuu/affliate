@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -152,6 +153,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+  vi.unstubAllEnvs();
 });
 
 describe("SettingsPage", () => {
@@ -327,6 +329,37 @@ describe("SettingsPage", () => {
     );
   });
 
+  it("prevents profile-list edits from overwriting a pending profile save", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate: ((value: typeof profile) => void) | undefined;
+    tauriClient.updateAffiliateProfile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+    renderSettings();
+
+    await user.click(await screen.findByRole("button", { name: "Sửa" }));
+    const name = screen.getByLabelText("Tên hồ sơ");
+    await user.clear(name);
+    await user.type(name, "Pending update");
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Đang lưu…" }),
+    ).toBeTruthy();
+    const editButton = screen.getByRole("button", { name: "Sửa" });
+    expect((editButton as HTMLButtonElement).disabled).toBe(true);
+    await user.click(editButton);
+    expect((name as HTMLInputElement).value).toBe("Pending update");
+
+    await act(async () => {
+      resolveUpdate?.({ ...profile, name: "Pending update" });
+    });
+    expect(await screen.findByText("Đã cập nhật hồ sơ tiếp thị.")).toBeTruthy();
+  });
+
   it("requires explicit confirmation for purge and Escape cancels safely with focus restoration", async () => {
     const user = userEvent.setup();
     renderSettings();
@@ -454,6 +487,7 @@ describe("SettingsPage", () => {
 
   it("exports activity for a valid inclusive calendar range", async () => {
     const user = userEvent.setup();
+    vi.stubEnv("TZ", "America/Los_Angeles");
     renderSettings();
     await screen.findByText("Main profile");
     await user.clear(screen.getByLabelText("Từ ngày"));
@@ -464,8 +498,8 @@ describe("SettingsPage", () => {
 
     await waitFor(() =>
       expect(tauriClient.exportActivity).toHaveBeenCalledWith({
-        from: "2026-11-01T00:00:00.000Z",
-        to: "2026-11-02T23:59:59.999Z",
+        from: new Date(2026, 10, 1, 0, 0, 0, 0).toISOString(),
+        to: new Date(2026, 10, 2, 23, 59, 59, 999).toISOString(),
       }),
     );
     expect(
