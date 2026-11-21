@@ -1263,7 +1263,7 @@
         "Current close-to-tray setting is session-only. OS auto-start is shown unavailable with a reason; no new backend path was added.",
         "Implementation changed only src/pages/settings/index.tsx and src/pages/settings/index.test.tsx; all connector/account/provider interactions remain mocked/local.",
         "16/16 focused Settings tests and the 194/194 app tests passed. Whole-project typecheck/build are blocked by current P06-T06A working-tree errors outside P06-T07 scope; Vite bundling passed independently.",
-        "Review gates: Grace UX requested as OpenBot message eaf87830-71e2-423c-bd0a-12a1e8c59d28; Linus review follows Grace PASS, then Vera QA."
+        "Review gates: Grace UX PASS in OpenBot message 86e1964f-df2f-42de-9cb4-7ff801fe3a19; Linus review requested as message 51ad01eb-3e7d-41c8-b671-a534239cbd8d; Vera QA follows Linus PASS."
       ],
       "blocker": null
     },
