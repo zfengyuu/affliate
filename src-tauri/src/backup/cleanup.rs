@@ -76,19 +76,49 @@ pub fn is_activity_export_filename(name: &str) -> bool {
 ///
 /// Security Invariants:
 /// 1. Only regular files matching `activity-*.csv` are removed.
-/// 2. Symlinks are rejected via `fs::symlink_metadata` and never followed.
-/// 3. Path traversal is rejected via directory boundary verification.
-/// 4. Database files (`bonbon.db`, `bonbon.db-wal`, `bonbon.db-shm`) are strictly protected.
+/// 2. The export directory itself is inspected with `symlink_metadata` and rejected if it is a symlink.
+/// 3. The export directory's canonical parent must match the canonical parent of the input path.
+/// 4. Symlinks inside the exports directory are rejected via `fs::symlink_metadata` and never followed.
+/// 5. Path traversal is rejected via directory boundary verification.
+/// 6. Database files (`bonbon.db`, `bonbon.db-wal`, `bonbon.db-shm`) are strictly protected.
 pub fn cleanup_exported_activity_csv(exports_dir: &Path) -> Result<CleanupResult, CleanupError> {
-    if !exports_dir.exists() {
-        return Ok(CleanupResult {
-            deleted_files: Vec::new(),
-            deleted_count: 0,
-            bytes_freed: 0,
-        });
+    // 1. Inspect exports_dir itself without following symlinks
+    match fs::symlink_metadata(exports_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(CleanupError::SymlinkOrSpecialFile(
+                    exports_dir.to_string_lossy().to_string(),
+                ));
+            }
+            if !meta.is_dir() {
+                return Err(CleanupError::SymlinkOrSpecialFile(
+                    exports_dir.to_string_lossy().to_string(),
+                ));
+            }
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            return Ok(CleanupResult {
+                deleted_files: Vec::new(),
+                deleted_count: 0,
+                bytes_freed: 0,
+            });
+        }
+        Err(err) => return Err(CleanupError::Io(err)),
     }
 
     let canonical_exports_dir = exports_dir.canonicalize()?;
+
+    // 2. Enforce boundary relative to parent directory if present
+    if let Some(parent) = exports_dir.parent() {
+        if parent.exists() {
+            let canonical_parent = parent.canonicalize()?;
+            if canonical_exports_dir.parent() != Some(&canonical_parent) {
+                return Err(CleanupError::PathTraversal(
+                    exports_dir.to_string_lossy().to_string(),
+                ));
+            }
+        }
+    }
 
     let mut deleted_files = Vec::new();
     let mut deleted_count = 0usize;
@@ -102,12 +132,12 @@ pub fn cleanup_exported_activity_csv(exports_dir: &Path) -> Result<CleanupResult
         let file_name = entry.file_name();
         let file_name_str = file_name.to_string_lossy();
 
-        // 1. Match filename whitelist: activity-*.csv
+        // 3. Match filename whitelist: activity-*.csv
         if !is_activity_export_filename(&file_name_str) {
             continue;
         }
 
-        // 2. Strict symlink check: symlink_metadata does NOT follow symlinks
+        // 4. Strict symlink check on file: symlink_metadata does NOT follow symlinks
         let symlink_meta = fs::symlink_metadata(&entry_path)?;
         if symlink_meta.file_type().is_symlink() {
             return Err(CleanupError::SymlinkOrSpecialFile(
@@ -121,7 +151,7 @@ pub fn cleanup_exported_activity_csv(exports_dir: &Path) -> Result<CleanupResult
             ));
         }
 
-        // 3. Boundary check: canonicalize entry path and ensure it's strictly within canonical_exports_dir
+        // 5. Boundary check: canonicalize entry path and ensure it's strictly within canonical_exports_dir
         let canonical_entry = entry_path.canonicalize()?;
         if !canonical_entry.starts_with(&canonical_exports_dir)
             || canonical_entry.parent() != Some(&canonical_exports_dir)
@@ -129,7 +159,7 @@ pub fn cleanup_exported_activity_csv(exports_dir: &Path) -> Result<CleanupResult
             return Err(CleanupError::PathTraversal(file_name_str.to_string()));
         }
 
-        // 4. Absolute protection of database files
+        // 6. Absolute protection of database files
         if file_name_str.contains(".db") {
             continue;
         }
@@ -239,8 +269,8 @@ mod tests {
     }
 
     #[test]
-    fn test_cleanup_rejects_symlinks() {
-        let temp = TempTestDir::new("symlink");
+    fn test_cleanup_rejects_symlinks_inside_exports() {
+        let temp = TempTestDir::new("symlink-inside");
         let exports_dir = temp.path.join("exports");
         fs::create_dir(&exports_dir).unwrap();
 
@@ -267,6 +297,40 @@ mod tests {
 
             // Verify sensitive file was NOT deleted
             assert!(sensitive.exists());
+        }
+    }
+
+    #[test]
+    fn test_cleanup_rejects_symlinked_exports_root() {
+        let temp = TempTestDir::new("symlink-root");
+
+        // Create an outside target directory containing activity-target.csv
+        let outside_dir = temp.path.join("outside_folder");
+        fs::create_dir(&outside_dir).unwrap();
+        let target_file = outside_dir.join("activity-outside.csv");
+        let mut f = File::create(&target_file).unwrap();
+        f.write_all(b"sensitive outside content").unwrap();
+
+        // Create a symlink named "exports" pointing to outside_dir
+        let exports_symlink = temp.path.join("exports");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside_dir, &exports_symlink).unwrap();
+
+        #[cfg(unix)]
+        {
+            let res = cleanup_exported_activity_csv(&exports_symlink);
+            assert!(res.is_err());
+            match res.unwrap_err() {
+                CleanupError::SymlinkOrSpecialFile(name) => {
+                    assert!(name.contains("exports"));
+                }
+                other => {
+                    panic!("Expected SymlinkOrSpecialFile error on root symlink, got {other:?}")
+                }
+            }
+
+            // Invariant: outside file must NEVER be removed
+            assert!(target_file.exists());
         }
     }
 

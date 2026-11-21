@@ -63,7 +63,84 @@ describe("P07-T04 Security QA: Path Traversal & Symlink Safety for Activity Clea
     }
   });
 
-  it("verifies symlink rejection behavior in isolated temp directory", () => {
+  function simulateCleanup(exportsDir: string): {
+    deletedFiles: string[];
+    deletedCount: number;
+  } {
+    // 1. Inspect exportsDir without following symlinks
+    if (!fs.existsSync(exportsDir)) {
+      return { deletedFiles: [], deletedCount: 0 };
+    }
+    const rootMeta = fs.lstatSync(exportsDir);
+    if (rootMeta.isSymbolicLink() || !rootMeta.isDirectory()) {
+      throw new Error(`SymlinkOrSpecialFile: ${exportsDir}`);
+    }
+
+    const canonicalExports = fs.realpathSync(exportsDir);
+    const parent = path.dirname(exportsDir);
+    if (fs.existsSync(parent)) {
+      const canonicalParent = fs.realpathSync(parent);
+      if (path.dirname(canonicalExports) !== canonicalParent) {
+        throw new Error(`PathTraversal: ${exportsDir}`);
+      }
+    }
+
+    const entries = fs.readdirSync(canonicalExports);
+    const deletedFiles: string[] = [];
+
+    for (const entry of entries) {
+      if (!isActivityExportFilename(entry)) {
+        continue;
+      }
+      const entryPath = path.join(canonicalExports, entry);
+      const entryMeta = fs.lstatSync(entryPath);
+      if (entryMeta.isSymbolicLink() || !entryMeta.isFile()) {
+        throw new Error(`SymlinkOrSpecialFile: ${entry}`);
+      }
+      const canonicalEntry = fs.realpathSync(entryPath);
+      if (
+        !canonicalEntry.startsWith(canonicalExports) ||
+        path.dirname(canonicalEntry) !== canonicalExports
+      ) {
+        throw new Error(`PathTraversal: ${entry}`);
+      }
+      if (entry.includes(".db")) {
+        continue;
+      }
+      fs.unlinkSync(entryPath);
+      deletedFiles.push(entry);
+    }
+    return { deletedFiles, deletedCount: deletedFiles.length };
+  }
+
+  it("rejects cleanup when exports directory itself is a symlink to an outside folder", () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "bonbon-root-symlink-test-"),
+    );
+    const outsideDir = path.join(tmpDir, "outside_target");
+    fs.mkdirSync(outsideDir);
+
+    const outsideFile = path.join(outsideDir, "activity-outside.csv");
+    fs.writeFileSync(outsideFile, "sensitive_data");
+
+    const exportsSymlink = path.join(tmpDir, "exports");
+    try {
+      fs.symlinkSync(outsideDir, exportsSymlink);
+    } catch {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      return;
+    }
+
+    expect(() => simulateCleanup(exportsSymlink)).toThrow(
+      /SymlinkOrSpecialFile/,
+    );
+    // Invariant: outside file must NEVER be removed
+    expect(fs.existsSync(outsideFile)).toBe(true);
+
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("verifies symlink rejection behavior on files inside exports directory", () => {
     const tmpDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "bonbon-symlink-test-"),
     );
@@ -82,10 +159,8 @@ describe("P07-T04 Security QA: Path Traversal & Symlink Safety for Activity Clea
       return;
     }
 
-    // Inspect symlink metadata: fs.lstatSync / symlink_metadata
-    const stat = fs.lstatSync(symlinkPath);
-    expect(stat.isSymbolicLink()).toBe(true);
-    expect(stat.isFile()).toBe(false);
+    expect(() => simulateCleanup(exportsDir)).toThrow(/SymlinkOrSpecialFile/);
+    expect(fs.existsSync(sensitiveFile)).toBe(true);
 
     // Cleanup temp dir safely
     fs.rmSync(tmpDir, { recursive: true, force: true });
