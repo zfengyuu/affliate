@@ -76,7 +76,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P06-T05` **Deal review queue UI** (P0); deps: P05-T06, P03-T07; status: `DONE` (implementation `c2868b8`, scheduled-MOCK fix `e743573`; app 163/163, workspace 98/98, Rust 117/117, typecheck/lint/build pass; Grace PASS `c05cc64c`, Linus PASS `e1dccb29`, Vera PASS `fa9656db`; mock-only; P05-T10 quiet-hours/recovery remains separately tracked)
 - [ ] `P06-T06` **History & event timeline UI** (P0); deps: P02-T05, P05-T07, P06-T06A; status: `TODO` (UI follows History API; NULL legacy sub_id is unavailable)
 - [ ] `P06-T06A` **History API, audit timeline, and filtered export** (P0); deps: P02-T05, P05-T07, P06-T11; status: `IN_PROGRESS` (owner Devon; Rust 129/129, app 194/194, contracts 8/8, client 18/18; cargo check/typecheck/lint/build/rustfmt/Prettier pass; Linus then Vera pending; no raw events/provider calls)
-- [ ] `P06-T07` **Settings UX & operations** (P0); deps: P02-T03, P02-T06, P05-T07; status: `IN_PROGRESS` (implementation `5c181a4`, review fix `0d9a8c7`; 17/17 focused, 195/195 app tests; typecheck/lint/build pass on shared tree; Grace PASS `86e1964f` → Linus re-review requested `baaf18fe` → Vera)
+- [ ] `P06-T07` **Settings UX & operations** (P0); deps: P02-T03, P02-T06, P05-T07; status: `IN_PROGRESS` (implementation `5c181a4`, review fix `0d9a8c7`; 17/17 focused, 195/195 app tests; typecheck/lint/build pass on shared HEAD `cddadef`, including P06-T06A fix `59a3fd7`; Grace PASS `86e1964f` → Linus re-review requested `baaf18fe` → Vera)
 - [ ] `P06-T08` **Broadcast composer UI** (P1); deps: P05-T07, P06-T03; status: `TODO`
 - [ ] `P06-T09` **Analytics UI & attribution import** (P2); deps: P03-T06, P06-T06; status: `TODO`
 - [ ] `P06-T10` **Polish UI design system/accessibility** (P0); deps: P06-T01, P06-T02, P06-T03, P06-T04, P06-T05, P06-T06; status: `TODO`
@@ -87,7 +87,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P07-T01` **Test harness & fixtures** (P0); deps: P01-T03, P00-T05; status: `DONE` (scope `88cc6f6`/`0c6d54a`; implementation `4d5d056`, fix `332ed41`; workspace 98/98, UI 160/160, clean Rust 110/110; Linus PASS `d6dcd539`; Vera QA PASS `0bd634d3`; mixed dirty P06 Rust failures documented in report)
 - [ ] `P07-T02` **End-to-end mock flows** (P0); deps: P05-T08, P05-T09, P06-T05; status: `IN_PROGRESS` (approved scope `tests/e2e/`, `docs/demo/`; four offline mock flows A/B/C/D; no real account/provider/send)
 - [ ] `P07-T03` **Recovery & idempotency stress** (P0); deps: P05-T06, P07-T02; status: `TODO`
-- [ ] `P07-T04` **Security & privacy QA** (P0); deps: P02-T03, P03-T02, P07-T02; status: `TODO`
+- [ ] `P07-T04` **Security & privacy QA** (P0); deps: P02-T03, P03-T02, P07-T02, P06-T07; status: `TODO` (scope/metadata prepared; source deferred until P07-T02 and P06-T07 complete; covers Alan's CSP, CSV formula escaping, and symlink-safe cleanup gaps via isolated backup module)
 - [ ] `P07-T05` **Live sandbox GO/NO-GO** (P1); deps: P04-T08, P07-T04, P07-T03; status: `TODO` (includes any P05-T08 sandbox send only after all dependencies and explicit user GO/NO-GO on preview/target)
 - [ ] `P07-T06` **Packaging Windows/macOS** (P0); deps: P04-T03, P07-T03, P06-T10; status: `TODO`
 - [ ] `P07-T07` **Release docs & troubleshooting** (P0); deps: P07-T06, P06-T07; status: `TODO`

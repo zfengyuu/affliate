@@ -1691,26 +1691,37 @@
       "deps": [
         "P02-T03",
         "P03-T02",
-        "P07-T02"
+        "P07-T02",
+        "P06-T07"
       ],
       "goal": "CSP, capabilities least privilege, SSRF, log redaction, CSV escaping, secret leak, export retention",
       "files": [
         "docs/security/QA.md",
-        "tests/security/"
+        "tests/security/",
+        "src-tauri/tauri.conf.json",
+        "src/components/converter/converter-engine.ts",
+        "src/components/converter/converter-batch.test.tsx",
+        "src-tauri/src/backup/cleanup.rs",
+        "src-tauri/src/backup/mod.rs"
       ],
       "acceptance": [
-        "No secret exposure",
-        "SSRF private IP blocked",
-        "Least privilege checked"
+        "No secret exposure across fixtures, telemetry, and logs",
+        "SSRF private IP blocked and least privilege checked",
+        "Strict production CSP configured alongside separate dev CSP in tauri.conf.json",
+        "Spreadsheet formula injection escaping (=, +, -, @, \\t, \\r) implemented for converter CSV with regression tests",
+        "User-triggered, explicit-confirmation activity CSV cleanup with symlink-safe path validation; never touches database data"
       ],
       "tests": [
         "Security checklist + audit",
-        "Secret search"
+        "Secret search scanner across repository fixtures",
+        "tests/security/csp-policy.test.ts",
+        "tests/security/csv-formula-injection.test.ts",
+        "tests/security/path-traversal-cleanup.test.ts"
       ],
       "phase": "P07",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "Scope prepared 2026-11-21; source implementation deferred pending Linus/Vera completion of P07-T02 and P06-T07 settings ownership handoff. Covers Alan's confirmed gaps: 1) Strict production CSP + separate dev CSP in tauri.conf.json; 2) Spreadsheet formula escaping for converter CSV export in src/components/converter/converter-engine.ts; 3) User-triggered, explicit-confirmation activity CSV cleanup deleting only activity-*.csv with symlink-safe path validation, never touching DB data. Integration isolated from active src-tauri/src/commands.rs via dedicated backup/cleanup command module. No automatic deletion, live service, or provider use."
     },
     {
       "id": "P07-T05",
