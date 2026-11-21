@@ -69,12 +69,12 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 
 ## P06 — Desktop UI/UX
 
-- [ ] `P06-T01` **Onboarding wizard UI** (P0); deps: P01-T05, P03-T07, P04-T06; status: `TODO`
+- [ ] `P06-T01` **Onboarding wizard UI** (P0); deps: P01-T05, P03-T07, P04-T06, P06-T06; status: `TODO` (sequenced after P06-T06 to avoid overlapping router/placeholder test ownership)
 - [x] `P06-T02` **Dashboard/health UI** (P0); deps: P02-T05, P04-T05, P05-T06, P06-T05; status: `DONE` (implementation `17cf15e`, stale dry-run fix `24a2d0a`; focused 31/31, app 179/179, typecheck/lint/build/Prettier/diff pass; Grace UX PASS `701291e8`, Linus PASS `0fe5b33e`, Vera QA PASS `0a42bac6`; mock/local-only; build advisory)
 - [x] `P06-T03` **Groups UI & details drawer** (P0); deps: P04-T07, P01-T05; status: `DONE` (implementation `0b5cc81`, UX fix `608e3e4`, race fix `ab184a2`; 140/140 tests; Grace UX, Linus review, Vera QA PASS; mock-only, live sync unavailable)
 - [x] `P06-T04` **Routing rules editor UI** (P0); deps: P05-T05, P06-T03; status: `DONE` (implementation `94c0739`, race fix `f90f611`; focused Routes 10/10, QA route+router 21/21, app 151/151; typecheck/lint/build/Prettier pass; Grace UX PASS `115b935d`, Linus PASS `bce80a50`, Vera QA PASS `c1710802`; mock-only; build chunk advisory)
 - [x] `P06-T05` **Deal review queue UI** (P0); deps: P05-T06, P03-T07; status: `DONE` (implementation `c2868b8`, scheduled-MOCK fix `e743573`; app 163/163, workspace 98/98, Rust 117/117, typecheck/lint/build pass; Grace PASS `c05cc64c`, Linus PASS `e1dccb29`, Vera PASS `fa9656db`; mock-only; P05-T10 quiet-hours/recovery remains separately tracked)
-- [ ] `P06-T06` **History & event timeline UI** (P0); deps: P02-T05, P05-T07, P06-T06A; status: `TODO` (UI follows History API; NULL legacy sub_id is unavailable)
+- [ ] `P06-T06` **History & event timeline UI** (P0); deps: P02-T05, P05-T07, P06-T06A; status: `TODO` (scope/report prepared; exact page/router/placeholder test paths recorded; implementation gated on P06-T06A Linus+Vera PASS; NULL legacy sub_id unavailable; P06-T01 queued after this task)
 - [ ] `P06-T06A` **History API, audit timeline, and filtered export** (P0); deps: P02-T05, P05-T07, P06-T11; status: `IN_PROGRESS` (owner Devon; implementation `59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e`; Rust 129/129, app 194/194, contracts 8/8, client 18/18; cargo check/typecheck/lint/build/rustfmt/Prettier pass; Linus code PASS, Vera QA pending; no raw events/provider calls)
 - [ ] `P06-T07` **Settings UX & operations** (P0); deps: P02-T03, P02-T06, P05-T07; status: `IN_PROGRESS` (implementation `5c181a4`, review fix `0d9a8c7`; 17/17 focused, 195/195 app tests; typecheck/lint/build pass on shared HEAD `cddadef`, including P06-T06A fix `59a3fd7`; Grace PASS `86e1964f` → Linus re-review requested `baaf18fe` → Vera)
 - [ ] `P06-T08` **Broadcast composer UI** (P1); deps: P05-T07, P06-T03; status: `TODO`

@@ -1277,7 +1277,8 @@
       "deps": [
         "P01-T05",
         "P03-T07",
-        "P04-T06"
+        "P04-T06",
+        "P06-T06"
       ],
       "goal": "Steps local setup \u2192 affiliate \u2192 mock/connector \u2192 groups \u2192 route \u2192 dry-run; progress persist.",
       "files": [
@@ -1295,7 +1296,7 @@
       "phase": "P06",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "Sequenced after P06-T06 because onboarding shares src/app/router.tsx and src/pages/page-placeholder.test.tsx; do not overlap router ownership."
     },
     {
       "id": "P06-T02",
@@ -1433,21 +1434,35 @@
       ],
       "goal": "Filters by source/dest/status/sub_id/date, detail drawer showing timeline and redacted error, export.",
       "files": [
-        "src/pages/history/"
+        "src/pages/history/index.tsx",
+        "src/pages/history/index.test.tsx",
+        "src/app/router.tsx",
+        "src/app/router.test.tsx",
+        "src/pages/page-placeholder.test.tsx"
       ],
       "acceptance": [
-        "Explain failures with actionable labels",
-        "No raw sensitive data",
-        "Paginated view"
+        "Filter history by source, destination, status, sub_id, and inclusive date range using the typed local History API.",
+        "Show bounded pagination, source/destination context, VN-local timestamps, and NULL legacy sub_id as unavailable.",
+        "Open an accessible detail drawer with a chronological, bounded event timeline and an actionable redacted error; never expose raw secrets, payloads, stack traces, tokens, cookies, or phone numbers.",
+        "Export the active history filters as formula-safe CSV through the typed HISTORY export API; validate date ranges and announce success or failure.",
+        "Cover loading, initial empty, no-filter-match, error/retry, and desktop-unavailable states; preserve keyboard operation and focus restoration.",
+        "Register the real /history page and remove /history from placeholder-only coverage."
       ],
       "tests": [
-        "Filter/export tests",
-        "Error trace snapshot"
+        "Loading, initial empty, filtered-empty/reset, and error/retry states.",
+        "Source, destination, status, sub_id, and date filters use the typed client with account-scoped values.",
+        "Date range is inclusive and presented in Asia/Ho_Chi_Minh; reversed/invalid ranges do not export.",
+        "Pagination updates page/limit and disables previous/next at boundaries.",
+        "Detail drawer shows summary and bounded chronological timeline; Escape closes it and restores focus.",
+        "Actionable error and trace ID are displayed while secret sentinel values and raw traces remain absent.",
+        "HISTORY CSV export receives active filters, handles success/failure, and does not run for invalid dates.",
+        "Router renders the real HistoryPage at /history and placeholder tests exclude that route.",
+        "Keyboard navigation and screen-reader labels/live result announcements are covered."
       ],
       "phase": "P06",
       "priority": "P0",
       "status": "TODO",
-      "notes": "UI-only follow-up after P06-T06A History API; NULL legacy sub_id is displayed as unavailable."
+      "notes": "Status remains TODO. Exact source scope and acceptance are metadata-only. Do not begin source implementation until P06-T06A receives both Linus and Vera PASS and is DONE; currently Linus PASS is recorded and Vera QA is pending. Reuse the typed API committed in 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; no backend/contracts/client changes. P06-T01 is sequenced after P06-T06 to avoid overlapping router and placeholder-test ownership. Mock/local fixtures only; no live account, connector, provider, or send. NULL legacy sub_id is displayed as unavailable."
     },
     {
       "id": "P06-T07",
