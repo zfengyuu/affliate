@@ -1,44 +1,70 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P06-T06A",
-  "status": "IN_PROGRESS",
-  "started_at": "2026-11-21T23:35:33+07:00",
-  "finished_at": null,
-  "commit": "59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e",
+  "task_id": "P07-T04",
+  "status": "DONE",
+  "started_at": "2026-11-21T23:05:00+07:00",
+  "finished_at": "2026-11-21T23:35:00+07:00",
+  "commit": "df6c993",
   "acceptance": [
     {
-      "criterion": "History API filters, pagination, redacted timeline, audit transitions, and safe filtered export are implemented.",
-      "status": "PASS",
+      "criterion": "Strict production CSP configured alongside separate dev CSP in tauri.conf.json",
+      "status": "MET",
       "evidence": [
-        "Implementation 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; Rust 129/129, app 194/194, contracts 8/8, client 18/18; Linus and Vera PASS."
+        "src-tauri/tauri.conf.json (app.security.csp without unsafe-eval, app.security.devCsp allowing ws://localhost:5173)",
+        "tests/security/csp-policy.test.ts (3/3 passed)"
       ]
     },
     {
-      "criterion": "Protocol and checker accept base task IDs and exactly one uppercase split suffix, while rejecting malformed suffixes.",
-      "status": "PENDING",
+      "criterion": "Spreadsheet formula injection escaping (=, +, -, @, \\t, \\r) implemented for converter CSV with regression tests",
+      "status": "MET",
       "evidence": [
-        "Awaiting the approved docs/OPENBOT_PROTOCOL.md and .openbot/reports/check_p00_t06.py update and validation."
+        "src/components/converter/converter-engine.ts (sanitizeCsvCell prepending ' to formula triggers)",
+        "src/components/converter/converter-batch.test.tsx (3/3 passed)",
+        "tests/security/csv-formula-injection.test.ts (3/3 passed against 11 DDE vectors)"
+      ]
+    },
+    {
+      "criterion": "Settings confirmation button triggers only cleanup of generated regular activity-*.csv files under app exports directory; no automatic deletion, no DB/WAL/SHM, rejects symlinks and path traversal",
+      "status": "MET",
+      "evidence": [
+        "src-tauri/src/backup/cleanup.rs (cleanup_exported_activity_csv inspecting exports_dir symlink_metadata before canonicalization and child symlinks)",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup (5/5 passed, including test_cleanup_rejects_symlinked_exports_root)",
+        "tests/security/path-traversal-cleanup.test.ts (5/5 passed, including root symlink & child symlink rejection)",
+        "src/pages/settings/index.tsx (user-triggered button + explicit AlertDialog)",
+        "src/pages/settings/index.test.tsx (18/18 passed)"
+      ]
+    },
+    {
+      "criterion": "Isolated backup cleanup command registered in src-tauri/src/lib.rs preserving src-tauri/src/commands.rs",
+      "status": "MET",
+      "evidence": [
+        "src-tauri/src/backup/commands.rs (isolated cleanup_activity_exports)",
+        "src-tauri/src/lib.rs (registered backup::commands::cleanup_activity_exports; src-tauri/src/commands.rs untouched)",
+        "packages/contracts/src/ipc.ts (TAURI_COMMANDS.CLEANUP_ACTIVITY_EXPORTS)",
+        "src/lib/tauri-client.ts (cleanupActivityExports client method with Zod runtime validation)",
+        "src/lib/tauri-client.test.ts (19/19 passed)"
+      ]
+    },
+    {
+      "criterion": "No secret exposure across fixtures, telemetry, and logs; SSRF private IP blocked",
+      "status": "MET",
+      "evidence": [
+        "docs/security/QA.md audit report",
+        "Zero credentials in fixture scan",
+        "Zero network requests in tests (offline invariant preserved; 26/26 E2E pass)",
+        "Alan Security Reviewer PASS (53c0c32f-232e-49fc-b685-be9dd5f5f076)",
+        "Linus Developer review PASS (5301b0be-96ab-4109-bd81-9cbb99fb04ca)",
+        "Vera QA acceptance PASS (e5f46b4e-bdf0-47d6-b0cc-ab0d6ee5eb28)"
       ]
     }
   ],
   "tests": [
-    {
-      "name": "P06-T06A implementation checks",
-      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline; corepack pnpm test; corepack pnpm typecheck; corepack pnpm lint; corepack pnpm build",
-      "result": "PASS"
-    },
-    {
-      "name": "P06-T06A protocol/checker closure validation",
-      "command": "python3 .openbot/reports/check_p00_t06.py; git show --check",
-      "result": "SKIP"
-    }
-  ],
-  "evidence": [
-    "Implementation commit 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e.",
-    "Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08; Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e.",
-    "Approved scope includes TASKS.json, docs/OPENBOT_PROTOCOL.md, .openbot/reports/check_p00_t06.py."
-  ],
-  "next_task": "P06-T06",
-  "blocker": null
+    "corepack pnpm test:security -> 3 test files, 11/11 passed (100%) in 88ms",
+    "corepack pnpm vitest run src/components/converter/converter-batch.test.tsx src/pages/converter/converter-batch.test.tsx src/lib/tauri-client.test.ts src/pages/settings/index.test.tsx -> 4 test files, 63/63 passed (100%) in 1.79s",
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup -> 5/5 passed (100%) in 0.00s",
+    "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 0.84s",
+    "corepack pnpm -r test -> 3 packages, 100/100 passed (100%)",
+    "corepack pnpm lint -> 0 errors; corepack pnpm eslint tests/security/ -> 0 errors"
+  ]
 }
