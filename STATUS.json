@@ -1149,9 +1149,9 @@
       "blocker": null
     },
     "P06-T02": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T21:01:11+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-21T21:50:06+07:00",
       "commit": "24a2d0a",
       "test_results": [
         "corepack pnpm@11.1.2 exec vitest run src/pages/dashboard/index.test.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx --reporter=dot -> PASS (31/31)",
@@ -1166,7 +1166,7 @@
         "Ada approved scope: src/pages/dashboard/, src/components/dashboard/, plus dashboard-only route wiring/coverage in src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx. Scope/status commit must precede source edits.",
         "Readiness reference: /Users/phongvudzz/OpenBot/Shared/P06-T01-T02-comparison-readiness.md. Local typed APIs only; no live connector/account/metrics/send.",
         "Implementation commit 17cf15e; Linus stale dry-run race fix 24a2d0a; evidence report .openbot/reports/P06-T02.md; report metadata commits 5b20b0b, 7bf7811, and f58c35b.",
-        "Grace UX/accessibility PASS (review 701291e8-d1d2-4876-a2e4-1cbc278c0571); initial Linus finding a3cf1eb1-21a3-4ea2-85fe-97967150f237 fixed; Linus re-review PASS (request 5d19800b-c334-41d5-a940-2865bdb043e3, response 0fe5b33e-beda-4905-8459-7b2f3124f893); Vera QA pending."
+        "Grace UX/accessibility PASS (review 701291e8-d1d2-4876-a2e4-1cbc278c0571); initial Linus finding a3cf1eb1-21a3-4ea2-85fe-97967150f237 fixed; Linus re-review PASS (request 5d19800b-c334-41d5-a940-2865bdb043e3, response 0fe5b33e-beda-4905-8459-7b2f3124f893); Vera QA PASS (request e30ad1f8-15fe-4124-aa91-9a6e2272bf29, response 0a42bac6-750a-4f74-9c2b-6ce31116a5b4) on HEAD 18bf719."
       ],
       "blocker": null
     },

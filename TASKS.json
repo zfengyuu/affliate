@@ -1325,8 +1325,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "Owner: GPM App Developer. Dependencies P02-T05, P04-T05, P05-T06, and P06-T05 verified DONE. Approved scope: src/pages/dashboard/, src/components/dashboard/, plus src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx only for dashboard route registration/coverage. Use local typed APIs and mocks; no live connector, account, provider metrics, or send."
+      "status": "DONE",
+      "notes": "Owner: GPM App Developer. Dependencies P02-T05, P04-T05, P05-T06, and P06-T05 verified DONE. Approved scope recorded in 101407a; implementation 17cf15e; stale dry-run race fix 24a2d0a. Dashboard report: .openbot/reports/P06-T02.md. Focused 31/31, app 179/179, typecheck/lint/build/Prettier/diff pass. Grace UX PASS 701291e8; Linus PASS 0fe5b33e; Vera QA PASS 0a42bac6. Mock/local-only; no live connector/account/provider metrics/send. Build chunk advisory documented."
     },
     {
       "id": "P06-T03",
