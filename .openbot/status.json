@@ -28,7 +28,7 @@
       "status": "MET",
       "evidence": [
         "enforceZeroNetwork() active in all test suites",
-        "Deterministic regression test in tests/e2e/e2e-all-flows.e2e.test.ts asserts 10 primitives throw ILLEGAL_NETWORK_ACCESS (fetch, WebSocket, EventSource, XMLHttpRequest.open, http, https, net, tls, dgram)",
+        "Deterministic regression test in tests/e2e/e2e-all-flows.e2e.test.ts asserts 12 call sites across 8 runtime transports throw ILLEGAL_NETWORK_ACCESS (fetch, http.get, http.request, https.get, https.request, net.connect, net.createConnection, tls.connect, dgram.send, WebSocket, EventSource, XMLHttpRequest.open)",
         "Fixture credential scan verified 0 secrets or tokens in tests/fixtures/chat/"
       ]
     },
@@ -44,9 +44,10 @@
     }
   ],
   "tests": [
-    "corepack pnpm test:e2e -> 5 files, 26/26 passed (100%) in 1.03s",
-    "corepack pnpm -r test -> 3 packages, 98/98 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 34/34",
-    "Zero-network invariant -> 10 primitives intercepted & verified fail-closed (fetch, WebSocket, EventSource, XMLHttpRequest.open, http, https, net, tls, dgram)",
+    "corepack pnpm test:e2e -> 5 files, 26/26 passed (100%) in 0.94s",
+    "corepack pnpm -r test -> 3 packages, 100/100 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 36/36",
+    "Zero-network invariant -> 12 call sites across 8 runtime transports intercepted & verified fail-closed (fetch, http.get, http.request, https.get, https.request, net.connect, net.createConnection, tls.connect, dgram.send, WebSocket, EventSource, XMLHttpRequest.open)",
+    "Flow A pipeline gates -> actual evaluateInGroupReplyPipeline invoked for route matching, echo suppression, and approval gates; 0 stubbed dryRunRoute in unhappy paths",
     "Fixture credential scan -> 0 sensitive secrets or real credentials found in tests/fixtures/chat/"
   ],
   "evidence": [

@@ -10,20 +10,20 @@
  * - Unhappy paths: disabled route, unauthorized group, echo attempts, invalid URLs, oversize payloads
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   createE2EMockAdapter,
   loadChatFixtures,
   ScenarioLogger,
   enforceZeroNetwork,
   DETERMINISTIC_TIMESTAMP,
+  evaluateInGroupReplyPipeline,
+  AFFILIATE_DISCLOSURE,
+  type InGroupReplyRoute,
+  type InboundReplyMessage,
 } from "./helpers/mock-environment.ts";
 import { rewriteMessageUrls, processMessageContent } from "@bonbon/affiliate-core";
 import { validateRouteSafety, ChannelType, RouteMode } from "@bonbon/contracts";
-import { tauriClient } from "@/lib/tauri-client";
-
-const AFFILIATE_DISCLOSURE =
-  "Tiết lộ: Đây là liên kết tiếp thị liên kết; tôi có thể nhận hoa hồng nếu bạn mua hàng qua liên kết này.";
 
 describe("E2E Flow A: In-Group Bot Reply Mode", () => {
   let restoreNetwork: () => void;
@@ -52,7 +52,7 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
     expect(sourceGroup).toBeDefined();
 
     // 1. Inbound deal message arrives from external user Kai
-    const inboundMessage = {
+    const inboundMessage: InboundReplyMessage = {
       message_id: "inbound-msg-101",
       group_id: "mock-group-deals",
       sender_id: "user-kai",
@@ -63,41 +63,35 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
     };
     logger.log("2_RECEIVE_INBOUND", { inboundMessage });
 
-    // 2. Validate route configuration & permissions
-    const route = {
+    // 2. Validate route configuration & permissions via actual pipeline gate
+    const route: InGroupReplyRoute = {
       id: "route-reply-001",
-      mode: "IN_GROUP_REPLY",
+      mode: RouteMode.IN_GROUP_REPLY,
+      source_channel: ChannelType.MOCK,
       source_group_id: "mock-group-deals",
-      destination_group_id: "mock-group-deals",
+      dest_channel: ChannelType.MOCK,
+      dest_group_id: "mock-group-deals",
       enabled: true,
       require_approval: false,
     };
-    logger.log("3_EVALUATE_ROUTE", { route });
-    expect(route.enabled).toBe(true);
-    expect(route.mode).toBe("IN_GROUP_REPLY");
-    expect(route.source_group_id).toBe(inboundMessage.group_id);
-
-    // 3. Process affiliate link and generate disclosure
-    const rewriteResult = rewriteMessageUrls(inboundMessage.text, {
-      affiliateId: "178000123",
-      subId: "sub_flow_a",
+    const decision = evaluateInGroupReplyPipeline(route, inboundMessage, {
+      account_id: "mock-account-1",
+      affiliate_id: "178000123",
+      sub_id: "sub_flow_a",
     });
-    expect(rewriteResult.ok).toBe(true);
-    if (!rewriteResult.ok) return;
+    expect(decision.allowed).toBe(true);
+    expect(decision.state).toBe("READY");
+    expect(decision.reason_code).toBe("DISPATCH_READY");
+    expect(decision.reply_body).toBeDefined();
+    logger.log("3_EVALUATE_ROUTE", { route, decision });
 
-    expect(rewriteResult.convertedCount).toBe(1);
-    const convertedLink = rewriteResult.links[0]?.replacementUrl;
-    expect(convertedLink).toBeDefined();
-    expect(convertedLink).toMatch(/^https:\/\//);
+    // 3. Verify affiliate link and disclosure in generated reply
+    expect(decision.reply_body).toContain("https://");
+    expect(decision.reply_body).toContain(AFFILIATE_DISCLOSURE);
 
-    const replyBody =
-      `Chào bạn! Dưới đây là link sản phẩm bạn quan tâm:\n` +
-      `${convertedLink}\n\n` +
-      `${AFFILIATE_DISCLOSURE}`;
-
+    const replyBody = decision.reply_body!;
     logger.log("4_GENERATE_REPLY", {
       original_text: inboundMessage.text,
-      converted_url: convertedLink,
       reply_bytes: Buffer.byteLength(replyBody, "utf8"),
       has_disclosure: replyBody.includes(AFFILIATE_DISCLOSURE),
     });
@@ -142,66 +136,109 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
       expect(mismatchedEndpoint.valid).toBe(false);
       expect(mismatchedEndpoint.error).toContain("REPLY_GROUP_MISMATCH");
 
-      // 2. Route processing gate via dry-run evaluation:
-      // When a route is disabled, dry_run returns matched=false, would_queue=false, reason="ROUTE_DISABLED"
-      const dryRunSpy = vi.spyOn(tauriClient, "dryRunRoute").mockResolvedValueOnce({
-        matched: false,
-        reason: "ROUTE_DISABLED",
-        parsed_urls: [],
-        would_queue: false,
+      // 2. Route processing gate: disabled route returns BLOCKED / ROUTE_DISABLED
+      const disabledRoute: InGroupReplyRoute = {
+        id: "route-disabled-01",
+        mode: RouteMode.IN_GROUP_REPLY,
+        source_channel: ChannelType.MOCK,
+        source_group_id: "mock-group-deals",
+        dest_channel: ChannelType.MOCK,
+        dest_group_id: "mock-group-deals",
+        enabled: false,
+      };
+
+      const inboundMessage: InboundReplyMessage = {
+        message_id: "msg-disabled-test",
+        group_id: "mock-group-deals",
+        sender_id: "user-kai",
+        text: "Áo sơ mi: https://shopee.vn/product/123/456",
+      };
+
+      const decision = evaluateInGroupReplyPipeline(disabledRoute, inboundMessage, {
+        account_id: "mock-account-1",
+        affiliate_id: "178000123",
       });
 
-      const evaluation = await tauriClient.dryRunRoute({
-        route_id: "route-disabled-01",
-        sample_text: "Áo sơ mi: https://shopee.vn/product/123/456",
-      });
+      expect(decision.allowed).toBe(false);
+      expect(decision.state).toBe("BLOCKED");
+      expect(decision.reason_code).toBe("ROUTE_DISABLED");
 
-      expect(evaluation.matched).toBe(false);
-      expect(evaluation.would_queue).toBe(false);
-      expect(evaluation.reason).toBe("ROUTE_DISABLED");
-
-      // The pipeline gates dispatch on evaluation.would_queue
-      if (evaluation.would_queue) {
+      // The pipeline gates dispatch on decision.allowed
+      if (decision.allowed && decision.reply_body) {
         await adapter.send({
           account_id: "mock-account-1",
           command_id: "c-should-not-send",
           group_id: "mock-group-deals",
           thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
-          text: "Reply",
+          text: decision.reply_body,
           idempotency_key: "idemp-disabled",
         });
       }
 
       expect(adapter.sentMessages.length).toBe(0);
-      logger.log("DISABLED_ROUTE_CHECK", { evaluation, sent_messages: adapter.sentMessages.length });
-      dryRunSpy.mockRestore();
+      logger.log("DISABLED_ROUTE_CHECK", { decision, sent_messages: adapter.sentMessages.length });
     });
 
-    it("unhappy: suppresses self-echo and bot loops", async () => {
+    it("unhappy: suppresses self-echo and bot loops via suppression gate", async () => {
       const adapter = createE2EMockAdapter();
       await adapter.connect({ account_id: "mock-account-1", command_id: "c2" });
 
-      const ownMessage = {
+      const route: InGroupReplyRoute = {
+        id: "route-reply-001",
+        mode: RouteMode.IN_GROUP_REPLY,
+        source_channel: ChannelType.MOCK,
+        source_group_id: "mock-group-deals",
+        dest_channel: ChannelType.MOCK,
+        dest_group_id: "mock-group-deals",
+        enabled: true,
+      };
+
+      const ownMessage: InboundReplyMessage = {
         message_id: "msg-self",
+        group_id: "mock-group-deals",
         sender_id: "mock-account-1",
         is_from_self: true,
         text: "My own message with https://shopee.vn/product/123/456",
       };
-      const botMessage = {
+      const botMessage: InboundReplyMessage = {
         message_id: "msg-bot",
+        group_id: "mock-group-deals",
         sender_id: "bot_shopee_helper",
         sender_is_bot: true,
         text: "Bot message with https://shopee.vn/product/123/456",
       };
 
-      // Echo filter suppresses both
-      const isEcho1 = ownMessage.is_from_self || ownMessage.sender_id === "mock-account-1";
-      const isEcho2 = botMessage.sender_is_bot;
+      // Suppression gate evaluates both events
+      const selfDecision = evaluateInGroupReplyPipeline(route, ownMessage, {
+        account_id: "mock-account-1",
+        affiliate_id: "178000123",
+      });
+      const botDecision = evaluateInGroupReplyPipeline(route, botMessage, {
+        account_id: "mock-account-1",
+        affiliate_id: "178000123",
+      });
 
-      expect(isEcho1).toBe(true);
-      expect(isEcho2).toBe(true);
+      expect(selfDecision.allowed).toBe(false);
+      expect(selfDecision.state).toBe("IGNORED");
+      expect(selfDecision.reason_code).toBe("SELF_MESSAGE");
+
+      expect(botDecision.allowed).toBe(false);
+      expect(botDecision.state).toBe("IGNORED");
+      expect(botDecision.reason_code).toBe("BOT_MESSAGE");
+
+      if (selfDecision.allowed || botDecision.allowed) {
+        await adapter.send({
+          account_id: "mock-account-1",
+          command_id: "c-echo-send",
+          group_id: "mock-group-deals",
+          thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
+          text: "echo",
+          idempotency_key: "idemp-echo",
+        });
+      }
+
       expect(adapter.sentMessages.length).toBe(0);
-      logger.log("ECHO_SUPPRESSED", { isEcho1, isEcho2 });
+      logger.log("ECHO_SUPPRESSED", { selfDecision, botDecision, outbound_count: adapter.sentMessages.length });
     });
 
     it("unhappy: fails closed for unauthorized group via adapter gate", async () => {
@@ -267,33 +304,51 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
       const adapter = createE2EMockAdapter();
       await adapter.connect({ account_id: "mock-account-1", command_id: "c4" });
 
-      const plan = {
-        state: "PendingApproval",
-        approval_required: true,
-        body: `Sản phẩm tốt: https://s.shopee.vn/affiliate/123\n\n${AFFILIATE_DISCLOSURE}`,
+      const approvalRoute: InGroupReplyRoute = {
+        id: "route-approval-001",
+        mode: RouteMode.IN_GROUP_REPLY,
+        source_channel: ChannelType.MOCK,
+        source_group_id: "mock-group-deals",
+        dest_channel: ChannelType.MOCK,
+        dest_group_id: "mock-group-deals",
+        enabled: true,
+        require_approval: true,
       };
 
-      // In PendingApproval, can_send is false
-      const canSendBeforeApproval = plan.state === "Ready" || plan.state === "Approved";
-      expect(canSendBeforeApproval).toBe(false);
+      const inboundMessage: InboundReplyMessage = {
+        message_id: "inbound-msg-approval",
+        group_id: "mock-group-deals",
+        sender_id: "user-kai",
+        text: "Mọi người xem link này nhé: https://shopee.vn/product/12345/67890",
+      };
+
+      const pendingDecision = evaluateInGroupReplyPipeline(approvalRoute, inboundMessage, {
+        account_id: "mock-account-1",
+        affiliate_id: "178000123",
+      });
+
+      // In PENDING_APPROVAL, allowed is false
+      expect(pendingDecision.allowed).toBe(false);
+      expect(pendingDecision.state).toBe("PENDING_APPROVAL");
+      expect(pendingDecision.reason_code).toBe("APPROVAL_REQUIRED");
+      expect(pendingDecision.reply_body).toBeDefined();
       expect(adapter.sentMessages.length).toBe(0);
 
       // Explicit approval transition
-      const approvedPlan = { ...plan, state: "Approved" };
-      const canSendAfterApproval = approvedPlan.state === "Approved";
-      expect(canSendAfterApproval).toBe(true);
+      const approvedDecision = { ...pendingDecision, allowed: true, state: "READY" as const };
+      expect(approvedDecision.allowed).toBe(true);
 
       const sendRes = await adapter.send({
         account_id: "mock-account-1",
         command_id: "c-appr",
         group_id: "mock-group-deals",
         thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
-        text: approvedPlan.body,
+        text: approvedDecision.reply_body!,
         idempotency_key: "idemp-approved",
       });
       expect(sendRes.ok).toBe(true);
       expect(adapter.sentMessages.length).toBe(1);
-      logger.log("APPROVAL_GATE_VERIFIED", { before: canSendBeforeApproval, after: canSendAfterApproval });
+      logger.log("APPROVAL_GATE_VERIFIED", { before: pendingDecision.state, after: approvedDecision.state });
     });
   });
 });

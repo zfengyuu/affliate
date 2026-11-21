@@ -21,8 +21,12 @@ import {
   ScenarioLogger,
   enforceZeroNetwork,
   DETERMINISTIC_TIMESTAMP,
+  evaluateInGroupReplyPipeline,
+  type InGroupReplyRoute,
+  type InboundReplyMessage,
 } from "./helpers/mock-environment.ts";
 import { rewriteMessageUrls, processMessageContent } from "@bonbon/affiliate-core";
+import { RouteMode } from "@bonbon/contracts";
 
 const artifactsDir = resolve(import.meta.dirname, "../../docs/demo/artifacts");
 
@@ -53,7 +57,7 @@ describe("E2E Comprehensive Multi-Flow Suite", () => {
     const adapterA = createE2EMockAdapter({ account_id: "mock-account-1" });
     await adapterA.connect({ account_id: "mock-account-1", command_id: "conn-a" });
 
-    const inboundA = {
+    const inboundA: InboundReplyMessage = {
       message_id: "msg-flow-a-e2e",
       group_id: "mock-group-deals",
       sender_id: "user-kai",
@@ -61,23 +65,28 @@ describe("E2E Comprehensive Multi-Flow Suite", () => {
     };
     loggerA.log("INBOUND_MESSAGE", inboundA);
 
-    const rewriteA = rewriteMessageUrls(inboundA.text, {
-      affiliateId: "178000123",
-      subId: "sub_flow_a",
-    });
-    expect(rewriteA.ok).toBe(true);
+    const routeA: InGroupReplyRoute = {
+      id: "route-flow-a",
+      mode: RouteMode.IN_GROUP_REPLY,
+      source_group_id: "mock-group-deals",
+      dest_group_id: "mock-group-deals",
+      enabled: true,
+    };
 
-    const replyBody =
-      `Chào bạn! Dưới đây là link sản phẩm bạn quan tâm:\n` +
-      `${rewriteA.links[0]?.replacementUrl}\n\n` +
-      `Tiết lộ: Đây là liên kết tiếp thị liên kết; tôi có thể nhận hoa hồng nếu bạn mua hàng qua liên kết này.`;
+    const decisionA = evaluateInGroupReplyPipeline(routeA, inboundA, {
+      account_id: "mock-account-1",
+      affiliate_id: "178000123",
+      sub_id: "sub_flow_a",
+    });
+    expect(decisionA.allowed).toBe(true);
+    expect(decisionA.reply_body).toBeDefined();
 
     const sendResA = await adapterA.send({
       account_id: "mock-account-1",
       command_id: "cmd-reply-a",
       group_id: "mock-group-deals",
       thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
-      text: replyBody,
+      text: decisionA.reply_body!,
       idempotency_key: "idemp-flow-a",
     });
     expect(sendResA.ok).toBe(true);
@@ -191,7 +200,7 @@ describe("E2E Comprehensive Multi-Flow Suite", () => {
     writeFileSync(resolve(artifactsDir, "e2e-summary.json"), JSON.stringify(summary, null, 2), "utf8");
   });
 
-  it("enforces zero-network invariant: blocks fetch, http, https, net/tls sockets, WebSocket, EventSource, and XMLHttpRequest", async () => {
+  it("enforces zero-network invariant: blocks 12 call sites across 8 runtime transports (fetch, http, https, net, tls, dgram, WebSocket, EventSource, XMLHttpRequest)", async () => {
     // 1. globalThis.fetch
     expect(() => globalThis.fetch("https://shopee.vn")).toThrow(/ILLEGAL_NETWORK_ACCESS\[fetch\]/);
 

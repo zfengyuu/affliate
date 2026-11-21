@@ -18,10 +18,137 @@ import type {
   MockMessageFixture,
   MockSendFault,
 } from "../../../sidecar/src/adapters/mock/mock-adapter.ts";
-import type { Deal, Job, IsoUtcTimestamp } from "@bonbon/contracts";
-import { AttributionStatus, ChannelType, JobStatus } from "@bonbon/contracts";
+import type { Deal, Job, IsoUtcTimestamp, RouteValidationConstraint } from "@bonbon/contracts";
+import { AttributionStatus, ChannelType, JobStatus, RouteMode, validateRouteSafety } from "@bonbon/contracts";
+import { rewriteMessageUrls } from "@bonbon/affiliate-core";
 
 const fixturesDir = resolve(import.meta.dirname, "../../fixtures/chat");
+
+export const AFFILIATE_DISCLOSURE =
+  "Tiết lộ: Đây là liên kết tiếp thị liên kết; tôi có thể nhận hoa hồng nếu bạn mua hàng qua liên kết này.";
+
+export interface InGroupReplyRoute {
+  id: string;
+  mode: RouteMode | string;
+  source_channel?: ChannelType | string;
+  source_group_id: string;
+  dest_channel?: ChannelType | string;
+  dest_group_id: string;
+  enabled: boolean;
+  require_approval?: boolean;
+}
+
+export interface InboundReplyMessage {
+  message_id: string;
+  group_id: string;
+  sender_id: string;
+  sender_name?: string;
+  is_from_self?: boolean;
+  sender_is_bot?: boolean;
+  text: string;
+  sent_at?: string;
+}
+
+export interface ReplyPipelineDecision {
+  allowed: boolean;
+  state: "READY" | "IGNORED" | "BLOCKED" | "PENDING_APPROVAL";
+  reason_code:
+    | "DISPATCH_READY"
+    | "SELF_MESSAGE"
+    | "BOT_MESSAGE"
+    | "OWN_ACCOUNT_ECHO"
+    | "ROUTE_DISABLED"
+    | "ROUTE_NOT_FOUND"
+    | "SOURCE_MISMATCH"
+    | "REPLY_ENDPOINT_MISMATCH"
+    | "NO_AFFILIATE_LINKS"
+    | "APPROVAL_REQUIRED";
+  reply_body?: string;
+}
+
+/**
+ * Evaluates an in-group reply through the pipeline gates:
+ * 1. Self/bot loop suppression gate (mirrors src-tauri/src/modes/reply.rs)
+ * 2. Route existence and enabled gate
+ * 3. Contract route safety gate
+ * 4. Source group match gate
+ * 5. Link extraction and affiliate conversion
+ * 6. Mandatory operator approval gate
+ */
+export function evaluateInGroupReplyPipeline(
+  route: InGroupReplyRoute | undefined,
+  message: InboundReplyMessage,
+  options: {
+    account_id: string;
+    affiliate_id: string;
+    sub_id?: string;
+  },
+): ReplyPipelineDecision {
+  // 1. Suppression gate: self messages and bot-authored messages are ignored
+  if (message.is_from_self || message.sender_id === options.account_id) {
+    return { allowed: false, state: "IGNORED", reason_code: "SELF_MESSAGE" };
+  }
+  if (message.sender_is_bot) {
+    return { allowed: false, state: "IGNORED", reason_code: "BOT_MESSAGE" };
+  }
+
+  // 2. Route gate: route must exist and be enabled
+  if (!route) {
+    return { allowed: false, state: "BLOCKED", reason_code: "ROUTE_NOT_FOUND" };
+  }
+  if (!route.enabled) {
+    return { allowed: false, state: "BLOCKED", reason_code: "ROUTE_DISABLED" };
+  }
+
+  // 3. Contract endpoint safety gate
+  const safety = validateRouteSafety({
+    sourceChannel: (route.source_channel ?? ChannelType.MOCK) as ChannelType,
+    sourceGroupId: route.source_group_id,
+    destChannel: (route.dest_channel ?? ChannelType.MOCK) as ChannelType,
+    destGroupId: route.dest_group_id,
+    mode: route.mode as RouteMode,
+  });
+  if (!safety.valid) {
+    return { allowed: false, state: "BLOCKED", reason_code: "REPLY_ENDPOINT_MISMATCH" };
+  }
+
+  // 4. Source group matching
+  if (route.source_group_id !== message.group_id) {
+    return { allowed: false, state: "BLOCKED", reason_code: "SOURCE_MISMATCH" };
+  }
+
+  // 5. Affiliate URL conversion
+  const rewrite = rewriteMessageUrls(message.text, {
+    affiliateId: options.affiliate_id,
+    subId: options.sub_id ?? "reply_sub",
+  });
+  if (!rewrite.ok || rewrite.convertedCount === 0) {
+    return { allowed: false, state: "BLOCKED", reason_code: "NO_AFFILIATE_LINKS" };
+  }
+
+  const convertedLink = rewrite.links[0]?.replacementUrl;
+  const reply_body =
+    `Chào bạn! Dưới đây là link sản phẩm bạn quan tâm:\n` +
+    `${convertedLink}\n\n` +
+    `${AFFILIATE_DISCLOSURE}`;
+
+  // 6. Approval check
+  if (route.require_approval) {
+    return {
+      allowed: false,
+      state: "PENDING_APPROVAL",
+      reason_code: "APPROVAL_REQUIRED",
+      reply_body,
+    };
+  }
+
+  return {
+    allowed: true,
+    state: "READY",
+    reason_code: "DISPATCH_READY",
+    reply_body,
+  };
+}
 
 export interface FailureScenario {
   name: string;
