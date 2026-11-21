@@ -1236,9 +1236,9 @@
       "blocker": null
     },
     "P06-T06": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T23:03:42+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-21T23:52:03+07:00",
       "commit": "32ea502",
       "test_results": [
         "corepack pnpm exec vitest run src/pages/history/index.test.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx --reporter=dot -> 31/31 passed",
@@ -1251,11 +1251,11 @@
       "evidence": [
         "Metadata-only scope prepared against committed History API 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e and readiness /Users/phongvudzz/OpenBot/Shared/P06-T06-ux-readiness.md.",
         "Exact source paths: src/pages/history/index.tsx, src/pages/history/index.test.tsx, src/app/router.tsx, src/app/router.test.tsx, src/pages/page-placeholder.test.tsx.",
-        "Dependency P06-T06A is DONE at HEAD 749ea36 with Linus and Vera PASS; Vera validated the API on shared source HEAD 7d5dea4 (OpenBot response a71987ea-5b9b-4868-9859-c25b6a5cb76e).",
+        "Dependency P06-T06A closure and task-ID protocol validation are DONE in commit daf728e4a2e0ce18831de7db1209514b7e8e64cb; implementation 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e, Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08, Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e.",
         "P06-T01 is sequenced after P06-T06 because both own src/app/router.tsx and src/pages/page-placeholder.test.tsx.",
         "Task scope/approval metadata commit a06d909; dependency-cleared IN_PROGRESS update 233a35a.",
         "Implementation commit 32ea502 is limited to the five approved History/router files; all data interactions are typed local client mocks in tests and no live account/provider/connector/send was used.",
-        "Grace UX/accessibility PASS in response 397fe6e9-c36c-4691-b08e-576d0dd201ff; Linus PASS in response af88fec5-2369-4516-9dcd-740141ee26a6; Vera QA PASS in response aa372d4c-75cc-4a18-b56e-f078f2a09c68 on request e656954b-cafd-493c-970c-c5e1bbd156c6. Final P06-T06 metadata commit awaits Devon confirmation of the P06-T06A closure commit; task stays IN_PROGRESS until then."
+        "Grace UX/accessibility PASS in response 397fe6e9-c36c-4691-b08e-576d0dd201ff; Linus PASS in response af88fec5-2369-4516-9dcd-740141ee26a6; Vera QA PASS in response aa372d4c-75cc-4a18-b56e-f078f2a09c68 on request e656954b-cafd-493c-970c-c5e1bbd156c6. All acceptance gates pass; router handoff is released and P06-T01 may proceed."
       ],
       "blocker": null
     },

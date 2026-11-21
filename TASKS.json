@@ -1461,8 +1461,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "Owner: GPM. Implementation authorized after P06-T06A reached DONE at HEAD 749ea36 with Linus and Vera PASS; Vera validated on shared source HEAD 7d5dea4 (OpenBot response a71987ea-5b9b-4868-9859-c25b6a5cb76e). Reuse typed API commit 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; no backend/contracts/client changes. P06-T01 is sequenced after P06-T06 to avoid overlapping router and placeholder-test ownership. Mock/local fixtures only; no live account, connector, provider, or send. NULL legacy sub_id is displayed as unavailable."
+      "status": "DONE",
+      "notes": "Owner: GPM. Implementation commit 32ea502 uses the approved five History/router paths and typed local API commit 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; no backend/contracts/client changes. P06-T06A closure and task-ID validation completed in daf728e4a2e0ce18831de7db1209514b7e8e64cb. Verification: focused 31/31, full app 213/213, typecheck/lint/build/Prettier/diff pass; build advisory 808.69 kB. Review gates: Grace UX PASS 397fe6e9-c36c-4691-b08e-576d0dd201ff, Linus PASS af88fec5-2369-4516-9dcd-740141ee26a6, Vera PASS aa372d4c-75cc-4a18-b56e-f078f2a09c68. Mock/local fixtures only; no live account, connector, provider, network, or send. NULL legacy sub_id displays as unavailable. P06-T01 may proceed now that router and placeholder-test ownership is released."
     },
     {
       "id": "P06-T07",
