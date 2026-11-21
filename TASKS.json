@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project": "bonbon-automation",
   "created": "2026-11-16",
-  "task_count": 70,
+  "task_count": 71,
   "tasks": [
     {
       "id": "P00-T01",
@@ -1428,7 +1428,8 @@
       "title": "History & event timeline UI",
       "deps": [
         "P02-T05",
-        "P05-T07"
+        "P05-T07",
+        "P06-T06A"
       ],
       "goal": "Filters by source/dest/status/sub_id/date, detail drawer showing timeline and redacted error, export.",
       "files": [
@@ -1446,7 +1447,7 @@
       "phase": "P06",
       "priority": "P0",
       "status": "TODO",
-      "notes": ""
+      "notes": "UI-only follow-up after P06-T06A History API; NULL legacy sub_id is displayed as unavailable."
     },
     {
       "id": "P06-T07",
@@ -1915,6 +1916,45 @@
       "priority": "P3",
       "status": "TODO",
       "notes": ""
+    },
+    {
+      "id": "P06-T06A",
+      "title": "History API, audit timeline, and filtered export",
+      "deps": [
+        "P02-T05",
+        "P05-T07",
+        "P06-T11"
+      ],
+      "goal": "Provide typed, redacted, account/route-safe paginated history and timeline APIs, filtered CSV export, and durable audit timeline events for every job status transition.",
+      "files": [
+        "src-tauri/src/commands.rs",
+        "src-tauri/src/audit/types.rs",
+        "src-tauri/src/audit/store.rs",
+        "src-tauri/src/audit/tests.rs",
+        "src-tauri/src/queue/mod.rs",
+        "src-tauri/src/queue/sender.rs",
+        "packages/contracts/src/models.ts",
+        "packages/contracts/src/ipc.ts",
+        "src/lib/tauri-client.ts",
+        "src/lib/tauri-client.test.ts"
+      ],
+      "acceptance": [
+        "Typed History API validates source, destination, status, sub_id, and inclusive UTC date filters; account and route mappings fail closed when missing or ambiguous.",
+        "History returns stable bounded pagination and total count, with deterministic newest-first ordering, inclusive date bounds, and well-defined empty pages.",
+        "Detail timeline exposes redacted, actionable audit errors with cause/phase/route/job correlation through the existing AuditStore sanitizer; every job status transition is appended to the audit timeline.",
+        "Filtered export matches list filters and ordering, enforces record/size caps, and applies CSV formula safety and redaction.",
+        "IPC request/response contracts and client reject invalid filters; raw provider/event payload details are never exposed and no provider calls are made."
+      ],
+      "tests": [
+        "Each filter independently and in combinations; exact account/route disambiguation; inclusive date bounds, invalid filters, stable ordering, pagination/count, and empty result behavior.",
+        "Every queue job status transition records a timeline event with cause, phase, route, job, and correlation identifiers.",
+        "Filtered export has list parity and covers caps, CSV formula neutralization, and redaction.",
+        "Tauri client tests reject invalid filter IPC values and validate response pagination/count."
+      ],
+      "phase": "P06",
+      "priority": "P0",
+      "status": "IN_PROGRESS",
+      "notes": "Owner: Devon. Backend/API half split from P06-T06. Exact scope approved by Ada on 2026-11-21; metadata committed before source edits. P06-T11 is DONE and migration 0007 supplies nullable deals.sub_id; do not add another sub_id migration. Reuse AuditStore detail sanitizer; no raw provider/event details or provider calls. UI implementation remains in P06-T06."
     }
   ]
 }

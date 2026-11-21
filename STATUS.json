@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-21T20:57:45+07:00",
+  "last_updated": "2026-11-21T21:51:04+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1437,6 +1437,18 @@
       "commit": null,
       "test_results": [],
       "evidence": [],
+      "blocker": null
+    },
+    "P06-T06A": {
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T21:51:04+07:00",
+      "finished_at": null,
+      "commit": null,
+      "test_results": [],
+      "evidence": [
+        "Ada approved the exact backend/API path list; metadata committed before source implementation.",
+        "Dependencies P02-T05, P05-T07, and P06-T11 are recorded DONE; P06-T11 provides nullable persisted sub_id."
+      ],
       "blocker": null
     }
   }
