@@ -1209,11 +1209,11 @@
       "test_results": [],
       "evidence": [
         "Dependencies P05-T06 and P03-T07 verified DONE",
-        "Original source scope is src/pages/queue/; no source files edited",
+        "User approved exact scope expansion on 2026-11-21: queue page; router and placeholder tests; typed contracts/client; Tauri commands/queue/sender; new scheduler and job schedule migration; Cargo files only if needed. No source files edited before scope approval.",
         "Current /queue route still renders PagePlaceholder",
         "Typed IPC has deal list/get/update/approve/reject and job list/get/cancel/reconcile methods, but no durable scheduling method/field",
         "approve_deal currently only marks the deal APPROVED and returns jobs_queued=0; queue lifecycle methods exist internally but are not wired to this command",
-        "P05-T10 persisted scheduler is TODO; exact path expansion requested before any out-of-scope source edits",
+        "P05-T10 remains separately tracked for full quiet-hours and recovery acceptance; P06-T05 scope covers only durable schedule/queue integration needed by this UI",
         "Mock-only work planned; no real connector, account, or message will be used"
       ],
       "blocker": null
