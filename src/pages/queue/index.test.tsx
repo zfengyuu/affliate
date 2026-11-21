@@ -300,6 +300,33 @@ describe("QueuePage", () => {
     );
   });
 
+  it("keeps mock-send unavailable until a scheduled job is due", async () => {
+    const user = userEvent.setup();
+    const scheduledAt = "2099-01-01T05:00:00.000Z" as IsoUtcTimestamp;
+    mockQueue(
+      [
+        makeJob({
+          status: JobStatus.QUEUED,
+          scheduled_at: scheduledAt,
+          schedule_timezone: "Asia/Ho_Chi_Minh",
+        }),
+      ],
+      [{ ...deal, status: JobStatus.QUEUED }],
+    );
+    renderDesktop();
+
+    await user.click(
+      await screen.findByRole("button", { name: /Đã lên lịch/ }),
+    );
+    expect(
+      await screen.findByText(/Đã lên lịch .* theo giờ Việt Nam/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Mô phỏng gửi MOCK" }),
+    ).toBeNull();
+    expect(tauriClient.simulateMockSend).not.toHaveBeenCalled();
+  });
+
   it("exposes keyboard-operable filters and keeps loading failures actionable", async () => {
     const user = userEvent.setup();
     mockQueue();

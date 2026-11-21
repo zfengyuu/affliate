@@ -45,6 +45,7 @@ import { tauriClient, TauriClientError } from "@/lib/tauri-client";
 
 const PAGE_SIZE = 100;
 const MAX_QUEUE_PAGES = 50;
+const MAX_SCHEDULE_TIMER_MS = 2_147_000_000;
 const SCHEDULE_TIMEZONE = "Asia/Ho_Chi_Minh" as const;
 
 type QueueFilter =
@@ -97,6 +98,12 @@ function statusFor(job: Job): QueueFilter {
     return "FAILED";
   if (job.status === "UNKNOWN_RESULT") return "UNKNOWN";
   return job.status as QueueFilter;
+}
+
+function isFutureScheduledJob(job: Job, nowMs: number) {
+  if (job.status !== "QUEUED" || !job.scheduled_at) return false;
+  const scheduledAtMs = Date.parse(job.scheduled_at);
+  return !Number.isFinite(scheduledAtMs) || scheduledAtMs > nowMs;
 }
 
 function statusLabel(status: JobStatus, scheduledAt?: string | null) {
@@ -202,6 +209,7 @@ function isPendingAction(job: Job) {
 export function QueuePage() {
   const [desktop] = useState(isDesktopWebView);
   const [data, setData] = useState<QueuePageData>({ deals: [], jobs: [] });
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(desktop);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -259,6 +267,24 @@ export function QueuePage() {
     };
   }, [desktop, retry]);
 
+  useEffect(() => {
+    const nextDueAt = data.jobs.reduce((next, job) => {
+      if (job.status !== "QUEUED" || !job.scheduled_at) return next;
+      const scheduledAtMs = Date.parse(job.scheduled_at);
+      return Number.isFinite(scheduledAtMs) && scheduledAtMs > nowMs
+        ? Math.min(next, scheduledAtMs)
+        : next;
+    }, Number.POSITIVE_INFINITY);
+    if (!Number.isFinite(nextDueAt)) return;
+
+    const delay = Math.min(
+      Math.max(1, nextDueAt - nowMs + 1),
+      MAX_SCHEDULE_TIMER_MS,
+    );
+    const timer = window.setTimeout(() => setNowMs(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [data.jobs, nowMs]);
+
   function reloadQueue() {
     setLoadError("");
     setLoading(true);
@@ -270,6 +296,9 @@ export function QueuePage() {
     [data.deals],
   );
   const selectedJob = data.jobs.find((job) => job.id === selectedJobId);
+  const selectedJobHasFutureSchedule = selectedJob
+    ? isFutureScheduledJob(selectedJob, nowMs)
+    : false;
   const selectedDeal = selectedJob
     ? dealById.get(selectedJob.deal_id)
     : undefined;
@@ -1029,6 +1058,12 @@ export function QueuePage() {
                       >
                         <SkipForward aria-hidden="true" /> Bỏ qua
                       </Button>
+                    </div>
+                  ) : selectedJobHasFutureSchedule ? (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Clock3 className="size-4" aria-hidden="true" /> Đã lên
+                      lịch {formatTime(selectedJob.scheduled_at)} theo giờ Việt
+                      Nam.
                     </div>
                   ) : selectedJob.status === "QUEUED" &&
                     selectedJob.destination_channel === "MOCK" ? (
