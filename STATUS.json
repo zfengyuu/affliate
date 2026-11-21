@@ -1395,16 +1395,16 @@
       "blocker": null
     },
     "P07-T03": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T23:14:49+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
       "evidence": [
-        "Read-only readiness/scope assessment at HEAD 7d5dea4637edb33fe82cc73a8eb2fd03b463ae4f; exact paths and offline test matrix are in TASKS.json and .openbot/reports/P07-T03.md.",
-        "P06-T06A Vera QA PASS reported on this HEAD (OpenBot reply a71987ea-5b9b-4868-9859-c25b6a5cb76e); P07-T02 remains IN_PROGRESS and requires both Linus and Vera PASS before implementation."
+        "Dependencies passed before implementation: P07-T02 DONE with Linus+Vera PASS (closure 58df8c4); P06-T06A DONE with Linus+Vera PASS (implementation 59a3fd7, closure report 00c68e9; Vera response a71987ea-5b9b-4868-9859-c25b6a5cb76e).",
+        "Approved implementation paths: tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, src-tauri/src/sidecar/tests.rs. Queue/sidecar production files and P06-T06A paths are out of scope."
       ],
-      "blocker": "Implementation is gated on P07-T02 Linus PASS and Vera PASS; P06-T06A Vera PASS is reported but its status remains IN_PROGRESS pending closure metadata."
+      "blocker": null
     },
     "P07-T04": {
       "status": "IN_PROGRESS",

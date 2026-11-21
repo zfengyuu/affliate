@@ -1706,8 +1706,8 @@
       ],
       "phase": "P07",
       "priority": "P0",
-      "status": "TODO",
-      "notes": "Read-only readiness recorded at HEAD 7d5dea4637edb33fe82cc73a8eb2fd03b463ae4f. Implementation is gated until P07-T02 passes both Linus and Vera review; P06-T06A Vera QA PASS was reported on this HEAD (OpenBot reply a71987ea-5b9b-4868-9859-c25b6a5cb76e), while P07-T02 remains IN_PROGRESS. Exact scope is tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, and src-tauri/src/sidecar/tests.rs; keep queue/sidecar production files and P06-T06A paths untouched. Use fixed clocks, temporary SQLite, mock senders, and the fake sidecar only; no live accounts, connectors, provider calls, network, credentials, or sends."
+      "status": "IN_PROGRESS",
+      "notes": "Implementation started 2026-11-21 after dependencies passed: P07-T02 DONE with Linus+Vera PASS (closure 58df8c4), and P06-T06A DONE with Linus+Vera PASS (implementation 59a3fd7, closure metadata 00c68e9; QA evidence 7d5dea4). Exact scope remains tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, and src-tauri/src/sidecar/tests.rs; keep queue/sidecar production files and P06-T06A paths untouched. Acceptance covers state reopen across all durable queue states, crash-before-ACK, ambiguous-send UNKNOWN/no retry, lease expiry/manual reconcile, concurrent no-double-claim/send, 1,000-event replay, and fake-sidecar crash/restart under backpressure. Use fixed clocks, temporary SQLite, mock senders, and the fake sidecar only; no live accounts, connectors, provider calls, network, credentials, or sends."
     },
     {
       "id": "P07-T04",
