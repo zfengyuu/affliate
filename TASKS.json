@@ -1461,8 +1461,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "TODO",
-      "notes": "Status remains TODO. Exact source scope and acceptance are metadata-only. Do not begin source implementation until P06-T06A receives both Linus and Vera PASS and is DONE; currently Linus PASS is recorded and Vera QA is pending. Reuse the typed API committed in 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; no backend/contracts/client changes. P06-T01 is sequenced after P06-T06 to avoid overlapping router and placeholder-test ownership. Mock/local fixtures only; no live account, connector, provider, or send. NULL legacy sub_id is displayed as unavailable."
+      "status": "IN_PROGRESS",
+      "notes": "Owner: GPM. Implementation authorized after P06-T06A reached DONE at HEAD 749ea36 with Linus and Vera PASS; Vera validated on shared source HEAD 7d5dea4 (OpenBot response a71987ea-5b9b-4868-9859-c25b6a5cb76e). Reuse typed API commit 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; no backend/contracts/client changes. P06-T01 is sequenced after P06-T06 to avoid overlapping router and placeholder-test ownership. Mock/local fixtures only; no live account, connector, provider, or send. NULL legacy sub_id is displayed as unavailable."
     },
     {
       "id": "P06-T07",

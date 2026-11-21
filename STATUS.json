@@ -1236,18 +1236,18 @@
       "blocker": null
     },
     "P06-T06": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T23:03:42+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
       "evidence": [
         "Metadata-only scope prepared against committed History API 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e and readiness /Users/phongvudzz/OpenBot/Shared/P06-T06-ux-readiness.md.",
         "Exact source paths: src/pages/history/index.tsx, src/pages/history/index.test.tsx, src/app/router.tsx, src/app/router.test.tsx, src/pages/page-placeholder.test.tsx.",
-        "Implementation remains gated until P06-T06A is DONE after Linus and Vera PASS; P06-T06A currently has Linus PASS and Vera QA pending.",
+        "Dependency P06-T06A is DONE at HEAD 749ea36 with Linus and Vera PASS; Vera validated the API on shared source HEAD 7d5dea4 (OpenBot response a71987ea-5b9b-4868-9859-c25b6a5cb76e).",
         "P06-T01 is sequenced after P06-T06 because both own src/app/router.tsx and src/pages/page-placeholder.test.tsx."
       ],
-      "blocker": "P06-T06A Vera QA PASS is pending; do not begin P06-T06 source implementation until P06-T06A is DONE. P06-T01 remains queued after P06-T06."
+      "blocker": null
     },
     "P06-T07": {
       "status": "DONE",
