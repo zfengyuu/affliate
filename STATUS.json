@@ -1514,9 +1514,9 @@
       "blocker": null
     },
     "P06-T06A": {
-      "status": "DONE",
-      "started_at": "2026-11-21T21:51:04+07:00",
-      "finished_at": "2026-11-21T23:03:17+07:00",
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T23:35:33+07:00",
+      "finished_at": null,
       "commit": "59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> 129/129 passed",
@@ -1539,7 +1539,8 @@
         "Current shared HEAD revalidated: Rust library 129/129, root app tests 194/194, contracts 8/8, Tauri client 18/18, cargo check, whole-project typecheck/lint/build, scoped rustfmt/Prettier and diff checks pass.",
         "Vera QA PASS on implementation/source HEAD 7d5dea4 (request 11d450f9-ee09-46db-905d-0059545378bf; response a71987ea-5b9b-4868-9859-c25b6a5cb76e); independently reran audit 6/6, Rust 129/129, contracts 8/8, client 18/18, app 195/195, cargo check, typecheck, lint, build, and formatting.",
         "Linus code review PASS (response d7e16c55-7cb0-4c86-8d48-e69b4736aa08); traceability was corrected in metadata commit bd80251.",
-        "The initial whole-project typecheck errors were fixed within approved contract/client files; no dashboard path was edited. GPM was sent the validated result for its own P06-T07 evidence."
+        "The initial whole-project typecheck errors were fixed within approved contract/client files; no dashboard path was edited. GPM was sent the validated result for its own P06-T07 evidence.",
+        "Closure scope amendment approved by Ada: TASKS.json, docs/OPENBOT_PROTOCOL.md, and .openbot/reports/check_p00_t06.py; protocol/checker validation is pending. Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08; Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e."
       ],
       "blocker": null
     }
