@@ -1296,7 +1296,9 @@
         "pnpm --filter ./packages/contracts typecheck && pnpm --filter ./packages/contracts test -> PASS 8/8",
         "pnpm --filter ./sidecar typecheck && node --test sidecar/src/transport/dispatcher.test.mjs -> PASS 8/8",
         "pnpm exec vitest run src/lib/tauri-client.test.ts -> PASS 16/16",
-        "Scoped rustfmt, ESLint, Prettier, git diff --check, pnpm --filter ./sidecar build:sidecar -> PASS; arm64 smoke passed; x64 execution unavailable without Rosetta"
+        "Scoped rustfmt, ESLint, Prettier, git diff --check, pnpm --filter ./sidecar build:sidecar -> PASS; arm64 smoke passed; x64 execution unavailable without Rosetta",
+        "pnpm test at combined HEAD ea6649f -> PASS 178/178",
+        "pnpm typecheck -> PASS; pnpm lint -> PASS; pnpm build -> PASS (chunk-size advisory)"
       ],
       "evidence": [
         "Exact implementation scope approved by Ada; metadata committed before source edits.",
@@ -1306,8 +1308,10 @@
         "Implementation and AC evidence: .openbot/reports/P06-T11.md.",
         "Full Rust library suite 125/125 and cargo check passed after approved sidecar backpressure fixture correction.",
         "Contracts 8/8, sidecar dispatcher 8/8, typed client 16/16; sidecar build and arm64 isolated-PATH HEALTH smoke passed.",
-        "Linus review pending; Vera QA follows Linus PASS. Root test/typecheck/build dashboard-only failures are unrelated P06-T02 changes documented in the report.",
-        "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); no blocker, no tests rerun."
+        "Linus PASS recorded; Vera initial PASS recorded; final combined-HEAD confirmation pending. Earlier root failures were pre-dashboard-fix results; current HEAD ea6649f passes root 178/178, typecheck, lint and build.",
+        "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); no blocker, no tests rerun.",
+        "Current combined HEAD ea6649f was rerun after P06-T02 dashboard fix: app 178/178, typecheck, lint, and build pass; earlier 173/174 and dashboard-only errors were from the pre-fix snapshot.",
+        "Vera initial PASS recorded (request f96a4525-cea9-40dc-a3bd-f2d4ef74e4c8; response ea1842a9-753d-4f67-a547-d153a4c864ac); Ada requested final current-HEAD confirmation."
       ],
       "blocker": null
     },

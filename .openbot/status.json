@@ -94,15 +94,25 @@
     {
       "command": "Scoped rustfmt, ESLint, git diff --check, pnpm --filter ./sidecar build:sidecar",
       "result": "PASS; arm64 smoke passed; x64 execution unavailable without Rosetta"
+    },
+    {
+      "command": "pnpm test (combined HEAD ea6649f)",
+      "result": "PASS 178/178"
+    },
+    {
+      "command": "pnpm typecheck && pnpm lint && pnpm build (combined HEAD ea6649f)",
+      "result": "PASS; build has chunk-size advisory"
     }
   ],
   "evidence": [
     "Exact approved scope/dependencies recorded; implementation has not started.",
     "Rust full library suite: 125/125; cargo check, scoped rustfmt, scoped ESLint and git diff check passed.",
     "Contracts 8/8, sidecar dispatcher 8/8, typed client 16/16; sidecar build/arm64 smoke passed.",
-    "Root suite has one unrelated P06-T02 dashboard failure; root typecheck/build dashboard-only errors documented in report.",
-    "Review gates pending: Linus first, then Vera QA.",
-    "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); source scope verified, no source edits or test reruns."
+    "Earlier pre-fix root results were 173/174 and dashboard-only typecheck/build failures; current combined HEAD ea6649f passes 178/178, typecheck, lint and build.",
+    "Linus PASS and Vera initial PASS are recorded; Ada requested final current-HEAD confirmation from Vera, pending.",
+    "Linus review request 93bd2f7f-b3f5-4422-9c3e-1245e3b2c711 PASS (response 5b847e7f-5756-40d1-ac12-ea2d423d3e44); source scope verified, no source edits or test reruns.",
+    "Current combined HEAD ea6649f: root suite 178/178, typecheck, lint and build pass; earlier dashboard failures are historical pre-fix results.",
+    "Initial Vera PASS is recorded; final confirmation against combined HEAD requested by Ada is pending."
   ],
   "next_task": null,
   "blocker": null
