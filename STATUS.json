@@ -1358,11 +1358,11 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T21:55:00+07:00",
       "finished_at": null,
-      "commit": "b8247db",
+      "commit": "7c44115",
       "test_results": [
-        "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 1.07s",
+        "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 1.03s",
         "corepack pnpm -r test -> 3 packages, 98/98 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 34/34",
-        "Zero-network invariant -> 8 primitives intercepted & verified fail-closed (fetch, WebSocket, EventSource, XMLHttpRequest, http, https, net, tls)",
+        "Zero-network invariant -> 10 primitives intercepted & verified fail-closed (fetch, WebSocket, EventSource, XMLHttpRequest.open, http, https, net, tls, dgram)",
         "Fixture credential scan -> 0 sensitive secrets or real credentials found in tests/fixtures/chat/"
       ],
       "evidence": [
