@@ -1,12 +1,12 @@
 use std::{collections::HashSet, fs, path::PathBuf};
 
-use sqlx::{SqlitePool, query_scalar};
+use sqlx::{query_scalar, SqlitePool};
 use uuid::Uuid;
 
 use super::{
-    ManualResolution, NewQueueJob, QueueError, QueueState, approve_pending_job, cancel_pending_job,
-    claim_next, create_pending_job, enqueue_approved_job, expire_leases, get_job,
-    mark_confirmed_failure, mark_sent, reconcile_unknown, retry_confirmed_failure,
+    approve_pending_job, cancel_pending_job, claim_next, create_pending_job, enqueue_approved_job,
+    expire_leases, get_job, mark_confirmed_failure, mark_sent, reconcile_unknown,
+    retry_confirmed_failure, skip_deal_jobs, ManualResolution, NewQueueJob, QueueError, QueueState,
 };
 
 struct TestDatabase {
@@ -237,12 +237,10 @@ async fn crash_after_provider_ack_becomes_unknown_and_is_never_resent_automatica
             current: QueueState::Unknown
         })
     ));
-    assert!(
-        claim_next(&database.pool, 41_013, 1_000)
-            .await
-            .expect("UNKNOWN is excluded from automatic claims")
-            .is_none()
-    );
+    assert!(claim_next(&database.pool, 41_013, 1_000)
+        .await
+        .expect("UNKNOWN is excluded from automatic claims")
+        .is_none());
     assert_eq!(
         get_job(&database.pool, &unknown.id).await.unwrap().attempts,
         1
@@ -263,7 +261,158 @@ async fn crash_after_provider_ack_becomes_unknown_and_is_never_resent_automatica
 }
 
 #[tokio::test]
-async fn simultaneous_workers_claim_each_queued_job_once() {
+async fn every_durable_queue_state_reopens_with_valid_lease_invariants() {
+    let states = [
+        ("job-state-pending", QueueState::PendingReview),
+        ("job-state-approved", QueueState::Approved),
+        ("job-state-queued", QueueState::Queued),
+        ("job-state-sending", QueueState::Sending),
+        ("job-state-sent", QueueState::Sent),
+        ("job-state-failed", QueueState::Failed),
+        ("job-state-unknown", QueueState::Unknown),
+        ("job-state-skipped", QueueState::Skipped),
+        ("job-state-cancelled", QueueState::Cancelled),
+    ];
+
+    for (job_id, expected_state) in states {
+        let mut database = TestDatabase::new().await;
+        create_pending_job(&database.pool, &new_job(job_id), 100_000)
+            .await
+            .expect("create state fixture");
+
+        match expected_state {
+            QueueState::PendingReview => {}
+            QueueState::Approved => {
+                approve_pending_job(&database.pool, job_id, 100_001)
+                    .await
+                    .expect("approve fixture");
+            }
+            QueueState::Queued => {
+                approve_pending_job(&database.pool, job_id, 100_001)
+                    .await
+                    .expect("approve fixture");
+                enqueue_approved_job(&database.pool, job_id, 100_002)
+                    .await
+                    .expect("enqueue fixture");
+            }
+            QueueState::Sending => {
+                approve_pending_job(&database.pool, job_id, 100_001)
+                    .await
+                    .expect("approve fixture");
+                enqueue_approved_job(&database.pool, job_id, 100_002)
+                    .await
+                    .expect("enqueue fixture");
+                claim_next(&database.pool, 100_003, 5_000)
+                    .await
+                    .expect("claim sending fixture")
+                    .expect("fixture is queued");
+            }
+            QueueState::Sent => {
+                approve_pending_job(&database.pool, job_id, 100_001)
+                    .await
+                    .expect("approve fixture");
+                enqueue_approved_job(&database.pool, job_id, 100_002)
+                    .await
+                    .expect("enqueue fixture");
+                let lease = claim_next(&database.pool, 100_003, 5_000)
+                    .await
+                    .expect("claim sent fixture")
+                    .expect("fixture is queued");
+                mark_sent(
+                    &database.pool,
+                    job_id,
+                    &lease.token,
+                    Some("mock-receipt-state-sent"),
+                    100_004,
+                )
+                .await
+                .expect("persist mock acknowledgement");
+            }
+            QueueState::Failed => {
+                approve_pending_job(&database.pool, job_id, 100_001)
+                    .await
+                    .expect("approve fixture");
+                enqueue_approved_job(&database.pool, job_id, 100_002)
+                    .await
+                    .expect("enqueue fixture");
+                let lease = claim_next(&database.pool, 100_003, 5_000)
+                    .await
+                    .expect("claim failed fixture")
+                    .expect("fixture is queued");
+                mark_confirmed_failure(
+                    &database.pool,
+                    job_id,
+                    &lease.token,
+                    "mock provider definitively rejected the send",
+                    100_004,
+                )
+                .await
+                .expect("persist definitive mock failure");
+            }
+            QueueState::Unknown => {
+                approve_pending_job(&database.pool, job_id, 100_001)
+                    .await
+                    .expect("approve fixture");
+                enqueue_approved_job(&database.pool, job_id, 100_002)
+                    .await
+                    .expect("enqueue fixture");
+                claim_next(&database.pool, 100_003, 1_000)
+                    .await
+                    .expect("claim unknown fixture")
+                    .expect("fixture is queued");
+                assert_eq!(expire_leases(&database.pool, 101_004).await.unwrap(), 1);
+            }
+            QueueState::Skipped => {
+                skip_deal_jobs(&database.pool, "deal-fixture", 100_001)
+                    .await
+                    .expect("skip pending mock job");
+            }
+            QueueState::Cancelled => {
+                cancel_pending_job(&database.pool, job_id, 100_001)
+                    .await
+                    .expect("cancel pending mock job");
+            }
+        }
+
+        database.restart().await;
+        let reopened = get_job(&database.pool, job_id)
+            .await
+            .expect("load state after reopening SQLite");
+        assert_eq!(reopened.status, expected_state, "state for {job_id}");
+
+        let lease_until_ms: Option<i64> =
+            sqlx::query_scalar("SELECT lease_until_ms FROM jobs WHERE id = ?")
+                .bind(job_id)
+                .fetch_one(&database.pool)
+                .await
+                .expect("read persisted lease deadline");
+        let lease_token: Option<String> =
+            sqlx::query_scalar("SELECT lease_token FROM jobs WHERE id = ?")
+                .bind(job_id)
+                .fetch_one(&database.pool)
+                .await
+                .expect("read persisted lease token");
+        let should_have_lease = expected_state == QueueState::Sending;
+        assert_eq!(
+            lease_until_ms.is_some(),
+            should_have_lease,
+            "deadline for {job_id}"
+        );
+        assert_eq!(
+            lease_token.is_some(),
+            should_have_lease,
+            "token for {job_id}"
+        );
+        assert_eq!(
+            reopened.lease_until.is_some(),
+            should_have_lease,
+            "decoded deadline for {job_id}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn simultaneous_workers_claim_and_record_each_mock_send_once() {
     let database = TestDatabase::new().await;
     let job_count = 24;
     for index in 0..job_count {
@@ -284,7 +433,12 @@ async fn simultaneous_workers_claim_each_queued_job_once() {
                 .await
                 .expect("worker claim should serialize safely")
             {
-                claimed.push(lease.job.id);
+                let job_id = lease.job.id.clone();
+                let external_id = format!("mock-receipt-{job_id}");
+                let sent = mark_sent(&pool, &job_id, &lease.token, Some(&external_id), 60_001)
+                    .await
+                    .expect("each mock send acknowledgement is persisted once");
+                claimed.push((job_id, sent.external_sent_message_id.unwrap()));
             }
             claimed
         }));
@@ -294,16 +448,28 @@ async fn simultaneous_workers_claim_each_queued_job_once() {
     for worker in workers {
         claimed.extend(worker.await.expect("worker task should finish"));
     }
-    let unique = claimed.iter().collect::<HashSet<_>>();
+    let unique_jobs = claimed
+        .iter()
+        .map(|(job_id, _)| job_id)
+        .collect::<HashSet<_>>();
+    let unique_receipts = claimed
+        .iter()
+        .map(|(_, receipt)| receipt)
+        .collect::<HashSet<_>>();
     assert_eq!(claimed.len(), job_count);
     assert_eq!(
-        unique.len(),
+        unique_jobs.len(),
         job_count,
         "a queue job was claimed more than once"
     );
-    let sending_count: i64 = query_scalar("SELECT COUNT(*) FROM jobs WHERE status='SENDING'")
+    assert_eq!(
+        unique_receipts.len(),
+        job_count,
+        "a mock send receipt was duplicated"
+    );
+    let sent_count: i64 = query_scalar("SELECT COUNT(*) FROM jobs WHERE status='SENT'")
         .fetch_one(&database.pool)
         .await
-        .expect("count jobs held by worker leases");
-    assert_eq!(sending_count, job_count as i64);
+        .expect("count jobs with persisted mock acknowledgements");
+    assert_eq!(sent_count, job_count as i64);
 }

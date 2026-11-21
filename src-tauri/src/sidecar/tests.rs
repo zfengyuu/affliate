@@ -3,13 +3,13 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use serde_json::json;
 use sqlx::SqlitePool;
 
-use super::{SidecarConfig, SidecarError, SidecarManager};
+use super::{SidecarConfig, SidecarError, SidecarHandle, SidecarManager};
 
 static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -55,6 +55,66 @@ fn fake_sidecar(mode: &str, restart_delay: Duration) -> SidecarManager {
     SidecarManager::spawn(config).expect("spawn local fake sidecar")
 }
 
+fn stress_fake_sidecar(restart_delay: Duration) -> SidecarManager {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/stress/fake-sidecar.mjs");
+    let mut config = SidecarConfig::new("node");
+    config.args = vec![fixture.into_os_string()];
+    config.max_pending = 2;
+    config.max_events = 1;
+    config.request_timeout = Duration::from_secs(3);
+    config.heartbeat_interval = Duration::from_secs(60);
+    config.restart_delay = restart_delay;
+    config.stop_timeout = Duration::from_millis(250);
+    SidecarManager::spawn(config).expect("spawn deterministic P07-T03 fake sidecar")
+}
+
+fn wait_for_pending(handle: &SidecarHandle, expected: usize) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let session = handle
+            .shared
+            .current
+            .lock()
+            .expect("lock active sidecar session")
+            .clone()
+            .expect("sidecar session is active");
+        let actual = session.pending.lock().expect("lock pending RPC map").len();
+        if actual == expected {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "pending RPC count did not reach {expected}; got {actual}"
+        );
+        thread::yield_now();
+    }
+}
+
+fn wait_for_healthy_generation(handle: &SidecarHandle, previous: u64) -> u64 {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let generation = handle.shared.generation.load(Ordering::Acquire);
+        if generation > previous
+            && handle
+                .request(
+                    "HEALTH",
+                    None,
+                    None,
+                    json!({}),
+                    Some(Duration::from_millis(250)),
+                )
+                .is_ok()
+        {
+            return generation;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "sidecar did not recover after generation {previous}"
+        );
+        thread::yield_now();
+    }
+}
+
 #[test]
 fn correlates_fifty_concurrent_requests_and_heartbeat() {
     let manager = fake_sidecar("normal", Duration::from_millis(20));
@@ -96,15 +156,7 @@ fn correlates_fifty_concurrent_requests_and_heartbeat() {
 
 #[test]
 fn request_queue_refuses_excess_work_with_backpressure() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sidecar/src/transport/test-fixtures/fake-sidecar.mjs");
-    let mut config = SidecarConfig::new("node");
-    config.args = vec![fixture.into_os_string(), "normal".into()];
-    config.max_pending = 2;
-    config.max_events = 1;
-    config.request_timeout = Duration::from_secs(2);
-    config.heartbeat_interval = Duration::from_secs(60);
-    let manager = SidecarManager::spawn(config).expect("spawn test sidecar");
+    let manager = stress_fake_sidecar(Duration::from_millis(10));
     let handle = manager.handle();
     let first_handle = handle.clone();
     let first = thread::spawn(move || {
@@ -112,11 +164,11 @@ fn request_queue_refuses_excess_work_with_backpressure() {
             "SEND_MESSAGE",
             Some("test-account"),
             Some("MOCK"),
-            json!({"delayMs": 300}),
+            json!({"holdUntilHealth": true}),
             Some(Duration::from_secs(2)),
         )
     });
-    thread::sleep(Duration::from_millis(50));
+    wait_for_pending(&handle, 1);
     let second = handle.request(
         "SEND_MESSAGE",
         Some("test-account"),
@@ -125,6 +177,16 @@ fn request_queue_refuses_excess_work_with_backpressure() {
         Some(Duration::from_secs(2)),
     );
     assert!(matches!(second, Err(SidecarError::Backpressure)));
+    let health = handle
+        .request(
+            "HEALTH",
+            None,
+            None,
+            json!({}),
+            Some(Duration::from_secs(2)),
+        )
+        .expect("reserved liveness slot releases the held mock request");
+    assert!(health.ok);
     assert!(first.join().unwrap().is_ok());
     manager.stop().expect("stop test sidecar");
 }
@@ -197,6 +259,38 @@ fn crash_restarts_child_without_replaying_side_effect_request() {
 }
 
 #[test]
+fn repeated_fake_sidecar_crashes_restart_once_without_replaying_requests() {
+    let manager = stress_fake_sidecar(Duration::from_millis(10));
+    let handle = manager.handle();
+
+    for attempt in 0..3 {
+        let previous_generation = handle.shared.generation.load(Ordering::Acquire);
+        let error = handle
+            .request(
+                "SEND_MESSAGE",
+                Some("acct-test"),
+                Some("MOCK"),
+                json!({"crash": true, "fixtureAttempt": attempt}),
+                Some(Duration::from_secs(2)),
+            )
+            .expect_err("a fake child crash leaves the single request ambiguous");
+        assert!(matches!(
+            error,
+            SidecarError::Unavailable | SidecarError::Timeout
+        ));
+
+        let recovered_generation = wait_for_healthy_generation(&handle, previous_generation);
+        assert_eq!(
+            recovered_generation,
+            previous_generation + 1,
+            "supervisor must restart once and must not replay the ambiguous request"
+        );
+    }
+
+    manager.stop().expect("stop and reap the final fake child");
+}
+
+#[test]
 fn queued_database_job_survives_sidecar_restart() {
     tauri::async_runtime::block_on(async {
         let directory = TemporaryDirectory::new("sidecar-db");
@@ -263,7 +357,7 @@ async fn insert_queued_job(database: &SqlitePool) {
 #[test]
 fn rust_protocol_correlates_responses_caps_frames_and_blocks_secrets() {
     use super::protocol::{
-        ProtocolError, RpcRequest, SidecarMessage, contains_secret_field, decode_message,
+        contains_secret_field, decode_message, ProtocolError, RpcRequest, SidecarMessage,
     };
 
     let request = RpcRequest::new("HEALTH", None, None, json!({}));
