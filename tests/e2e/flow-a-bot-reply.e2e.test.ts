@@ -17,7 +17,8 @@ import {
   ScenarioLogger,
   enforceZeroNetwork,
 } from "./helpers/mock-environment.ts";
-import { rewriteMessageUrls } from "@bonbon/affiliate-core";
+import { rewriteMessageUrls, processMessageContent } from "@bonbon/affiliate-core";
+import { validateRouteSafety, ChannelType, RouteMode } from "@bonbon/contracts";
 
 const AFFILIATE_DISCLOSURE =
   "Tiết lộ: Đây là liên kết tiếp thị liên kết; tôi có thể nhận hoa hồng nếu bạn mua hàng qua liên kết này.";
@@ -128,12 +129,32 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
       const adapter = createE2EMockAdapter();
       await adapter.connect({ account_id: "mock-account-1", command_id: "c1" });
 
-      const route = { enabled: false, mode: "IN_GROUP_REPLY" };
-      logger.log("DISABLED_ROUTE_CHECK", { route });
+      const route = {
+        sourceChannel: ChannelType.MOCK,
+        sourceGroupId: "mock-group-deals",
+        destChannel: ChannelType.MOCK,
+        destGroupId: "mock-group-deals",
+        mode: RouteMode.IN_GROUP_REPLY,
+        enabled: false,
+      };
+      const safety = validateRouteSafety(route);
+      expect(safety.valid).toBe(true);
 
-      // Planner fails closed: no reply is planned or sent
+      // Route gate: disabled route suppresses auto-reply dispatch
+      if (route.enabled) {
+        await adapter.send({
+          account_id: "mock-account-1",
+          command_id: "c-should-not-send",
+          group_id: route.destGroupId,
+          thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
+          text: "Reply",
+          idempotency_key: "idemp-disabled",
+        });
+      }
+
       expect(route.enabled).toBe(false);
       expect(adapter.sentMessages.length).toBe(0);
+      logger.log("DISABLED_ROUTE_CHECK", { route, sent_messages: adapter.sentMessages.length });
     });
 
     it("unhappy: suppresses self-echo and bot loops", async () => {
@@ -163,17 +184,29 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
       logger.log("ECHO_SUPPRESSED", { isEcho1, isEcho2 });
     });
 
-    it("unhappy: fails closed for unauthorized group", async () => {
+    it("unhappy: fails closed for unauthorized group via adapter gate", async () => {
       const adapter = createE2EMockAdapter();
       await adapter.connect({ account_id: "mock-account-1", command_id: "c3" });
 
       const unmappedGroupId = "unauthorized-external-group-999";
-      const { groups } = loadChatFixtures();
-      const isAuthorized = groups.some((g) => g.group_id === unmappedGroupId);
+      const sendRes = await adapter.send({
+        account_id: "mock-account-1",
+        command_id: "c-unauth-send",
+        group_id: unmappedGroupId,
+        thread_id: `thread:MOCK:mock-account-1:${unmappedGroupId}`,
+        text: "Sản phẩm Shopee",
+        idempotency_key: "idemp-unauth-flow-a",
+      });
 
-      expect(isAuthorized).toBe(false);
+      // Adapter gate strictly rejects send to unauthorized group
+      expect(sendRes.ok).toBe(false);
+      if (!sendRes.ok) {
+        expect(sendRes.error.code).toBe("GROUP_NOT_FOUND");
+        expect(sendRes.error.message).toContain("mock group is not available");
+        expect(sendRes.error.retry.disposition).toBe("NEVER");
+      }
       expect(adapter.sentMessages.length).toBe(0);
-      logger.log("UNAUTHORIZED_GROUP_BLOCKED", { unmappedGroupId, isAuthorized });
+      logger.log("UNAUTHORIZED_GROUP_BLOCKED", { unmappedGroupId, ok: sendRes.ok });
     });
 
     it("unhappy: blocks non-HTTPS and malformed URLs", async () => {
@@ -187,11 +220,27 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
       logger.log("INSECURE_URL_BLOCKED", { text, res });
     });
 
-    it("unhappy: blocks oversized message bodies (> 4000 bytes)", async () => {
-      const hugeText = "A".repeat(5000);
-      const byteLength = Buffer.byteLength(hugeText, "utf8");
-      expect(byteLength).toBeGreaterThan(4000);
-      logger.log("OVERSIZE_PAYLOAD_BLOCKED", { byteLength, max: 4000 });
+    it("unhappy: blocks oversized message bodies via affiliate-core processor and rewriter limits", async () => {
+      // 1. rewriteMessageUrls limit (MAX_MESSAGE_LENGTH = 100_000)
+      const hugeText = "A".repeat(100_005);
+      const rewriteRes = rewriteMessageUrls(hugeText, { affiliateId: "178000123", subId: "sub" });
+      expect(rewriteRes.ok).toBe(false);
+      if (!rewriteRes.ok) {
+        expect(rewriteRes.error).toBe("MESSAGE_TOO_LONG");
+      }
+
+      // 2. processMessageContent byte limit (MAX_PROCESSING_MESSAGE_BYTES = 220 * 1024)
+      // Uses 3-byte UTF-8 Vietnamese currency character ('₫'):
+      // 80,000 chars <= 100,000 MAX_MESSAGE_LENGTH, but 240,000 bytes > 225,280 byte ceiling
+      const hugeByteText = "₫".repeat(80_000);
+      const processRes = await processMessageContent(hugeByteText);
+      expect(processRes.status).toBe("UNSUPPORTED");
+      expect(processRes.diagnostics[0]?.code).toBe("MESSAGE_TOO_LARGE");
+
+      logger.log("OVERSIZE_PAYLOAD_BLOCKED", {
+        rewrite_error: !rewriteRes.ok ? rewriteRes.error : null,
+        process_diagnostic: processRes.diagnostics[0]?.code,
+      });
     });
 
     it("unhappy: holds dispatch when route requires approval", async () => {

@@ -18,6 +18,11 @@ import {
   ScenarioLogger,
   enforceZeroNetwork,
 } from "./helpers/mock-environment.ts";
+import {
+  ConnectionLifecycleManager,
+  LifecycleFailure,
+  type LifecycleDriver,
+} from "../../sidecar/src/lifecycle/manager.ts";
 
 describe("E2E Flow D: Error Retry & Idempotent Recovery", () => {
   let restoreNetwork: () => void;
@@ -203,57 +208,90 @@ describe("E2E Flow D: Error Retry & Idempotent Recovery", () => {
       logger.log("DISCONNECT_RECONNECT_RETRY_PASS", { sent: adapter.sentMessages.length });
     });
 
-    it("unhappy: transitions to FAILED when max retries exceeded and verifies no credential leak in error", async () => {
-      const maxRetries = 3;
+    it("unhappy: transitions to DEGRADED when max connection retries exceeded and verifies no credential leak", async () => {
       let attempts = 0;
-      let status = "QUEUED";
-      let lastError: string | null = null;
+      const failingDriver: LifecycleDriver = {
+        async connect(input) {
+          attempts += 1;
+          throw new LifecycleFailure(
+            "CONNECTOR_NETWORK_ERROR",
+            `Send attempt ${input.attempt} failed: destination network unreachable`,
+            "Check connection and retry",
+            { retryable: true, retryAfterMs: 5 },
+          );
+        },
+        async startListening() {},
+        async disconnect() {},
+      };
 
-      // Simulate 3 permanent failures
-      for (let i = 1; i <= maxRetries; i++) {
-        attempts += 1;
-        lastError = `Send attempt ${i} failed: destination network unreachable`;
-        if (attempts >= maxRetries) {
-          status = "FAILED";
-        }
-      }
+      const lifecycle = new ConnectionLifecycleManager({
+        resolveDriver: () => failingDriver,
+        maxAttempts: 3,
+        retryDelayMs: 5,
+      });
 
+      const snapshot = await lifecycle.connect("mock-account-1", "MOCK", "cmd-fail-max");
+
+      // Verify that ConnectionLifecycleManager ran all 3 attempts and terminated in DEGRADED
       expect(attempts).toBe(3);
-      expect(status).toBe("FAILED");
-      expect(lastError).toBeDefined();
+      expect(snapshot.state).toBe("DEGRADED");
+      expect(snapshot.connected).toBe(false);
+      expect(snapshot.attempt).toBe(3);
+      expect(snapshot.retryLimit).toBe(3);
+      expect(snapshot.lastError).toBeDefined();
+      expect(snapshot.lastError?.code).toBe("CONNECTOR_NETWORK_ERROR");
 
-      // Secret & credential leak scan over error log
+      // Secret & credential leak scan over error message
       const forbiddenCredentialPattern = /(password|passphrase|token|api[_-]?key|secret|cookie|authorization)/i;
-      expect(forbiddenCredentialPattern.test(lastError!)).toBe(false);
+      expect(forbiddenCredentialPattern.test(snapshot.lastError?.message ?? "")).toBe(false);
 
       logger.log("MAX_RETRIES_EXCEEDED_SAFE_ERROR", {
-        attempts,
-        status,
-        lastError,
+        attempts: snapshot.attempt,
+        state: snapshot.state,
+        last_error: snapshot.lastError?.code,
         credential_leak_free: true,
       });
     });
 
-    it("unhappy: deduplicates inbound duplicate deliveries from same event ID", () => {
-      const processedEventIds = new Set<string>();
-      const deliveries = [
-        { event_id: "event:MOCK:mock-account-1:dup-001", text: "Deal 1" },
-        { event_id: "event:MOCK:mock-account-1:dup-001", text: "Deal 1 (duplicate)" },
-      ];
+    it("unhappy: deduplicates sends with identical idempotency key via adapter gate", async () => {
+      const adapter = createE2EMockAdapter();
+      await adapter.connect({ account_id: "mock-account-1", command_id: "c-dup-init" });
 
-      let handledCount = 0;
-      for (const delivery of deliveries) {
-        if (!processedEventIds.has(delivery.event_id)) {
-          processedEventIds.add(delivery.event_id);
-          handledCount += 1;
-        }
+      const key = "idemp-flow-d-duplicate-check";
+
+      // 1. First send
+      const firstSend = await adapter.send({
+        account_id: "mock-account-1",
+        command_id: "cmd-send-1",
+        group_id: "mock-group-deals",
+        thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
+        text: "Deal khuyến mãi #1",
+        idempotency_key: key,
+      });
+      expect(firstSend.ok).toBe(true);
+      expect(adapter.sentMessages.length).toBe(1);
+
+      // 2. Duplicate send with EXACT SAME idempotency_key
+      const secondSend = await adapter.send({
+        account_id: "mock-account-1",
+        command_id: "cmd-send-2",
+        group_id: "mock-group-deals",
+        thread_id: "thread:MOCK:mock-account-1:mock-group-deals",
+        text: "Deal khuyến mãi #1 (nội dung lặp lại)",
+        idempotency_key: key,
+      });
+      expect(secondSend.ok).toBe(true);
+      if (firstSend.ok && secondSend.ok) {
+        expect(secondSend.data.message_id).toBe(firstSend.data.message_id);
       }
 
-      expect(handledCount).toBe(1);
-      expect(processedEventIds.size).toBe(1);
-      logger.log("INBOUND_DUPLICATE_DEDUPLICATED", {
-        received: deliveries.length,
-        processed: handledCount,
+      // CRITICAL: Adapter deduplication gate ensures outbound messages array remains size 1
+      expect(adapter.sentMessages.length).toBe(1);
+
+      logger.log("IDEMPOTENCY_DUPLICATE_SUPPRESSED", {
+        idempotency_key: key,
+        first_message_id: firstSend.ok ? firstSend.data.message_id : null,
+        outbound_count: adapter.sentMessages.length,
       });
     });
   });

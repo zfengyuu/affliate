@@ -17,7 +17,7 @@ This directory documents the four end-to-end offline mock flows implemented for 
 
 ## Safety & Offline Verification Guarantee
 
-1. **Zero Network Calls:** Tests enforce an active runtime guard (`enforceZeroNetwork`) that intercepts and throws on any attempted `fetch` or HTTP network call.
+1. **Zero Network Calls:** Tests enforce an active runtime guard (`enforceZeroNetwork`) that intercepts and throws on any attempted `fetch`, `WebSocket`, `XMLHttpRequest`, `node:http`, `node:https`, or `node:net` socket/connection calls.
 2. **Zero Credentials:** Fixtures (`tests/fixtures/chat/`) contain only synthetic identifiers (`mock-account-1`, `mock-group-deals`, `user-kai`). No real cookies, tokens, passwords, API keys, or session tokens exist or are accepted.
 3. **Deterministic Artifacts:** Every execution writes timestamped, reproducible execution logs and a machine-readable summary to [`artifacts/e2e-summary.json`](./artifacts/e2e-summary.json).
 

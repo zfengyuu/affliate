@@ -63,8 +63,8 @@ Upon approval, `tauriClient.approveDeal({ id, allow_publish: true })` transition
 |---|---|---|---|
 | **Skip Deal & Undo** | User clicks "Bỏ qua" | Deal transitions to `SKIPPED`; removed from active review. User clicks "Hoàn tác bỏ qua" to restore it back to review | `flow-b-cross-group-review.e2e.test.tsx` |
 | **Future Scheduled Job** | Job has future `scheduled_at` | "Mô phỏng gửi MOCK" action is suppressed/hidden, preventing premature send before scheduled due time | `flow-b-cross-group-review.e2e.test.tsx` |
-| **Unauthorized Source** | Inbound deal from unpermitted group | Fail-closed: republish planner returns `Blocked`; no job created | `flow-b-cross-group-review.e2e.test.tsx` |
-| **Same-Group Destination** | Source Group == Destination Group | Rejected with `SAME_GROUP_ENDPOINT`; prevents accidental in-place spam | `flow-b-cross-group-review.e2e.test.tsx` |
+| **Unauthorized Source** | Inbound deal from unpermitted group | Fail-closed: contract route validator rejects with `ROUTE_GROUP_REQUIRED` and adapter send fails with `GROUP_NOT_FOUND` | `flow-b-cross-group-review.e2e.test.tsx` |
+| **Same-Group Destination** | Source Group == Destination Group | Rejected by contract route safety validator with `ROUTE_CYCLE` error; prevents accidental in-place spam | `flow-b-cross-group-review.e2e.test.tsx` |
 
 ---
 

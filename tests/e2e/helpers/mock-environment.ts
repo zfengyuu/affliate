@@ -7,6 +7,9 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
 import { MockChannelAdapter } from "../../../sidecar/src/adapters/mock/mock-adapter.ts";
 import type {
   MockGroupFixture,
@@ -142,10 +145,83 @@ export function createSampleJob(deal: Deal, overrides: Partial<Job> = {}): Job {
 /** Guard that throws if any network call is attempted during offline test */
 export function enforceZeroNetwork(): () => void {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = () => {
-    throw new Error("ILLEGAL_NETWORK_ACCESS: Offline E2E mock tests must not make network requests.");
+  const originalHttpRequest = http.request;
+  const originalHttpGet = http.get;
+  const originalHttpsRequest = https.request;
+  const originalHttpsGet = https.get;
+  const originalNetConnect = net.connect;
+  const originalNetCreateConnection = net.createConnection;
+  const originalSocketConnect = net.Socket.prototype.connect;
+  const originalWebSocket = globalThis.WebSocket;
+  const originalXHR = globalThis.XMLHttpRequest;
+
+  const throwIllegalNetwork = (method: string): never => {
+    throw new Error(
+      `ILLEGAL_NETWORK_ACCESS[${method}]: Offline E2E mock tests must not make network requests.`
+    );
   };
+
+  globalThis.fetch = (() => throwIllegalNetwork("fetch")) as typeof globalThis.fetch;
+
+  if (typeof globalThis.WebSocket !== "undefined") {
+    // @ts-expect-error Mocking WebSocket constructor
+    globalThis.WebSocket = function () {
+      throwIllegalNetwork("WebSocket");
+    };
+  }
+
+  if (typeof globalThis.XMLHttpRequest !== "undefined") {
+    const originalOpen = globalThis.XMLHttpRequest.prototype.open;
+    globalThis.XMLHttpRequest.prototype.open = function () {
+      throwIllegalNetwork("XMLHttpRequest");
+    };
+  }
+
+  // @ts-expect-error Monkey patching http.request
+  http.request = function () {
+    throwIllegalNetwork("http.request");
+  };
+  // @ts-expect-error Monkey patching http.get
+  http.get = function () {
+    throwIllegalNetwork("http.get");
+  };
+
+  // @ts-expect-error Monkey patching https.request
+  https.request = function () {
+    throwIllegalNetwork("https.request");
+  };
+  // @ts-expect-error Monkey patching https.get
+  https.get = function () {
+    throwIllegalNetwork("https.get");
+  };
+
+  // @ts-expect-error Monkey patching net.connect
+  net.connect = function () {
+    throwIllegalNetwork("net.connect");
+  };
+  // @ts-expect-error Monkey patching net.createConnection
+  net.createConnection = function () {
+    throwIllegalNetwork("net.createConnection");
+  };
+  // @ts-expect-error Monkey patching Socket.prototype.connect
+  net.Socket.prototype.connect = function () {
+    throwIllegalNetwork("net.Socket.connect");
+  };
+
   return () => {
     globalThis.fetch = originalFetch;
+    if (typeof globalThis.WebSocket !== "undefined") {
+      globalThis.WebSocket = originalWebSocket;
+    }
+    if (typeof globalThis.XMLHttpRequest !== "undefined") {
+      globalThis.XMLHttpRequest = originalXHR;
+    }
+    http.request = originalHttpRequest;
+    http.get = originalHttpGet;
+    https.request = originalHttpsRequest;
+    https.get = originalHttpsGet;
+    net.connect = originalNetConnect;
+    net.createConnection = originalNetCreateConnection;
+    net.Socket.prototype.connect = originalSocketConnect;
   };
 }

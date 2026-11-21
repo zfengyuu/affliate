@@ -10,6 +10,9 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
 import {
   createE2EMockAdapter,
   loadChatFixtures,
@@ -183,5 +186,22 @@ describe("E2E Comprehensive Multi-Flow Suite", () => {
 
     // Write final summary artifact
     writeFileSync(resolve(artifactsDir, "e2e-summary.json"), JSON.stringify(summary, null, 2), "utf8");
+  });
+
+  it("enforces zero-network invariant: blocks fetch, http, https, and net sockets", async () => {
+    // 1. globalThis.fetch
+    expect(() => globalThis.fetch("https://shopee.vn")).toThrow(/ILLEGAL_NETWORK_ACCESS\[fetch\]/);
+
+    // 2. node:http
+    expect(() => http.get("http://127.0.0.1:8080")).toThrow(/ILLEGAL_NETWORK_ACCESS\[http\.get\]/);
+    expect(() => http.request({ host: "localhost" })).toThrow(/ILLEGAL_NETWORK_ACCESS\[http\.request\]/);
+
+    // 3. node:https
+    expect(() => https.get("https://127.0.0.1:8443")).toThrow(/ILLEGAL_NETWORK_ACCESS\[https\.get\]/);
+    expect(() => https.request({ host: "localhost" })).toThrow(/ILLEGAL_NETWORK_ACCESS\[https\.request\]/);
+
+    // 4. node:net
+    expect(() => net.connect({ port: 8080 })).toThrow(/ILLEGAL_NETWORK_ACCESS\[net\.connect\]/);
+    expect(() => net.createConnection({ port: 8080 })).toThrow(/ILLEGAL_NETWORK_ACCESS\[net\.createConnection\]/);
   });
 });

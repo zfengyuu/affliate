@@ -81,9 +81,9 @@ The mock channel adapter delivers the message to `mock-group-deals`. The outboun
 | **Disabled Route** | `enabled: false` on route rule | Planner returns Ignored; 0 outbound messages | `flow-a-bot-reply.e2e.test.ts` |
 | **Self-Echo Loop** | `is_from_self: true` or own `account_id` | Echo suppression drops message; no recursive loop | `flow-a-bot-reply.e2e.test.ts` |
 | **Bot Sender Loop** | `sender_is_bot: true` | Suppressed; bots cannot trigger automated bot replies | `flow-a-bot-reply.e2e.test.ts` |
-| **Unauthorized Group** | Unmapped external group ID | Fails closed; no outbound message generated | `flow-a-bot-reply.e2e.test.ts` |
+| **Unauthorized Group** | Unmapped external group ID | Rejected by adapter gate with `GROUP_NOT_FOUND` (disposition `NEVER`); 0 outbound messages | `flow-a-bot-reply.e2e.test.ts` |
 | **Insecure HTTP URL** | `http://insecure-shopee.vn/...` | Rejected from affiliate conversion; left unchanged | `flow-a-bot-reply.e2e.test.ts` |
-| **Oversized Payload** | Text body > 4,000 bytes | Blocked by byte limit boundary guard | `flow-a-bot-reply.e2e.test.ts` |
+| **Oversized Payload** | Length > 100,000 chars or > 220KB UTF-8 | Blocked by rewriter and message processor limit boundaries (`MESSAGE_TOO_LONG` / `MESSAGE_TOO_LARGE`) | `flow-a-bot-reply.e2e.test.ts` |
 | **Approval-Required** | `require_approval: true` | Held in `PendingApproval`; sends only after approval | `flow-a-bot-reply.e2e.test.ts` |
 
 ---

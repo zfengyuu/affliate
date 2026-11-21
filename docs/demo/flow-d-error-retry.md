@@ -61,8 +61,8 @@ Attempt 2 uses the exact same `idempotency_key: "idemp-key-retry-001"`. The adap
 |---|---|---|---|
 | **Ambiguous Result** | `AMBIGUOUS_AFTER_ACCEPT` fault | Error disposition `UNKNOWN_OUTCOME`. Automated blind retry with a new key is BLOCKED. Same-key reconcile deduplicates and returns original message ID without second send | `flow-d-error-retry.e2e.test.ts` |
 | **Disconnect Prior to Dispatch** | Adapter disconnected | Disposition `NEVER`; 0 sent. Reconnecting adapter allows clean retry | `flow-d-error-retry.e2e.test.ts` |
-| **Max Retries Exceeded** | 3 consecutive failures | Job transitions to `FAILED`. Audit trail records failure while proving zero credentials, tokens, or secrets are leaked | `flow-d-error-retry.e2e.test.ts` |
-| **Inbound Duplicate Delivery** | `DUPLICATE_EVENT` scenario | Duplicate inbound deliveries with identical event IDs are deduplicated; processed exactly once | `flow-d-error-retry.e2e.test.ts` |
+| **Max Retries Exceeded** | 3 consecutive failures | Connection manager transitions to `DEGRADED` via `ConnectionLifecycleManager`. Audit trail records failure while proving zero credentials, tokens, or secrets are leaked | `flow-d-error-retry.e2e.test.ts` |
+| **Idempotency Duplicate Suppression** | Duplicate send with same idempotency key | Adapter idempotency gate returns existing message ACK; outbound message array remains strictly size 1 | `flow-d-error-retry.e2e.test.ts` |
 
 ---
 

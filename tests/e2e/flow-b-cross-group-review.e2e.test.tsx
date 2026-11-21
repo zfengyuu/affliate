@@ -18,6 +18,8 @@ import {
   AttributionStatus,
   ChannelType,
   JobStatus,
+  RouteMode,
+  validateRouteSafety,
   type Deal,
   type IsoUtcTimestamp,
   type Job,
@@ -296,31 +298,69 @@ describe("E2E Flow B: Cross-Group Review Mode & Queue UI", () => {
       logger.log("FUTURE_SCHEDULE_LOCKED", { scheduled_at: futureTime });
     });
 
-    it("unhappy: rejects republish plan when source group is unauthorized", async () => {
-      const unauthorizedSource = {
-        route_id: "route-invalid",
-        source_group_id: "unauthorized-group-01",
-        destination_group_id: "mock-group-team",
-      };
+    it("unhappy: rejects republish plan when source group is unauthorized via contract and adapter gates", async () => {
+      // 1. Contract route validation gate: empty / unmapped source group is rejected
+      const contractCheck = validateRouteSafety({
+        sourceChannel: ChannelType.MOCK,
+        sourceGroupId: "",
+        destChannel: ChannelType.MOCK,
+        destGroupId: "mock-group-support",
+        mode: RouteMode.CROSS_GROUP_REPUBLISH,
+      });
+      expect(contractCheck.valid).toBe(false);
+      expect(contractCheck.error).toContain("ROUTE_GROUP_REQUIRED");
 
-      const hasSourcePermission = false;
-      const planOutcome = hasSourcePermission ? "PendingReview" : "Blocked";
+      // 2. Adapter gate: send to unauthorized destination group is rejected
+      const adapter = createE2EMockAdapter();
+      await adapter.connect({ account_id: "mock-account-1", command_id: "c-conn-flow-b" });
+      const sendRes = await adapter.send({
+        account_id: "mock-account-1",
+        command_id: "c-unauth-b",
+        group_id: "unauthorized-external-group-999",
+        thread_id: "thread:MOCK:mock-account-1:unauthorized-external-group-999",
+        text: "Tin đăng lại",
+        idempotency_key: "idemp-unauth-b",
+      });
+      expect(sendRes.ok).toBe(false);
+      if (!sendRes.ok) {
+        expect(sendRes.error.code).toBe("GROUP_NOT_FOUND");
+        expect(sendRes.error.message).toContain("mock group is not available");
+      }
+      expect(adapter.sentMessages.length).toBe(0);
 
-      expect(planOutcome).toBe("Blocked");
-      logger.log("UNAUTHORIZED_SOURCE_BLOCKED", { unauthorizedSource, planOutcome });
+      logger.log("UNAUTHORIZED_SOURCE_BLOCKED", {
+        contract_valid: contractCheck.valid,
+        adapter_ok: sendRes.ok,
+      });
     });
 
-    it("unhappy: rejects republish plan when destination is identical to source", async () => {
-      const sameGroupRoute = {
-        source_group_id: "mock-group-deals",
-        destination_group_id: "mock-group-deals",
-      };
+    it("unhappy: rejects republish plan when destination is identical to source via contract cycle prevention", async () => {
+      // Contract safety gate: prevents illegal cycle when source and destination match in CROSS_GROUP_REPUBLISH mode
+      const cycleCheck = validateRouteSafety({
+        sourceChannel: ChannelType.MOCK,
+        sourceGroupId: "mock-group-deals",
+        destChannel: ChannelType.MOCK,
+        destGroupId: "mock-group-deals",
+        mode: RouteMode.CROSS_GROUP_REPUBLISH,
+      });
 
-      const isSameGroup = sameGroupRoute.source_group_id === sameGroupRoute.destination_group_id;
-      const valid = !isSameGroup;
+      expect(cycleCheck.valid).toBe(false);
+      expect(cycleCheck.error).toContain("ROUTE_CYCLE");
 
-      expect(valid).toBe(false);
-      logger.log("SAME_GROUP_REPUBLISH_REJECTED", { sameGroupRoute, isSameGroup });
+      // Distinct endpoints pass validation
+      const validCheck = validateRouteSafety({
+        sourceChannel: ChannelType.MOCK,
+        sourceGroupId: "mock-group-deals",
+        destChannel: ChannelType.MOCK,
+        destGroupId: "mock-group-support",
+        mode: RouteMode.CROSS_GROUP_REPUBLISH,
+      });
+      expect(validCheck.valid).toBe(true);
+
+      logger.log("SAME_GROUP_REPUBLISH_REJECTED", {
+        cycle_error: cycleCheck.error,
+        valid_passed: validCheck.valid,
+      });
     });
   });
 });
