@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-21T21:55:00+07:00",
   "finished_at": null,
-  "commit": "b8247db",
+  "commit": "b41a452",
   "acceptance": [
     {
       "criterion": "Four offline mock flows (group bot reply, cross-group review, message converter, error retry) pass with deterministic logs/artifacts",
