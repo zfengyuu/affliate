@@ -1303,12 +1303,16 @@
       "deps": [
         "P02-T05",
         "P04-T05",
-        "P05-T06"
+        "P05-T06",
+        "P06-T05"
       ],
       "goal": "Cards configured/connected/listening/converting/sending distinct, last heartbeat, recent activity, quick test.",
       "files": [
         "src/pages/dashboard/",
-        "src/components/dashboard/"
+        "src/components/dashboard/",
+        "src/app/router.tsx",
+        "src/app/router.test.tsx",
+        "src/pages/page-placeholder.test.tsx"
       ],
       "acceptance": [
         "Live health from local store",
@@ -1321,8 +1325,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "Owner: GPM App Developer. Dependencies P02-T05, P04-T05, P05-T06, and P06-T05 verified DONE. Approved scope: src/pages/dashboard/, src/components/dashboard/, plus src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx only for dashboard route registration/coverage. Use local typed APIs and mocks; no live connector, account, provider metrics, or send."
     },
     {
       "id": "P06-T03",

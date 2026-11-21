@@ -1149,12 +1149,16 @@
       "blocker": null
     },
     "P06-T02": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-21T21:01:11+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Dependencies P02-T05, P04-T05, P05-T06, and P06-T05 verified DONE.",
+        "Ada approved scope: src/pages/dashboard/, src/components/dashboard/, plus dashboard-only route wiring/coverage in src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx. Scope/status commit must precede source edits.",
+        "Readiness reference: /Users/phongvudzz/OpenBot/Shared/P06-T01-T02-comparison-readiness.md. Local typed APIs only; no live connector/account/metrics/send."
+      ],
       "blocker": null
     },
     "P06-T03": {
