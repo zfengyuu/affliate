@@ -5,7 +5,7 @@
   "status": "DONE",
   "started_at": "2026-11-21T23:35:33+07:00",
   "finished_at": "2026-11-21T23:46:32+07:00",
-  "commit": "59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e",
+  "commit": "daf728e4a2e0ce18831de7db1209514b7e8e64cb",
   "acceptance": [
     {
       "criterion": "Typed account/route-safe History API filters, pagination, count, timeline, and export are implemented.",
@@ -50,7 +50,8 @@
     "Implementation commit 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e.",
     "Scope metadata commit f434ef738cc3f64f34a2f5df82e6d5917015cc3b.",
     "Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08; Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e.",
-    "Next task: P06-T06. P07-T04 remains recorded DONE in project-wide status and task board."
+    "Next task: P06-T06. P07-T04 remains recorded DONE in project-wide status and task board.",
+    "Closure commit daf728e4a2e0ce18831de7db1209514b7e8e64cb; implementation 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; scope metadata f434ef738cc3f64f34a2f5df82e6d5917015cc3b."
   ],
   "next_task": "P06-T06",
   "blocker": null

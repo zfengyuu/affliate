@@ -1528,7 +1528,7 @@
       "status": "DONE",
       "started_at": "2026-11-21T23:35:33+07:00",
       "finished_at": "2026-11-21T23:46:32+07:00",
-      "commit": "59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e",
+      "commit": "daf728e4a2e0ce18831de7db1209514b7e8e64cb",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> 129/129 passed",
         "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
@@ -1555,7 +1555,8 @@
         "The initial whole-project typecheck errors were fixed within approved contract/client files; no dashboard path was edited. GPM was sent the validated result for its own P06-T07 evidence.",
         "Closure scope amendment approved by Ada: TASKS.json, docs/OPENBOT_PROTOCOL.md, and .openbot/reports/check_p00_t06.py; protocol/checker validation passed. Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08; Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e.",
         "Closure scope metadata commit f434ef738cc3f64f34a2f5df82e6d5917015cc3b approved TASKS.json, docs/OPENBOT_PROTOCOL.md, and .openbot/reports/check_p00_t06.py; final protocol/checker update and strict ID regression pass.",
-        "Implementation 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; Linus PASS (d7e16c55-7cb0-4c86-8d48-e69b4736aa08); Vera PASS (a71987ea-5b9b-4868-9859-c25b6a5cb76e); next task P06-T06."
+        "Implementation 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; Linus PASS (d7e16c55-7cb0-4c86-8d48-e69b4736aa08); Vera PASS (a71987ea-5b9b-4868-9859-c25b6a5cb76e); next task P06-T06.",
+        "P06-T06A closure commit: daf728e4a2e0ce18831de7db1209514b7e8e64cb; implementation commit: 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; scope metadata commit: f434ef738cc3f64f34a2f5df82e6d5917015cc3b. Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08; Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e."
       ],
       "blocker": null
     }
