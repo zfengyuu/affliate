@@ -1,0 +1,17 @@
+=== SCENARIO EXECUTION LOG: Flow-B-Cross-Group-Review ===
+Executed: 2026-11-21T15:09:51.767Z
+Offline Mock Mode: ACTIVE (Zero Network / Zero External Calls)
+
+[2026-11-21T15:09:51.767Z] STEP 1: INBOUND_DEAL_QUEUED
+  • deal_id: deal-001
+  • source_group: mock-group-deals
+
+[2026-11-21T15:09:51.767Z] STEP 2: REVIEW_APPROVAL
+  • status: QUEUED
+  • allow_publish: true
+
+[2026-11-21T15:09:51.767Z] STEP 3: OUTBOUND_DISPATCH
+  • sent_id: mock-message-mock-account-1-1
+  • destination: mock-group-support
+
+=== END OF LOG: Flow-B-Cross-Group-Review ===

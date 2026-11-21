@@ -1,0 +1,27 @@
+{
+  "timestamp": "2026-11-21T15:09:51.764Z",
+  "offline_guarantee": true,
+  "external_network_calls": 0,
+  "flows": {
+    "flow_a": {
+      "status": "PASS",
+      "outbound_count": 1,
+      "group": "mock-group-deals"
+    },
+    "flow_b": {
+      "status": "PASS",
+      "outbound_count": 1,
+      "destination": "mock-group-support"
+    },
+    "flow_c": {
+      "status": "PASS",
+      "converted_count": 1,
+      "product_id": "22222"
+    },
+    "flow_d": {
+      "status": "PASS",
+      "recovered": true,
+      "total_sent": 1
+    }
+  }
+}

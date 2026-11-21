@@ -37,5 +37,6 @@ After Cargo dependencies are cached, `TAURI_CONFIG='{"bundle":{"externalBin":[]}
 | Queue and group sync         | `src-tauri/src/queue/` and `src-tauri/src/groups/tests.rs` (temporary SQLite plus `fixtures/groups/paginated.json`)                  |
 | Sidecar                      | `sidecar/src/adapters/mock/mock-adapter.integration.test.mjs` and `sidecar/src/transport/dispatcher.test.mjs` (shared chat fixtures) |
 | UI                           | `src/**/*.test.{ts,tsx}` (Vitest, jsdom, and repository mocks)                                                                       |
+| End-to-end mock flows        | `tests/e2e/` (`corepack pnpm test:e2e`, 4 offline mock flows and artifacts)                                                           |
 
 The GitHub Actions workflow runs `pnpm -r test`, root `pnpm test`, and `cargo test --manifest-path src-tauri/Cargo.toml --lib`, in addition to lint, typecheck, and build steps.

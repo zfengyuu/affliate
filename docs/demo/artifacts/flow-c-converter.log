@@ -1,0 +1,21 @@
+=== SCENARIO EXECUTION LOG: Flow-C-Message-Converter ===
+Executed: 2026-11-21T15:09:51.768Z
+Offline Mock Mode: ACTIVE (Zero Network / Zero External Calls)
+
+[2026-11-21T15:09:51.767Z] STEP 1: RAW_INPUT
+  • rawContent: Khuyến mãi lớn hôm nay! Xem ngay: https://shopee.vn/product/11111/22222
+
+[2026-11-21T15:09:51.768Z] STEP 2: EXTRACTED_PRODUCT
+  • canonical_url: https://shopee.vn/product-i.11111.22222
+  • shop_id: 11111
+  • item_id: 22222
+  • model_id: null
+  • attribution_status: UNVERIFIED
+  • status: READY
+  • warnings: []
+
+[2026-11-21T15:09:51.768Z] STEP 3: REWRITTEN_CONTENT
+  • convertedCount: 1
+  • url: https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct-i.11111.22222&affiliate_id=178000123&sub_id=flow_c_sub
+
+=== END OF LOG: Flow-C-Message-Converter ===

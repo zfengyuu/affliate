@@ -1,0 +1,13 @@
+=== SCENARIO EXECUTION LOG: Flow-D-Error-Retry ===
+Executed: 2026-11-21T15:09:51.768Z
+Offline Mock Mode: ACTIVE (Zero Network / Zero External Calls)
+
+[2026-11-21T15:09:51.768Z] STEP 1: ATTEMPT_1_FAILED_SAFE
+  • disposition: SAFE
+  • outbound_count: 0
+
+[2026-11-21T15:09:51.768Z] STEP 2: ATTEMPT_2_RECOVERED_ONCE
+  • sent_id: mock-message-mock-account-1-1
+  • total_sent: 1
+
+=== END OF LOG: Flow-D-Error-Retry ===
