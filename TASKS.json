@@ -1351,8 +1351,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "DONE",
+      "notes": "Owner: GPM App Developer. Closure commit d213032; implementation/fix commits 0b5cc81, 608e3e4, ab184a2. Grace UX PASS 36cd0173-9341-4543-8bb2-0628539157ed; Linus PASS 1c29551f-b375-4ca6-ad42-4d7e5663b3d3; Vera PASS 9164be1e-d3eb-48f3-a0fe-b47afa6a66ef. Verification: focused 11/11, app 140/140, typecheck/lint/build/Prettier/diff pass. Mock-only; live group sync remains CONNECTOR_UNAVAILABLE."
     },
     {
       "id": "P06-T04",
@@ -1421,8 +1421,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "Owner: GPM App Developer. Dependencies P05-T06 and P03-T07 verified DONE. User approved scope expansion on 2026-11-21: src/app/router.tsx, src/app/router.test.tsx, src/pages/page-placeholder.test.tsx; packages/contracts/src/models.ts and ipc.ts; src/lib/tauri-client.ts and tauri-client.test.ts; src-tauri/src/commands.rs, lib.rs, queue/mod.rs, queue/sender.rs, new scheduler module, migration 0006_job_schedule.sql, db/tests.rs (user-approved separately to update migration version assertion), src-tauri/src/backup/store.rs (user-approved after schema 5 backup validation failed), and Cargo.toml/Cargo.lock if needed, in addition to src/pages/queue/. Inspection found /queue placeholder and approve_deal jobs_queued=0. Implement only the schedule/queue integration required by P06-T05; P05-T10 remains separately tracked for full quiet-hours/recovery acceptance. Mock-only; no real connector/account/message."
+      "status": "DONE",
+      "notes": "Owner: GPM App Developer. Closure commit c2d5acb; implementation commit c2868b8 and scheduled-MOCK correction e74357385087f7d6ae8b23f84748db056c8a8323. Grace UX PASS c05cc64c-ae9f-4ab0-8064-e5afab67f607; Linus PASS e1dccb29-501d-4e8e-9b4d-cadcf90aecff; Vera PASS fa9656db-3a5c-4595-87f9-d88580ef4543. Verification: focused queue/router/client 41/41, app 163/163, workspace packages 98/98, Rust 117/117, typecheck/lint/build/Prettier/diff pass. Mock-only; no live connector/account/provider/send. P05-T10 remains separately tracked."
     },
     {
       "id": "P06-T06",
@@ -1487,8 +1487,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "Owner: GPM App Developer. Dependencies P02-T03, P02-T06, and P05-T07 verified DONE. Exact source scope: src/pages/settings/ only (including its tests); no route/backend/contracts paths. Reuse current typed backup/restore, retention/export, kill-switch, purge, account logout, and P06-T11 affiliate-profile APIs. Use ThemeProvider and existing CloseToTraySetting; state clearly that OS auto-start is unavailable. Mock-only tests; no live connector/account/provider data or sends."
+      "status": "DONE",
+      "notes": "Owner: GPM App Developer. Closure commit 827a472; implementation commit 5c181a4 and review fix 0d9a8c7. Grace UX PASS 86e1964f-df2f-42de-9cb4-7ff801fe3a19; Linus PASS f2f741c3-46df-4344-8042-a35f16531b4e; Vera PASS a29e2af2-9d20-49b3-8830-a37c109296a4. Verification: Settings 17/17, app 195/195, typecheck/lint/build/Prettier/diff pass. Mock/local only; no live connector/account/provider/send."
     },
     {
       "id": "P06-T08",
