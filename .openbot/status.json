@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-21T23:05:00+07:00",
   "finished_at": null,
-  "commit": "dbfb9c3",
+  "commit": "df6c993",
   "acceptance": [
     {
       "criterion": "Strict production CSP configured alongside separate dev CSP in tauri.conf.json",
@@ -28,9 +28,9 @@
       "criterion": "Settings confirmation button triggers only cleanup of generated regular activity-*.csv files under app exports directory; no automatic deletion, no DB/WAL/SHM, rejects symlinks and path traversal",
       "status": "MET",
       "evidence": [
-        "src-tauri/src/backup/cleanup.rs (cleanup_exported_activity_csv with symlink_metadata check and canonical parent bounds)",
-        "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup (4/4 passed)",
-        "tests/security/path-traversal-cleanup.test.ts (4/4 passed)",
+        "src-tauri/src/backup/cleanup.rs (cleanup_exported_activity_csv inspecting exports_dir symlink_metadata before canonicalization and child symlinks)",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup (5/5 passed, including test_cleanup_rejects_symlinked_exports_root)",
+        "tests/security/path-traversal-cleanup.test.ts (5/5 passed, including root symlink & child symlink rejection)",
         "src/pages/settings/index.tsx (user-triggered button + explicit AlertDialog)",
         "src/pages/settings/index.test.tsx (18/18 passed)"
       ]
@@ -57,9 +57,9 @@
     }
   ],
   "tests": [
-    "corepack pnpm test:security -> 3 test files, 10/10 passed (100%)",
-    "corepack pnpm vitest run src/components/converter/converter-batch.test.tsx src/pages/converter/converter-batch.test.tsx src/lib/tauri-client.test.ts src/pages/settings/index.test.tsx -> 4 test files, 63/63 passed (100%)",
-    "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup -> 4/4 passed (100%)",
+    "corepack pnpm test:security -> 3 test files, 11/11 passed (100%) in 88ms",
+    "corepack pnpm vitest run src/components/converter/converter-batch.test.tsx src/pages/converter/converter-batch.test.tsx src/lib/tauri-client.test.ts src/pages/settings/index.test.tsx -> 4 test files, 63/63 passed (100%) in 1.79s",
+    "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup -> 5/5 passed (100%) in 0.00s",
     "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 0.84s",
     "corepack pnpm -r test -> 3 packages, 100/100 passed (100%)"
   ]

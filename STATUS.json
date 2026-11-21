@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-21T22:22:00+07:00",
+  "last_updated": "2026-11-21T23:25:16+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1398,23 +1398,34 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T23:14:49+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "commit": "7788b78711ed6953087b23f1138937fd15ecafce",
+      "test_results": [
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline -> PASS 6/6",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib sidecar::tests --offline -> PASS 7/7",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests::replay_of_one_thousand_events_keeps_exactly_one_row_per_key --offline -> PASS 1/1",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS 135/135",
+        "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline -> PASS",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS 36/36",
+        "corepack pnpm -r test -> PASS 100 tests (contracts 8, affiliate-core 56, sidecar 36)",
+        "Scoped rustfmt --check, node --check tests/stress/fake-sidecar.mjs, and git diff --check -> PASS"
+      ],
       "evidence": [
         "Dependencies passed before implementation: P07-T02 DONE with Linus+Vera PASS (closure 58df8c4); P06-T06A DONE with Linus+Vera PASS (implementation 59a3fd7, closure report 00c68e9; Vera response a71987ea-5b9b-4868-9859-c25b6a5cb76e).",
+        "Implementation commit 7788b78711ed6953087b23f1138937fd15ecafce changes only the approved queue/sidecar test modules, stress fixture/docs, and P07-T03 reports.",
+        "State reopen, 8-worker/24-job single mock receipts, 1,000-event replay, deterministic bounded backpressure, queued DB restart, and three child crash/restart cycles are covered offline.",
         "Approved implementation paths: tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, src-tauri/src/sidecar/tests.rs. Queue/sidecar production files and P06-T06A paths are out of scope."
       ],
-      "blocker": null
+      "blocker": "Linus review PASS pending; Vera QA follows after Linus PASS."
     },
     "P07-T04": {
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T23:05:00+07:00",
       "finished_at": null,
-      "commit": "dbfb9c3",
+      "commit": "df6c993",
       "test_results": [
-        "corepack pnpm test:security -> 3 test files, 10/10 passed (100%) in 79ms (CSP, formula injection, path traversal)",
+        "corepack pnpm test:security -> 3 test files, 11/11 passed (100%) in 88ms (CSP, formula injection, path traversal)",
         "corepack pnpm vitest run converter, tauri-client, settings -> 4 test files, 63/63 passed (100%) in 1.79s",
-        "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup -> 4/4 passed (100%) in 0.00s",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib backup::cleanup -> 5/5 passed (100%) in 0.00s",
         "corepack pnpm test:e2e -> 5 test files, 26/26 passed (100%) in 0.84s (zero regression across all 4 offline mock flows)",
         "corepack pnpm -r test -> 3 packages, 100/100 passed (100%): contracts 8/8, affiliate-core 56/56, sidecar 36/36",
         "corepack pnpm typecheck -> 0 errors; corepack pnpm eslint -> 0 errors/warnings"
@@ -1424,7 +1435,9 @@
         "docs/security/QA.md",
         "Dependencies P07-T02 DONE (commit 58df8c4) and P06-T07 DONE (commit 827a472; settings ownership released).",
         "Ada Architect approved scope amendment in collaborator message 549c91a9-9988-4b27-b6bd-9548fca629fa adding isolated backup/commands.rs, lib.rs registration, contracts IPC, tauri-client, and Settings UI/tests.",
-        "Commit dbfb9c3 implements Alan's 3 confirmed gaps with complete IPC/UI wiring; ready for Alan Security Reviewer and Linus Developer review."
+        "Commit dbfb9c3 implements Alan's 3 confirmed gaps with complete IPC/UI wiring.",
+        "Alan Security Reviewer approved PASS in message 53c0c32f-232e-49fc-b685-be9dd5f5f076.",
+        "Linus Developer review finding on symlinked exports root resolved and tested in commit df6c993; awaiting Linus re-review."
       ],
       "blocker": null
     },
