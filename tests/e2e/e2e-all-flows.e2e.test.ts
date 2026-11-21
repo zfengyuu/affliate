@@ -20,6 +20,7 @@ import {
   loadChatFixtures,
   ScenarioLogger,
   enforceZeroNetwork,
+  DETERMINISTIC_TIMESTAMP,
 } from "./helpers/mock-environment.ts";
 import { rewriteMessageUrls, processMessageContent } from "@bonbon/affiliate-core";
 
@@ -39,7 +40,7 @@ describe("E2E Comprehensive Multi-Flow Suite", () => {
 
   it("executes all four offline mock flows, writes deterministic artifacts, and verifies zero network calls", async () => {
     const summary: Record<string, unknown> = {
-      timestamp: new Date().toISOString(),
+      timestamp: DETERMINISTIC_TIMESTAMP,
       offline_guarantee: true,
       external_network_calls: 0,
       flows: {},

@@ -30,6 +30,7 @@ import {
   createSampleJob,
   ScenarioLogger,
   enforceZeroNetwork,
+  DETERMINISTIC_TIMESTAMP,
 } from "./helpers/mock-environment.ts";
 
 const { tauriClient } = vi.hoisted(() => ({
@@ -133,7 +134,7 @@ describe("E2E Flow B: Cross-Group Review Mode & Queue UI", () => {
       return { deal: currentDeal, jobs_queued: 1 };
     });
     tauriClient.simulateMockSend.mockImplementation(async () => {
-      currentJob = { ...currentJob, status: JobStatus.SENT, sent_at: new Date().toISOString() as IsoUtcTimestamp };
+      currentJob = { ...currentJob, status: JobStatus.SENT, sent_at: DETERMINISTIC_TIMESTAMP as IsoUtcTimestamp };
       await adapter.send({
         account_id: "mock-account-1",
         command_id: "send-sim-b",

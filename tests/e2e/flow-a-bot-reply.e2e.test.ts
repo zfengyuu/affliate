@@ -16,6 +16,7 @@ import {
   loadChatFixtures,
   ScenarioLogger,
   enforceZeroNetwork,
+  DETERMINISTIC_TIMESTAMP,
 } from "./helpers/mock-environment.ts";
 import { rewriteMessageUrls, processMessageContent } from "@bonbon/affiliate-core";
 import { validateRouteSafety, ChannelType, RouteMode } from "@bonbon/contracts";
@@ -58,7 +59,7 @@ describe("E2E Flow A: In-Group Bot Reply Mode", () => {
       sender_name: "Kai",
       is_from_self: false,
       text: "Mọi người ơi cho mình hỏi áo sơ mi này đẹp không: https://shopee.vn/product/12345/67890",
-      sent_at: new Date().toISOString(),
+      sent_at: DETERMINISTIC_TIMESTAMP,
     };
     logger.log("2_RECEIVE_INBOUND", { inboundMessage });
 

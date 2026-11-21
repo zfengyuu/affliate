@@ -50,6 +50,8 @@ export interface ScenarioStepLog {
   details: Record<string, unknown>;
 }
 
+export const DETERMINISTIC_TIMESTAMP = "2026-11-21T15:00:00.000Z";
+
 export class ScenarioLogger {
   private readonly logs: ScenarioStepLog[] = [];
   public readonly name: string;
@@ -61,7 +63,7 @@ export class ScenarioLogger {
   log(step: string, details: Record<string, unknown> = {}): void {
     const entry: ScenarioStepLog = {
       step,
-      timestamp: new Date().toISOString(),
+      timestamp: DETERMINISTIC_TIMESTAMP,
       details,
     };
     this.logs.push(entry);
@@ -72,7 +74,7 @@ export class ScenarioLogger {
   }
 
   formatLog(): string {
-    const header = `=== SCENARIO EXECUTION LOG: ${this.name} ===\nExecuted: ${new Date().toISOString()}\nOffline Mock Mode: ACTIVE (Zero Network / Zero External Calls)\n\n`;
+    const header = `=== SCENARIO EXECUTION LOG: ${this.name} ===\nExecuted: ${DETERMINISTIC_TIMESTAMP}\nOffline Mock Mode: ACTIVE (Zero Network / Zero External Calls)\n\n`;
     const body = this.logs
       .map(
         (entry, index) =>
