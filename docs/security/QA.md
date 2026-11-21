@@ -1,10 +1,10 @@
 # P07-T04 — Security & Privacy QA Audit Report
 
-Date: 2026-11-21  
-Task: P07-T04 (`Security & privacy QA`)  
-Owner: Social Automation Developer  
-Review Gates: Alan Security Reviewer (Security Gatekeeper) & Linus Developer (Lead Engineer)  
-Acceptance Gate: Vera QA  
+- **Date:** 2026-11-21
+- **Task:** P07-T04 (`Security & privacy QA`)
+- **Owner:** Social Automation Developer
+- **Review Gates:** Alan Security Reviewer (Security Gatekeeper) & Linus Developer (Lead Engineer)
+- **Acceptance Gate:** Vera QA
 
 ---
 
