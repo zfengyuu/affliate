@@ -1525,9 +1525,9 @@
       "blocker": null
     },
     "P06-T06A": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T23:35:33+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-21T23:46:32+07:00",
       "commit": "59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e",
       "test_results": [
         "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline -> 129/129 passed",
@@ -1540,7 +1540,9 @@
         "contracts tests -> 8/8; contracts typecheck/lint -> PASS",
         "tauri-client tests -> 18/18; scoped Prettier check -> PASS",
         "git diff --check -> PASS",
-        "Vera QA on shared HEAD 7d5dea4: audit tests 6/6, Rust library 129/129, contracts 8/8, Tauri client 18/18, app 195/195; cargo check, typecheck, lint, build, and formatting checks PASS"
+        "Vera QA on shared HEAD 7d5dea4: audit tests 6/6, Rust library 129/129, contracts 8/8, Tauri client 18/18, app 195/195; cargo check, typecheck, lint, build, and formatting checks PASS",
+        "python3 .openbot/reports/check_p00_t06.py -> PASS; P06-T06A suffix accepted, lowercase/double suffix and malformed task IDs rejected",
+        "python3 -m json.tool TASKS.json, STATUS.json, .openbot/status.json -> PASS"
       ],
       "evidence": [
         "Ada approved the exact backend/API path list; metadata committed before source implementation.",
@@ -1551,7 +1553,9 @@
         "Vera QA PASS on implementation/source HEAD 7d5dea4 (request 11d450f9-ee09-46db-905d-0059545378bf; response a71987ea-5b9b-4868-9859-c25b6a5cb76e); independently reran audit 6/6, Rust 129/129, contracts 8/8, client 18/18, app 195/195, cargo check, typecheck, lint, build, and formatting.",
         "Linus code review PASS (response d7e16c55-7cb0-4c86-8d48-e69b4736aa08); traceability was corrected in metadata commit bd80251.",
         "The initial whole-project typecheck errors were fixed within approved contract/client files; no dashboard path was edited. GPM was sent the validated result for its own P06-T07 evidence.",
-        "Closure scope amendment approved by Ada: TASKS.json, docs/OPENBOT_PROTOCOL.md, and .openbot/reports/check_p00_t06.py; protocol/checker validation is pending. Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08; Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e."
+        "Closure scope amendment approved by Ada: TASKS.json, docs/OPENBOT_PROTOCOL.md, and .openbot/reports/check_p00_t06.py; protocol/checker validation passed. Linus PASS d7e16c55-7cb0-4c86-8d48-e69b4736aa08; Vera PASS a71987ea-5b9b-4868-9859-c25b6a5cb76e.",
+        "Closure scope metadata commit f434ef738cc3f64f34a2f5df82e6d5917015cc3b approved TASKS.json, docs/OPENBOT_PROTOCOL.md, and .openbot/reports/check_p00_t06.py; final protocol/checker update and strict ID regression pass.",
+        "Implementation 59a3fd74742ef05be6a3b69f9ca11d225e4e9a2e; Linus PASS (d7e16c55-7cb0-4c86-8d48-e69b4736aa08); Vera PASS (a71987ea-5b9b-4868-9859-c25b6a5cb76e); next task P06-T06."
       ],
       "blocker": null
     }

@@ -11,6 +11,8 @@
 
 Valid states are `TODO`, `IN_PROGRESS`, `DONE`, `BLOCKED`, and `FAILED`.
 
+Task IDs use `Pnn-Tnn` for ordinary tasks. A split task may add exactly one uppercase suffix character, for example `P06-T06A`; lowercase suffixes, multiple suffix characters, or other deviations are invalid. The same rule applies in status records and their validators.
+
 1. Before work starts, set the task to `IN_PROGRESS` in `STATUS.json` and `TASK_BOARD.md`; record `started_at` in ISO 8601 with timezone.
 2. After an acceptance check or test passes, send a concise progress message immediately with the exact result. Do not wait for unrelated work to finish before reporting a meaningful PASS.
 3. Set `DONE` only after every acceptance criterion and required test passes, and after the task has one commit. Put the full commit hash in the status record and final report. A plan, mock, or successful partial test does not establish DONE.
@@ -84,7 +86,7 @@ The file is a single task record. It must be valid JSON and follow this Draft 20
   "properties": {
     "schema_version": {"const": 1},
     "project": {"type": "string", "minLength": 1},
-    "task_id": {"type": "string", "pattern": "^P[0-9]{2}-T[0-9]{2}$"},
+    "task_id": {"type": "string", "pattern": "^P[0-9]{2}-T[0-9]{2}[A-Z]?$"},
     "status": {"enum": ["TODO", "IN_PROGRESS", "DONE", "BLOCKED", "FAILED"]},
     "started_at": {"type": ["string", "null"], "format": "date-time"},
     "finished_at": {"type": ["string", "null"], "format": "date-time"},

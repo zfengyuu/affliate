@@ -13,6 +13,7 @@ TASKS_MD = ROOT / "TASKS.md"
 REPORT_FILE = ROOT / ".openbot/reports/P00-T06.md"
 VALID_STATES = {"TODO", "IN_PROGRESS", "DONE", "BLOCKED", "FAILED"}
 HASH_RE = re.compile(r"^[0-9a-f]{40}$")
+TASK_ID_RE = re.compile(r"^P[0-9]{2}-T[0-9]{2}[A-Z]?$")
 
 
 def check(condition, message):
@@ -29,7 +30,7 @@ def validate_task_status(record):
     check(set(record) == required, f"status fields differ from schema: {set(record) ^ required}")
     check(record["schema_version"] == 1, "schema_version must be 1")
     check(isinstance(record["project"], str) and record["project"], "project must be non-empty text")
-    check(re.fullmatch(r"P[0-9]{2}-T[0-9]{2}", record["task_id"]) is not None, "task_id format invalid")
+    check(TASK_ID_RE.fullmatch(record["task_id"]) is not None, "task_id format invalid")
     check(record["status"] in VALID_STATES, "status enum invalid")
     for field in ("started_at", "finished_at"):
         value = record[field]
@@ -74,6 +75,8 @@ check("Do not use `git add .` or `git add -A`" in protocol, "task-scoped staging
 check("Do not amend, rebase, or rewrite" in protocol, "baseline-preservation rule missing")
 check("Set `DONE` only after every acceptance criterion and required test passes" in protocol, "DONE gate is not documented")
 check("commit/hash" in protocol and "Next task:" in protocol and "Evidence:" in protocol, "report template misses commit/hash, evidence, or next task")
+check("exactly one uppercase suffix character" in protocol, "split-task ID convention is not documented")
+check('"pattern": "^P[0-9]{2}-T[0-9]{2}[A-Z]?$"' in protocol, "task ID schema does not allow one uppercase split suffix")
 print("[PASS] AC1: status templates and task-scoped Git rules are present")
 print("[PASS] AC2: DONE gate requires all acceptance criteria and tests to pass")
 report_text = REPORT_FILE.read_text(encoding="utf-8")
@@ -115,6 +118,18 @@ with tempfile.TemporaryDirectory(prefix="p00-t06-dry-run-") as temp_dir:
         "next_task": None,
         "blocker": None,
     }
+    for valid_id in ("P99-T99", "P06-T06A"):
+        fixture["task_id"] = valid_id
+        validate_task_status(fixture)
+    for invalid_id in ("P06-T06a", "P06-T06AA", "P6-T06A"):
+        fixture["task_id"] = invalid_id
+        try:
+            validate_task_status(fixture)
+        except AssertionError:
+            continue
+        raise AssertionError(f"invalid task ID was accepted: {invalid_id}")
+    fixture["task_id"] = "P99-T99"
+    print("[PASS] TEST4: task IDs allow one uppercase split suffix and reject malformed suffixes")
     dry_status = temp / "status.json"
     dry_report = temp / "P99-T99.md"
     dry_status.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
