@@ -1248,7 +1248,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-21T21:53:46+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "5c181a4",
       "test_results": [
         "corepack pnpm@11.1.2 exec vitest run src/pages/settings/index.test.tsx -> 16/16 passed",
         "corepack pnpm@11.1.2 test -> 18 files, 194/194 passed",
@@ -1263,7 +1263,7 @@
         "Current close-to-tray setting is session-only. OS auto-start is shown unavailable with a reason; no new backend path was added.",
         "Implementation changed only src/pages/settings/index.tsx and src/pages/settings/index.test.tsx; all connector/account/provider interactions remain mocked/local.",
         "16/16 focused Settings tests and the 194/194 app tests passed. Whole-project typecheck/build are blocked by current P06-T06A working-tree errors outside P06-T07 scope; Vite bundling passed independently.",
-        "Review gates: Grace UX pending, then Linus review, then Vera QA."
+        "Review gates: Grace UX requested as OpenBot message eaf87830-71e2-423c-bd0a-12a1e8c59d28; Linus review follows Grace PASS, then Vera QA."
       ],
       "blocker": null
     },
