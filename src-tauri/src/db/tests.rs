@@ -72,7 +72,7 @@ fn migrations_fresh_database_applies_schema_and_sqlite_pragmas() {
                 .fetch_one(&pool)
                 .await
                 .expect("read applied SQLx migration version");
-        assert_eq!(migration_version, 5);
+        assert_eq!(migration_version, 6);
 
         let queue_lease_columns: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('lease_token', 'lease_until_ms')",
@@ -81,6 +81,14 @@ fn migrations_fresh_database_applies_schema_and_sqlite_pragmas() {
         .await
         .expect("check durable queue lease columns");
         assert_eq!(queue_lease_columns, 2);
+
+        let schedule_columns: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('scheduled_at', 'schedule_timezone')",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("check durable scheduled delivery columns");
+        assert_eq!(schedule_columns, 2);
 
         let dedupe_index_count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN \
@@ -171,7 +179,7 @@ fn migrations_existing_database_preserves_data_and_applies_schema() {
                 .fetch_one(&pool)
                 .await
                 .expect("count applied migrations");
-        assert_eq!(migration_count, 5);
+        assert_eq!(migration_count, 6);
         pool.close().await;
     });
 }
@@ -181,7 +189,7 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
     let temporary = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
-        for expected_migration_count in [5_i64, 5_i64] {
+        for expected_migration_count in [6_i64, 6_i64] {
             let pool = open_database_at(temporary.path())
                 .await
                 .expect("open database and apply only pending migrations");
@@ -269,9 +277,37 @@ fn schema_v5_backup_restores_with_dedupe_indexes_and_queue_leases() {
     let target = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
-        let source_pool = open_database_at(source.path())
+        let v5_migrations = source.path().join("v5-migrations");
+        fs::create_dir(&v5_migrations).expect("create temporary v5 migration directory");
+        let checked_in_migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+        for migration in [
+            "0001_init.sql",
+            "0002_audit_health.sql",
+            "0003_group_permissions_expires_at.sql",
+            "0004_dedupe_indexes.sql",
+            "0005_queue.sql",
+        ] {
+            fs::copy(
+                checked_in_migrations.join(migration),
+                v5_migrations.join(migration),
+            )
+            .expect("copy checked-in v5 migration fixture");
+        }
+        let source_pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(database_path(source.path()))
+                    .create_if_missing(true),
+            )
             .await
-            .expect("open schema v5 source database");
+            .expect("open simulated v5 source database");
+        Migrator::new(v5_migrations)
+            .await
+            .expect("load v5 migrations")
+            .run(&source_pool)
+            .await
+            .expect("migrate simulated source through v5");
         sqlx::query(
             "INSERT INTO accounts (id, channel, display_name, status, is_test_account, created_at) \
              VALUES ('backup-account', 'MOCK', 'Backup fixture', 'DISCONNECTED', 1, \
@@ -280,6 +316,32 @@ fn schema_v5_backup_restores_with_dedupe_indexes_and_queue_leases() {
         .execute(&source_pool)
         .await
         .expect("insert mock account for backup fixture");
+        sqlx::query(
+            "INSERT INTO routes(id,name,source_channel,source_group_id,destination_channel, \
+             destination_group_id,created_at,updated_at) VALUES \
+             ('backup-route','Backup route','MOCK','source','MOCK','destination', \
+              '2026-11-20T00:00:00.000Z','2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&source_pool)
+        .await
+        .expect("insert v5 backup route");
+        sqlx::query(
+            "INSERT INTO deals(id,raw_url,canonical_url,shop_id,item_id,status,created_at,updated_at) \
+             VALUES ('backup-deal','https://example.invalid','https://example.invalid','shop','item', \
+                     'APPROVED','2026-11-20T00:00:00.000Z','2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&source_pool)
+        .await
+        .expect("insert v5 backup deal");
+        sqlx::query(
+            "INSERT INTO jobs(id,deal_id,route_id,destination_channel,destination_account_id, \
+             destination_group_id,status,payload_text,created_at,updated_at) VALUES \
+             ('backup-job','backup-deal','backup-route','MOCK','backup-account','destination', \
+              'QUEUED','Prepared caption','2026-11-20T00:00:00.000Z','2026-11-20T00:00:00.000Z')",
+        )
+        .execute(&source_pool)
+        .await
+        .expect("insert v5 backup job");
         let artifact = crate::backup::create_backup(&source_pool, source.path())
             .await
             .expect("create validated schema v5 backup");
@@ -308,6 +370,12 @@ fn schema_v5_backup_restores_with_dedupe_indexes_and_queue_leases() {
         .await
         .expect("read restored queue lease columns");
         assert_eq!(queue_lease_columns, 2);
+        let restored_schedule_fields: (Option<String>, Option<String>) =
+            sqlx::query_as("SELECT scheduled_at,schedule_timezone FROM jobs WHERE id='backup-job'")
+                .fetch_one(&target_pool)
+                .await
+                .expect("read schedule defaults after v5 restore");
+        assert_eq!(restored_schedule_fields, (None, None));
         let restored_account: String =
             sqlx::query_scalar("SELECT id FROM accounts WHERE id='backup-account'")
                 .fetch_one(&target_pool)

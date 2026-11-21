@@ -70,6 +70,8 @@ export interface Job {
   destination_group_id: string;
   status: JobStatus;
   payload_text: string;
+  scheduled_at?: IsoUtcTimestamp | null;
+  schedule_timezone?: string | null;
   lease_until?: IsoUtcTimestamp | null;
   attempts: number;
   last_error?: AppError | null;

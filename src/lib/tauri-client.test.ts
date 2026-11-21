@@ -1,221 +1,352 @@
-import { describe, expect, it, vi } from 'vitest'
-import { createIsoUtcTimestamp, TAURI_COMMANDS } from '@bonbon/contracts'
-import { createTauriClient, TauriClientError } from './tauri-client'
+import { describe, expect, it, vi } from "vitest";
+import { createIsoUtcTimestamp, TAURI_COMMANDS } from "@bonbon/contracts";
+import { createTauriClient, TauriClientError } from "./tauri-client";
 
-describe('typed Tauri client', () => {
-  it('uses canonical command names and validates a successful response', async () => {
+describe("typed Tauri client", () => {
+  it("uses canonical command names and validates a successful response", async () => {
     const invoke = vi.fn().mockResolvedValue({
       schema_version: 1,
       is_paused: false,
-      operating_mode: 'MANUAL_REVIEW',
+      operating_mode: "MANUAL_REVIEW",
       active_accounts_count: 0,
       queued_jobs_count: 0,
       unreviewed_deals_count: 0,
-      last_activity_at: '2026-11-17T00:00:00Z',
-    })
-    const client = createTauriClient(invoke, () => true)
+      last_activity_at: "2026-11-17T00:00:00Z",
+    });
+    const client = createTauriClient(invoke, () => true);
 
-    const result = await client.getAppStatus()
+    const result = await client.getAppStatus();
 
-    expect(invoke).toHaveBeenCalledWith(TAURI_COMMANDS.GET_APP_STATUS, undefined)
-    expect(result.schema_version).toBe(1)
-  })
+    expect(invoke).toHaveBeenCalledWith(
+      TAURI_COMMANDS.GET_APP_STATUS,
+      undefined,
+    );
+    expect(result.schema_version).toBe(1);
+  });
 
-  it('validates requests before invoking Rust', async () => {
-    const invoke = vi.fn()
-    const client = createTauriClient(invoke, () => true)
+  it("validates requests before invoking Rust", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => true);
 
-    await expect(client.getDeal({ id: 'bad id' })).rejects.toThrow()
-    expect(invoke).not.toHaveBeenCalled()
-  })
+    await expect(client.getDeal({ id: "bad id" })).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+  });
 
-  it('requires account-scoped targeting when granting a group permission', async () => {
-    const expiresAt = createIsoUtcTimestamp(new Date('2099-01-01T00:00:00Z'))
+  it("requires account-scoped targeting when granting a group permission", async () => {
+    const expiresAt = createIsoUtcTimestamp(new Date("2099-01-01T00:00:00Z"));
     const invoke = vi.fn().mockResolvedValue({
-      id: 'row-b',
-      channel: 'MOCK',
-      account_id: 'account-b',
-      group_id: 'shared-group-id',
-      group_name: 'Second account group',
-      role: 'SOURCE',
+      id: "row-b",
+      channel: "MOCK",
+      account_id: "account-b",
+      group_id: "shared-group-id",
+      group_name: "Second account group",
+      role: "SOURCE",
       enabled: true,
-      authorized_at: '2026-11-18T10:05:00Z',
+      authorized_at: "2026-11-18T10:05:00Z",
       expires_at: expiresAt,
-      notes: 'The owner approved source intake',
-    })
-    const client = createTauriClient(invoke, () => true)
+      notes: "The owner approved source intake",
+    });
+    const client = createTauriClient(invoke, () => true);
 
-    await expect(client.setGroupPermission({
-      account_id: 'account-b',
-      group_id: 'shared-group-id',
-      role: 'SOURCE',
-      enabled: true,
-      expires_at: expiresAt,
-      notes: 'The owner approved source intake',
-    })).resolves.toMatchObject({ account_id: 'account-b', group_id: 'shared-group-id' })
-    expect(invoke).toHaveBeenCalledWith(TAURI_COMMANDS.SET_GROUP_PERMISSION, {
-      request: {
-        account_id: 'account-b',
-        group_id: 'shared-group-id',
-        role: 'SOURCE',
+    await expect(
+      client.setGroupPermission({
+        account_id: "account-b",
+        group_id: "shared-group-id",
+        role: "SOURCE",
         enabled: true,
         expires_at: expiresAt,
-        notes: 'The owner approved source intake',
+        notes: "The owner approved source intake",
+      }),
+    ).resolves.toMatchObject({
+      account_id: "account-b",
+      group_id: "shared-group-id",
+    });
+    expect(invoke).toHaveBeenCalledWith(TAURI_COMMANDS.SET_GROUP_PERMISSION, {
+      request: {
+        account_id: "account-b",
+        group_id: "shared-group-id",
+        role: "SOURCE",
+        enabled: true,
+        expires_at: expiresAt,
+        notes: "The owner approved source intake",
       },
-    })
+    });
 
-    await expect(client.setGroupPermission({
-      group_id: 'shared-group-id',
-      role: 'SOURCE',
-      enabled: true,
-      notes: 'The owner approved source intake',
-    } as never)).rejects.toThrow()
-    expect(invoke).toHaveBeenCalledTimes(1)
-  })
+    await expect(
+      client.setGroupPermission({
+        group_id: "shared-group-id",
+        role: "SOURCE",
+        enabled: true,
+        notes: "The owner approved source intake",
+      } as never),
+    ).rejects.toThrow();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
 
-  it('rejects source consent without an explicit expiry before invoking Rust', async () => {
-    const invoke = vi.fn()
-    const client = createTauriClient(invoke, () => true)
+  it("rejects source consent without an explicit expiry before invoking Rust", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => true);
 
-    await expect(client.setGroupPermission({
-      account_id: 'account-a',
-      group_id: 'group-a',
-      role: 'SOURCE',
-      enabled: true,
-      notes: 'The owner approved source intake',
-    })).rejects.toThrow()
-    expect(invoke).not.toHaveBeenCalled()
-  })
+    await expect(
+      client.setGroupPermission({
+        account_id: "account-a",
+        group_id: "group-a",
+        role: "SOURCE",
+        enabled: true,
+        notes: "The owner approved source intake",
+      }),
+    ).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+  });
 
-  it('rejects malformed backend DTOs at runtime', async () => {
-    const client = createTauriClient(vi.fn().mockResolvedValue({ schema_version: 1 }), () => true)
+  it("rejects malformed backend DTOs at runtime", async () => {
+    const client = createTauriClient(
+      vi.fn().mockResolvedValue({ schema_version: 1 }),
+      () => true,
+    );
 
-    await expect(client.getAppStatus()).rejects.toThrow()
-  })
+    await expect(client.getAppStatus()).rejects.toThrow();
+  });
 
-  it('accepts every durable queue lifecycle state in job DTOs', async () => {
+  it("accepts every durable queue lifecycle state in job DTOs", async () => {
     const queueStatuses = [
-      'PENDING_REVIEW',
-      'APPROVED',
-      'QUEUED',
-      'SENDING',
-      'SENT',
-      'FAILED',
-      'UNKNOWN',
-      'SKIPPED',
-      'CANCELLED',
-    ] as const
+      "PENDING_REVIEW",
+      "APPROVED",
+      "QUEUED",
+      "SENDING",
+      "SENT",
+      "FAILED",
+      "UNKNOWN",
+      "SKIPPED",
+      "CANCELLED",
+    ] as const;
 
     for (const status of queueStatuses) {
-      const client = createTauriClient(vi.fn().mockResolvedValue({
-        id: 'job-1',
-        deal_id: 'deal-1',
-        route_id: 'route-1',
-        destination_channel: 'MOCK',
-        destination_account_id: 'account-1',
-        destination_group_id: 'group-1',
+      const client = createTauriClient(
+        vi.fn().mockResolvedValue({
+          id: "job-1",
+          deal_id: "deal-1",
+          route_id: "route-1",
+          destination_channel: "MOCK",
+          destination_account_id: "account-1",
+          destination_group_id: "group-1",
+          status,
+          payload_text: "fixture payload",
+          scheduled_at: null,
+          schedule_timezone: null,
+          lease_until: null,
+          attempts: 0,
+          last_error: null,
+          sent_at: null,
+          external_sent_message_id: null,
+          created_at: "2026-11-17T00:00:00Z",
+          updated_at: "2026-11-17T00:00:00Z",
+        }),
+        () => true,
+      );
+
+      await expect(client.getJob({ id: "job-1" })).resolves.toMatchObject({
         status,
-        payload_text: 'fixture payload',
-        lease_until: null,
-        attempts: 0,
-        last_error: null,
-        sent_at: null,
-        external_sent_message_id: null,
-        created_at: '2026-11-17T00:00:00Z',
-        updated_at: '2026-11-17T00:00:00Z',
-      }), () => true)
-
-      await expect(client.getJob({ id: 'job-1' })).resolves.toMatchObject({ status })
+      });
     }
-  })
+  });
 
-  it('fails gracefully outside the Tauri WebView without fabricating data', async () => {
-    const invoke = vi.fn()
-    const client = createTauriClient(invoke, () => false)
+  it("requires an explicit publish allow and the supported schedule timezone before IPC", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => true);
 
-    const failure = await client.listAccounts().catch((error: unknown) => error)
-    expect(failure).toBeInstanceOf(TauriClientError)
-    expect((failure as TauriClientError).appError.code).toBe('CONNECTOR_UNAVAILABLE')
-    expect(invoke).not.toHaveBeenCalled()
-  })
+    await expect(
+      client.approveDeal({ id: "deal-1", allow_publish: false as never }),
+    ).rejects.toThrow();
+    await expect(
+      client.scheduleDeal({
+        id: "deal-1",
+        scheduled_at: createIsoUtcTimestamp(new Date("2099-01-01T00:00:00Z")),
+        schedule_timezone: "UTC" as never,
+        allow_publish: true,
+      }),
+    ).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+  });
 
-  it('preserves a structured AppError returned by Rust', async () => {
+  it("keeps the mock-send IPC explicit and validates its persisted queue result", async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      id: "job-1",
+      deal_id: "deal-1",
+      route_id: "route-1",
+      destination_channel: "MOCK",
+      destination_account_id: "test-account",
+      destination_group_id: "mock-group",
+      status: "SENT",
+      payload_text: "mock fixture only",
+      scheduled_at: null,
+      schedule_timezone: null,
+      lease_until: null,
+      attempts: 0,
+      last_error: null,
+      sent_at: "2099-01-01T00:00:00Z",
+      external_sent_message_id: null,
+      created_at: "2026-11-17T00:00:00Z",
+      updated_at: "2099-01-01T00:00:00Z",
+    });
+    const client = createTauriClient(invoke, () => true);
+
+    await expect(
+      client.simulateMockSend({ id: "job-1" }),
+    ).resolves.toMatchObject({
+      destination_channel: "MOCK",
+      status: "SENT",
+      external_sent_message_id: null,
+    });
+    expect(invoke).toHaveBeenCalledWith(TAURI_COMMANDS.SIMULATE_MOCK_SEND, {
+      request: { id: "job-1" },
+    });
+  });
+
+  it("fails gracefully outside the Tauri WebView without fabricating data", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => false);
+
+    const failure = await client
+      .listAccounts()
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(TauriClientError);
+    expect((failure as TauriClientError).appError.code).toBe(
+      "CONNECTOR_UNAVAILABLE",
+    );
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("preserves a structured AppError returned by Rust", async () => {
     const expected = {
-      code: 'VALIDATION_FAILED',
-      message: 'Dữ liệu không hợp lệ.',
+      code: "VALIDATION_FAILED",
+      message: "Dữ liệu không hợp lệ.",
       retryable: false,
-      timestamp: '2026-11-17T00:00:00Z',
-    }
-    const client = createTauriClient(vi.fn().mockRejectedValue(expected), () => true)
+      timestamp: "2026-11-17T00:00:00Z",
+    };
+    const client = createTauriClient(
+      vi.fn().mockRejectedValue(expected),
+      () => true,
+    );
 
-    const failure = await client.getAppStatus().catch((error: unknown) => error)
-    expect(failure).toBeInstanceOf(TauriClientError)
-    expect((failure as TauriClientError).appError).toEqual(expected)
-  })
+    const failure = await client
+      .getAppStatus()
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(TauriClientError);
+    expect((failure as TauriClientError).appError).toEqual(expected);
+  });
 
-  it('redacts diagnostic secrets and strips credential references from returned DTOs', async () => {
-    const client = createTauriClient(vi.fn().mockResolvedValue([
-      {
-        id: 'account-1',
-        channel: 'MOCK',
-        display_name: 'Local sample',
-        status: 'DISCONNECTED',
-        is_test_account: true,
-        last_heartbeat: null,
-        last_error: null,
-        created_at: '2026-11-17T00:00:00Z',
-        secret_ref: 'secure-store://opaque-ref',
-        token: 'must-not-reach-ui',
-      },
-    ]), () => true)
-    const accounts = await client.listAccounts()
-    expect(accounts[0]).not.toHaveProperty('secret_ref')
-    expect(accounts[0]).not.toHaveProperty('token')
+  it("redacts diagnostic secrets and strips credential references from returned DTOs", async () => {
+    const client = createTauriClient(
+      vi.fn().mockResolvedValue([
+        {
+          id: "account-1",
+          channel: "MOCK",
+          display_name: "Local sample",
+          status: "DISCONNECTED",
+          is_test_account: true,
+          last_heartbeat: null,
+          last_error: null,
+          created_at: "2026-11-17T00:00:00Z",
+          secret_ref: "secure-store://opaque-ref",
+          token: "must-not-reach-ui",
+        },
+      ]),
+      () => true,
+    );
+    const accounts = await client.listAccounts();
+    expect(accounts[0]).not.toHaveProperty("secret_ref");
+    expect(accounts[0]).not.toHaveProperty("token");
 
     const leakingError = {
-      code: 'VALIDATION_FAILED',
-      message: 'bad token=private-value https://example.test/?auth=another-value',
+      code: "VALIDATION_FAILED",
+      message:
+        "bad token=private-value https://example.test/?auth=another-value",
       retryable: false,
-      timestamp: '2026-11-17T00:00:00Z',
-    }
-    const errorClient = createTauriClient(vi.fn().mockRejectedValue(leakingError), () => true)
-    const failure = await errorClient.getAppStatus().catch((error: unknown) => error)
-    expect((failure as TauriClientError).appError.message).not.toContain('private-value')
-    expect((failure as TauriClientError).appError.message).not.toContain('another-value')
-  })
+      timestamp: "2026-11-17T00:00:00Z",
+    };
+    const errorClient = createTauriClient(
+      vi.fn().mockRejectedValue(leakingError),
+      () => true,
+    );
+    const failure = await errorClient
+      .getAppStatus()
+      .catch((error: unknown) => error);
+    expect((failure as TauriClientError).appError.message).not.toContain(
+      "private-value",
+    );
+    expect((failure as TauriClientError).appError.message).not.toContain(
+      "another-value",
+    );
+  });
 
-  it('validates backup and retention commands through the allowlisted client', async () => {
-    const artifact = { id: 'a4a51c23-050f-46cb-b542-83f734707c48', created_at: '2026-11-17T00:00:00Z', size_bytes: 4096 }
-    const invoke = vi.fn().mockResolvedValueOnce(artifact).mockResolvedValueOnce({
-      source_messages_days: 7,
-      deals_days: 30,
-      completed_jobs_days: 14,
-      activity_events_days: 30,
-      schedule: 'MANUAL',
+  it("validates backup and retention commands through the allowlisted client", async () => {
+    const artifact = {
+      id: "a4a51c23-050f-46cb-b542-83f734707c48",
+      created_at: "2026-11-17T00:00:00Z",
+      size_bytes: 4096,
+    };
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce(artifact)
+      .mockResolvedValueOnce({
+        source_messages_days: 7,
+        deals_days: 30,
+        completed_jobs_days: 14,
+        activity_events_days: 30,
+        schedule: "MANUAL",
+        is_default: true,
+        last_cleanup_at: null,
+      });
+    const client = createTauriClient(invoke, () => true);
+
+    expect(await client.backupDatabase()).toEqual(artifact);
+    expect(await client.getRetentionPolicy()).toMatchObject({
       is_default: true,
-      last_cleanup_at: null,
-    })
-    const client = createTauriClient(invoke, () => true)
+      deals_days: 30,
+      schedule: "MANUAL",
+    });
+    expect(invoke).toHaveBeenNthCalledWith(
+      1,
+      TAURI_COMMANDS.BACKUP_DATABASE,
+      undefined,
+    );
+    expect(invoke).toHaveBeenNthCalledWith(
+      2,
+      TAURI_COMMANDS.GET_RETENTION_POLICY,
+      undefined,
+    );
+  });
 
-    expect(await client.backupDatabase()).toEqual(artifact)
-    expect(await client.getRetentionPolicy()).toMatchObject({ is_default: true, deals_days: 30, schedule: 'MANUAL' })
-    expect(invoke).toHaveBeenNthCalledWith(1, TAURI_COMMANDS.BACKUP_DATABASE, undefined)
-    expect(invoke).toHaveBeenNthCalledWith(2, TAURI_COMMANDS.GET_RETENTION_POLICY, undefined)
-  })
+  it("rejects out-of-range retention values before Rust is invoked", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => true);
 
-  it('rejects out-of-range retention values before Rust is invoked', async () => {
-    const invoke = vi.fn()
-    const client = createTauriClient(invoke, () => true)
+    await expect(
+      client.setRetentionPolicy({
+        source_messages_days: 0,
+        deals_days: 30,
+        completed_jobs_days: 14,
+        activity_events_days: 30,
+        schedule: "MANUAL",
+      }),
+    ).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+  });
 
-    await expect(client.setRetentionPolicy({ source_messages_days: 0, deals_days: 30, completed_jobs_days: 14, activity_events_days: 30, schedule: 'MANUAL' })).rejects.toThrow()
-    expect(invoke).not.toHaveBeenCalled()
-  })
+  it("rejects an unsupported automatic cleanup cadence before Rust is invoked", async () => {
+    const invoke = vi.fn();
+    const client = createTauriClient(invoke, () => true);
 
-  it('rejects an unsupported automatic cleanup cadence before Rust is invoked', async () => {
-    const invoke = vi.fn()
-    const client = createTauriClient(invoke, () => true)
-
-    await expect(client.setRetentionPolicy({ source_messages_days: 7, deals_days: 30, completed_jobs_days: 14, activity_events_days: 30, schedule: 'HOURLY' as never })).rejects.toThrow()
-    expect(invoke).not.toHaveBeenCalled()
-  })
-})
+    await expect(
+      client.setRetentionPolicy({
+        source_messages_days: 7,
+        deals_days: 30,
+        completed_jobs_days: 14,
+        activity_events_days: 30,
+        schedule: "HOURLY" as never,
+      }),
+    ).rejects.toThrow();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});

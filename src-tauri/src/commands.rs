@@ -152,6 +152,16 @@ fn validate_enum(value: &str, options: &[&str], field: &str) -> IpcResult<()> {
     }
 }
 
+fn require_explicit_publish_allow(allow_publish: bool) -> IpcResult<()> {
+    if allow_publish {
+        Ok(())
+    } else {
+        Err(AppError::validation(
+            "Cần xác nhận rõ ràng trước khi đưa công việc vào hàng chờ gửi.",
+        ))
+    }
+}
+
 fn row_value(row: &sqlx::sqlite::SqliteRow, name: &str) -> Result<String, sqlx::Error> {
     row.try_get(name)
 }
@@ -183,6 +193,8 @@ fn job_json(row: &sqlx::sqlite::SqliteRow) -> Result<Value, sqlx::Error> {
         "destination_account_id": row_value(row, "destination_account_id")?,
         "destination_group_id": row_value(row, "destination_group_id")?,
         "status": row_value(row, "status")?, "payload_text": crate::security::redact_log_message(&row_value(row, "payload_text")?),
+        "scheduled_at": row.try_get::<Option<String>, _>("scheduled_at")?,
+        "schedule_timezone": row.try_get::<Option<String>, _>("schedule_timezone")?,
         "lease_until": row.try_get::<Option<String>, _>("lease_until")?,
         "attempts": row.try_get::<i64, _>("attempts")?, "last_error": Option::<Value>::None,
         "sent_at": row.try_get::<Option<String>, _>("sent_at")?,
@@ -1090,24 +1102,94 @@ pub async fn update_deal(
         validate_text(text, MAX_TEXT, "edited_caption")?;
     }
     if let Some(caption) = request.edited_caption {
-        let result = sqlx::query("UPDATE deals SET edited_caption = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").bind(caption).bind(&request.id).execute(&*db).await.map_err(|_| AppError::new("INTERNAL_ERROR","Không thể cập nhật deal.",false))?;
+        let now = queue::current_time_ms();
+        let updated_at =
+            time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(now) * 1_000_000)
+                .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật deal.", false))?
+                .format(&time::format_description::well_known::Rfc3339)
+                .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật deal.", false))?;
+        let mut transaction = db
+            .begin()
+            .await
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật deal.", false))?;
+        let result = sqlx::query(
+            "UPDATE deals SET edited_caption = ?, updated_at = ? WHERE id = ? \
+             AND status IN ('NEEDS_REVIEW','APPROVED') \
+             AND EXISTS (SELECT 1 FROM jobs WHERE jobs.deal_id = deals.id AND jobs.status = 'PENDING_REVIEW')",
+        )
+        .bind(&caption)
+        .bind(&updated_at)
+        .bind(&request.id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật deal.", false))?;
         if result.rows_affected() == 0 {
             return Err(AppError::validation("Không tìm thấy deal."));
         }
+        sqlx::query(
+            "UPDATE jobs SET payload_text = ?, updated_at = ? WHERE deal_id = ? AND status = 'PENDING_REVIEW'",
+        )
+        .bind(&caption)
+        .bind(&updated_at)
+        .bind(&request.id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật nội dung trong hàng chờ.", false))?;
+        transaction
+            .commit()
+            .await
+            .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể cập nhật deal.", false))?;
     }
     get_deal(IdRequest { id: request.id }, db).await
 }
 
 #[tauri::command]
-pub async fn approve_deal(request: IdRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
+pub async fn approve_deal(
+    request: ApproveDealRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
     validate_id(&request.id)?;
-    let result = sqlx::query("UPDATE deals SET status='APPROVED',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='NEEDS_REVIEW'").bind(&request.id).execute(&*db).await.map_err(|_| AppError::new("INTERNAL_ERROR","Không thể duyệt deal.",false))?;
-    if result.rows_affected() == 0 {
-        return Err(AppError::validation(
-            "Deal không tồn tại hoặc không còn chờ duyệt.",
-        ));
-    }
-    Ok(json!({"deal":get_deal(IdRequest{id:request.id},db).await?,"jobs_queued":0}))
+    require_explicit_publish_allow(request.allow_publish)?;
+    let jobs_queued = queue::approve_deal_jobs(&db, &request.id, None, queue::current_time_ms())
+        .await
+        .map_err(queue_error)?;
+    Ok(json!({"deal":get_deal(IdRequest{id:request.id},db).await?,"jobs_queued":jobs_queued}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApproveDealRequest {
+    id: String,
+    allow_publish: bool,
+}
+
+#[tauri::command]
+pub async fn schedule_deal(
+    request: ScheduleDealRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    require_explicit_publish_allow(request.allow_publish)?;
+    let schedule = crate::scheduler::validate_schedule(
+        &request.scheduled_at,
+        &request.schedule_timezone,
+        queue::current_time_ms(),
+    )
+    .map_err(queue_error)?;
+    let jobs_queued =
+        queue::approve_deal_jobs(&db, &request.id, Some(&schedule), queue::current_time_ms())
+            .await
+            .map_err(queue_error)?;
+    Ok(json!({"deal":get_deal(IdRequest{id:request.id},db).await?,"jobs_queued":jobs_queued}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleDealRequest {
+    id: String,
+    scheduled_at: String,
+    schedule_timezone: String,
+    allow_publish: bool,
 }
 
 #[derive(Deserialize)]
@@ -1126,12 +1208,34 @@ pub async fn reject_deal(
     if let Some(reason) = request.reason.as_deref() {
         validate_text(reason, 1000, "reason")?;
     }
-    let result=sqlx::query("UPDATE deals SET status='SKIPPED',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='NEEDS_REVIEW'").bind(&request.id).execute(&*db).await.map_err(|_|AppError::new("INTERNAL_ERROR","Không thể từ chối deal.",false))?;
-    if result.rows_affected() == 0 {
-        return Err(AppError::validation(
-            "Deal không tồn tại hoặc không còn chờ duyệt.",
-        ));
-    }
+    queue::skip_deal_jobs(&db, &request.id, queue::current_time_ms())
+        .await
+        .map_err(queue_error)?;
+    get_deal(IdRequest { id: request.id }, db).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UndoSkipDealRequest {
+    id: String,
+    expected_updated_at: String,
+}
+
+#[tauri::command]
+pub async fn undo_skip_deal(
+    request: UndoSkipDealRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    validate_text(&request.expected_updated_at, 128, "expected_updated_at")?;
+    queue::undo_skipped_deal(
+        &db,
+        &request.id,
+        &request.expected_updated_at,
+        queue::current_time_ms(),
+    )
+    .await
+    .map_err(queue_error)?;
     get_deal(IdRequest { id: request.id }, db).await
 }
 
@@ -1181,6 +1285,20 @@ pub async fn get_job(request: IdRequest, db: State<'_, SqlitePool>) -> IpcResult
         .await
         .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))?
         .ok_or_else(|| AppError::validation("Không tìm thấy công việc."))?;
+    job_json(&row).map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))
+}
+
+#[tauri::command]
+pub async fn simulate_mock_send(request: IdRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    let job = queue::simulate_mock_send(&db, &request.id, queue::current_time_ms())
+        .await
+        .map_err(queue_error)?;
+    let row = sqlx::query("SELECT * FROM jobs WHERE id=?")
+        .bind(job.id)
+        .fetch_one(&*db)
+        .await
+        .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))?;
     job_json(&row).map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))
 }
 
@@ -1978,5 +2096,11 @@ mod tests {
             assert!(!payload.contains("do-not-return"));
             assert!(payload.contains("[REDACTED]"));
         });
+    }
+
+    #[test]
+    fn approve_and_schedule_commands_require_explicit_publish_allow() {
+        assert!(require_explicit_publish_allow(true).is_ok());
+        assert!(require_explicit_publish_allow(false).is_err());
     }
 }

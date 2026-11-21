@@ -1400,6 +1400,7 @@
         "src-tauri/src/queue/sender.rs",
         "src-tauri/src/scheduler/",
         "src-tauri/migrations/0006_job_schedule.sql",
+        "src-tauri/src/backup/store.rs",
         "src-tauri/src/db/tests.rs",
         "src-tauri/Cargo.toml",
         "src-tauri/Cargo.lock"
@@ -1416,7 +1417,7 @@
       "phase": "P06",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "Owner: GPM App Developer. Dependencies P05-T06 and P03-T07 verified DONE. User approved scope expansion on 2026-11-21: src/app/router.tsx, src/app/router.test.tsx, src/pages/page-placeholder.test.tsx; packages/contracts/src/models.ts and ipc.ts; src/lib/tauri-client.ts and tauri-client.test.ts; src-tauri/src/commands.rs, lib.rs, queue/mod.rs, queue/sender.rs, new scheduler module, migration 0006_job_schedule.sql, db/tests.rs (user-approved separately to update migration version assertion), and Cargo.toml/Cargo.lock if needed, in addition to src/pages/queue/. Inspection found /queue placeholder and approve_deal jobs_queued=0. Implement only the schedule/queue integration required by P06-T05; P05-T10 remains separately tracked for full quiet-hours/recovery acceptance. Mock-only; no real connector/account/message."
+      "notes": "Owner: GPM App Developer. Dependencies P05-T06 and P03-T07 verified DONE. User approved scope expansion on 2026-11-21: src/app/router.tsx, src/app/router.test.tsx, src/pages/page-placeholder.test.tsx; packages/contracts/src/models.ts and ipc.ts; src/lib/tauri-client.ts and tauri-client.test.ts; src-tauri/src/commands.rs, lib.rs, queue/mod.rs, queue/sender.rs, new scheduler module, migration 0006_job_schedule.sql, db/tests.rs (user-approved separately to update migration version assertion), src-tauri/src/backup/store.rs (user-approved after schema 5 backup validation failed), and Cargo.toml/Cargo.lock if needed, in addition to src/pages/queue/. Inspection found /queue placeholder and approve_deal jobs_queued=0. Implement only the schedule/queue integration required by P06-T05; P05-T10 remains separately tracked for full quiet-hours/recovery acceptance. Mock-only; no real connector/account/message."
     },
     {
       "id": "P06-T06",

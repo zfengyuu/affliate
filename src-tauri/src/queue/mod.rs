@@ -126,6 +126,8 @@ pub struct QueueJob {
     pub destination_group_id: String,
     pub status: QueueState,
     pub payload_text: String,
+    pub scheduled_at: Option<String>,
+    pub schedule_timezone: Option<String>,
     pub lease_until: Option<String>,
     pub attempts: i64,
     pub sent_at: Option<String>,
@@ -227,6 +229,199 @@ pub async fn enqueue_approved_job(
     transition(pool, id, QueueState::Approved, QueueState::Queued, now_ms).await
 }
 
+/// Approves and queues every pending destination for a deal in one transaction.
+/// The caller must supply an explicit allow decision before reaching this function.
+pub async fn approve_deal_jobs(
+    pool: &SqlitePool,
+    deal_id: &str,
+    schedule: Option<&crate::scheduler::ScheduleDetails>,
+    now_ms: i64,
+) -> Result<u64, QueueError> {
+    validate_id(deal_id)?;
+    let validated_schedule = schedule
+        .map(|value| {
+            crate::scheduler::validate_schedule(
+                &value.scheduled_at,
+                &value.schedule_timezone,
+                now_ms,
+            )
+        })
+        .transpose()?;
+    let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin().await?;
+
+    let deal_status = sqlx::query_scalar::<_, String>("SELECT status FROM deals WHERE id = ?")
+        .bind(deal_id)
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or(QueueError::NotFound)?;
+    if !matches!(deal_status.as_str(), "NEEDS_REVIEW" | "APPROVED") {
+        return Err(QueueError::InvalidTransition {
+            current: QueueState::parse(&deal_status)?,
+        });
+    }
+    let job_ids = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM jobs WHERE deal_id = ? AND status = 'PENDING_REVIEW' ORDER BY id",
+    )
+    .bind(deal_id)
+    .fetch_all(&mut *transaction)
+    .await?;
+    if job_ids.is_empty() {
+        return Err(QueueError::NotFound);
+    }
+
+    for job_id in &job_ids {
+        let approved = sqlx::query(
+            "UPDATE jobs SET status = 'APPROVED', updated_at = ? WHERE id = ? AND status = 'PENDING_REVIEW'",
+        )
+        .bind(&now)
+        .bind(job_id)
+        .execute(&mut *transaction)
+        .await?;
+        if approved.rows_affected() != 1 {
+            return Err(QueueError::Conflict);
+        }
+
+        let queued = sqlx::query(
+            "UPDATE jobs SET status = 'QUEUED', scheduled_at = ?, schedule_timezone = ?, updated_at = ? \
+             WHERE id = ? AND status = 'APPROVED'",
+        )
+        .bind(validated_schedule.as_ref().map(|value| value.scheduled_at.as_str()))
+        .bind(validated_schedule.as_ref().map(|value| value.schedule_timezone.as_str()))
+        .bind(&now)
+        .bind(job_id)
+        .execute(&mut *transaction)
+        .await?;
+        if queued.rows_affected() != 1 {
+            return Err(QueueError::Conflict);
+        }
+    }
+
+    let deal_update = sqlx::query(
+        "UPDATE deals SET status = 'QUEUED', updated_at = ? WHERE id = ? AND status IN ('NEEDS_REVIEW','APPROVED')",
+    )
+    .bind(&now)
+    .bind(deal_id)
+    .execute(&mut *transaction)
+    .await?;
+    if deal_update.rows_affected() != 1 {
+        return Err(QueueError::Conflict);
+    }
+    transaction.commit().await?;
+    Ok(job_ids.len() as u64)
+}
+
+pub async fn skip_deal_jobs(
+    pool: &SqlitePool,
+    deal_id: &str,
+    now_ms: i64,
+) -> Result<(), QueueError> {
+    validate_id(deal_id)?;
+    let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin().await?;
+    let result = sqlx::query(
+        "UPDATE jobs SET status = 'SKIPPED', updated_at = ? WHERE deal_id = ? AND status = 'PENDING_REVIEW'",
+    )
+    .bind(&now)
+    .bind(deal_id)
+    .execute(&mut *transaction)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(QueueError::NotFound);
+    }
+    let deal = sqlx::query(
+        "UPDATE deals SET status = 'SKIPPED', updated_at = ? WHERE id = ? AND status IN ('NEEDS_REVIEW','APPROVED')",
+    )
+    .bind(&now)
+    .bind(deal_id)
+    .execute(&mut *transaction)
+    .await?;
+    if deal.rows_affected() != 1 {
+        return Err(QueueError::Conflict);
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub async fn undo_skipped_deal(
+    pool: &SqlitePool,
+    deal_id: &str,
+    expected_updated_at: &str,
+    now_ms: i64,
+) -> Result<(), QueueError> {
+    validate_id(deal_id)?;
+    validate_id(expected_updated_at)?;
+    let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin().await?;
+    let deal = sqlx::query(
+        "UPDATE deals SET status = 'NEEDS_REVIEW', updated_at = ? \
+         WHERE id = ? AND status = 'SKIPPED' AND updated_at = ?",
+    )
+    .bind(&now)
+    .bind(deal_id)
+    .bind(expected_updated_at)
+    .execute(&mut *transaction)
+    .await?;
+    if deal.rows_affected() != 1 {
+        return Err(QueueError::Conflict);
+    }
+    let jobs = sqlx::query(
+        "UPDATE jobs SET status = 'PENDING_REVIEW', updated_at = ? \
+         WHERE deal_id = ? AND status = 'SKIPPED' AND updated_at = ?",
+    )
+    .bind(&now)
+    .bind(deal_id)
+    .bind(expected_updated_at)
+    .execute(&mut *transaction)
+    .await?;
+    if jobs.rows_affected() == 0 {
+        return Err(QueueError::Conflict);
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Simulates a completed send only for an opted-in local MOCK test account. No provider is called.
+pub async fn simulate_mock_send(
+    pool: &SqlitePool,
+    id: &str,
+    now_ms: i64,
+) -> Result<QueueJob, QueueError> {
+    validate_id(id)?;
+    let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin().await?;
+    let destination = sqlx::query(
+        "SELECT j.destination_channel, j.destination_account_id, a.is_test_account \
+         FROM jobs AS j LEFT JOIN accounts AS a ON a.id = j.destination_account_id WHERE j.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(QueueError::NotFound)?;
+    let channel: String = destination.try_get("destination_channel")?;
+    let is_test_account: Option<i64> = destination.try_get("is_test_account")?;
+    if channel != "MOCK" || is_test_account != Some(1) {
+        return Err(QueueError::InvalidInput);
+    }
+    let result = sqlx::query(
+        "UPDATE jobs SET status = 'SENT', sent_at = ?, updated_at = ? \
+         WHERE id = ? AND destination_channel = 'MOCK' AND status = 'QUEUED' \
+           AND (scheduled_at IS NULL OR scheduled_at <= ?)",
+    )
+    .bind(&now)
+    .bind(&now)
+    .bind(id)
+    .bind(&now)
+    .execute(&mut *transaction)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(current_transition_error(&mut transaction, id).await?);
+    }
+    let job = load_job_tx(&mut transaction, id).await?;
+    transaction.commit().await?;
+    Ok(job)
+}
+
 /// Cancellation is deliberately restricted to items that have not left review.
 pub async fn cancel_pending_job(
     pool: &SqlitePool,
@@ -263,12 +458,14 @@ pub async fn claim_next(
     let row = sqlx::query(
         "UPDATE jobs SET status = 'SENDING', lease_until = ?, lease_until_ms = ?, lease_token = ?, \
          attempts = attempts + 1, updated_at = ? \
-         WHERE id = (SELECT id FROM jobs WHERE status = 'QUEUED' ORDER BY created_at, id LIMIT 1) \
+         WHERE id = (SELECT id FROM jobs WHERE status = 'QUEUED' \
+             AND (scheduled_at IS NULL OR scheduled_at <= ?) ORDER BY created_at, id LIMIT 1) \
          AND status = 'QUEUED' RETURNING *",
     )
     .bind(&lease_until)
     .bind(lease_until_ms)
     .bind(&token)
+    .bind(&now)
     .bind(&now)
     .fetch_optional(&mut *transaction)
     .await?;
@@ -547,6 +744,8 @@ fn decode_job(row: SqliteRow) -> Result<QueueJob, QueueError> {
         destination_group_id: row.try_get("destination_group_id")?,
         status: QueueState::parse(&row.try_get::<String, _>("status")?)?,
         payload_text: row.try_get("payload_text")?,
+        scheduled_at: row.try_get("scheduled_at")?,
+        schedule_timezone: row.try_get("schedule_timezone")?,
         lease_until: row.try_get("lease_until")?,
         attempts: row.try_get("attempts")?,
         sent_at: row.try_get("sent_at")?,
@@ -580,3 +779,177 @@ pub fn current_time_ms() -> i64 {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod p06_t05_queue_tests {
+    use std::{fs, path::PathBuf};
+
+    use sqlx::{SqlitePool, query_scalar};
+    use uuid::Uuid;
+
+    use super::{
+        QueueError, QueueState, approve_deal_jobs, create_pending_job, get_job, simulate_mock_send,
+        skip_deal_jobs, undo_skipped_deal,
+    };
+
+    struct Fixture {
+        path: PathBuf,
+        pool: SqlitePool,
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    async fn fixture() -> Fixture {
+        let path = std::env::temp_dir()
+            .join("bonbon-p06-t05-queue-tests")
+            .join(Uuid::new_v4().to_string());
+        fs::create_dir_all(&path).expect("create isolated P06-T05 fixture directory");
+        let pool = crate::db::open_database_at(&path)
+            .await
+            .expect("open P06-T05 fixture database");
+        sqlx::query(
+            "INSERT INTO accounts(id,channel,display_name,status,is_test_account,created_at) \
+             VALUES('mock-account','MOCK','Local test target','ONLINE',1,'2026-11-21T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .expect("insert explicit mock test account");
+        sqlx::query(
+            "INSERT INTO routes(id,name,source_channel,source_group_id,destination_channel, \
+             destination_group_id,enabled,created_at,updated_at) \
+             VALUES('route-fixture','Mock route','MOCK','source','MOCK','destination',1, \
+             '2026-11-21T00:00:00Z','2026-11-21T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .expect("insert mock route");
+        sqlx::query(
+            "INSERT INTO deals(id,raw_url,canonical_url,shop_id,item_id,original_caption, \
+             status,created_at,updated_at) VALUES('deal-fixture','https://shop.invalid/p/1', \
+             'https://shop.invalid/p/1','shop','1','Prepared fixture caption','NEEDS_REVIEW', \
+             '2026-11-21T00:00:00Z','2026-11-21T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .expect("insert review deal");
+        let fixture = Fixture { path, pool };
+        for (id, group) in [("job-a", "destination-a"), ("job-b", "destination-b")] {
+            let job = super::NewQueueJob {
+                id: id.to_owned(),
+                deal_id: "deal-fixture".to_owned(),
+                route_id: "route-fixture".to_owned(),
+                destination_channel: "MOCK".to_owned(),
+                destination_account_id: "mock-account".to_owned(),
+                destination_group_id: group.to_owned(),
+                payload_text: "Prepared fixture caption".to_owned(),
+            };
+            create_pending_job(&fixture.pool, &job, 1_000)
+                .await
+                .expect("create pending mock destination");
+        }
+        fixture
+    }
+
+    #[tokio::test]
+    async fn explicit_review_queue_is_atomic_and_mock_send_never_calls_a_provider() {
+        let fixture = fixture().await;
+        let queued = approve_deal_jobs(&fixture.pool, "deal-fixture", None, 2_000)
+            .await
+            .expect("approve and enqueue every pending destination");
+        assert_eq!(queued, 2);
+        let status: String = query_scalar("SELECT status FROM deals WHERE id='deal-fixture'")
+            .fetch_one(&fixture.pool)
+            .await
+            .expect("read deal state");
+        assert_eq!(status, "QUEUED");
+
+        let sent = simulate_mock_send(&fixture.pool, "job-a", 3_000)
+            .await
+            .expect("simulate one opted-in local MOCK send");
+        assert_eq!(sent.status, QueueState::Sent);
+        assert_eq!(sent.external_sent_message_id, None);
+    }
+
+    #[tokio::test]
+    async fn scheduled_jobs_are_persisted_and_not_claimable_before_their_due_time() {
+        let fixture = fixture().await;
+        let schedule = crate::scheduler::validate_schedule(
+            "2099-05-01T12:00:00Z",
+            crate::scheduler::DEFAULT_SCHEDULE_TIMEZONE,
+            2_000,
+        )
+        .expect("validate future UTC time");
+        approve_deal_jobs(&fixture.pool, "deal-fixture", Some(&schedule), 2_000)
+            .await
+            .expect("queue scheduled destinations");
+
+        let job = get_job(&fixture.pool, "job-a")
+            .await
+            .expect("load scheduled job");
+        assert_eq!(job.status, QueueState::Queued);
+        assert_eq!(job.scheduled_at.as_deref(), Some("2099-05-01T12:00:00Z"));
+        assert_eq!(
+            job.schedule_timezone.as_deref(),
+            Some(crate::scheduler::DEFAULT_SCHEDULE_TIMEZONE)
+        );
+        let invalid_pair =
+            sqlx::query("UPDATE jobs SET schedule_timezone = NULL WHERE id = 'job-a'")
+                .execute(&fixture.pool)
+                .await;
+        assert!(
+            invalid_pair.is_err(),
+            "schedule timestamp and timezone stay paired"
+        );
+        let lease = super::claim_next(&fixture.pool, 3_000, 5_000)
+            .await
+            .expect("claim check should succeed");
+        assert!(lease.is_none(), "future job must remain unclaimed");
+    }
+
+    #[tokio::test]
+    async fn skip_and_undo_restore_only_the_current_review_decision() {
+        let fixture = fixture().await;
+        skip_deal_jobs(&fixture.pool, "deal-fixture", 2_000)
+            .await
+            .expect("skip pending review destinations");
+        let skipped_at: String =
+            query_scalar("SELECT updated_at FROM deals WHERE id='deal-fixture'")
+                .fetch_one(&fixture.pool)
+                .await
+                .expect("read skip timestamp");
+        undo_skipped_deal(&fixture.pool, "deal-fixture", &skipped_at, 3_000)
+            .await
+            .expect("undo the matching skip decision");
+        assert_eq!(
+            get_job(&fixture.pool, "job-a")
+                .await
+                .expect("load restored review job")
+                .status,
+            QueueState::PendingReview
+        );
+        assert!(matches!(
+            undo_skipped_deal(&fixture.pool, "deal-fixture", &skipped_at, 4_000).await,
+            Err(QueueError::Conflict)
+        ));
+    }
+
+    #[tokio::test]
+    async fn mock_send_rejects_non_mock_or_unflagged_test_destinations() {
+        let fixture = fixture().await;
+        approve_deal_jobs(&fixture.pool, "deal-fixture", None, 2_000)
+            .await
+            .expect("queue mock jobs");
+        sqlx::query("UPDATE jobs SET destination_channel='TELEGRAM' WHERE id='job-a'")
+            .execute(&fixture.pool)
+            .await
+            .expect("change fixture channel to prove the mock gate");
+        assert!(matches!(
+            simulate_mock_send(&fixture.pool, "job-a", 3_000).await,
+            Err(QueueError::InvalidInput)
+        ));
+    }
+}

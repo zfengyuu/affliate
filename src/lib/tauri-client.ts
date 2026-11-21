@@ -178,6 +178,8 @@ const job = z.object({
   destination_group_id: id,
   status: jobStatus,
   payload_text: z.string(),
+  scheduled_at: optional(isoUtc),
+  schedule_timezone: optional(z.string()),
   lease_until: isoUtc.nullable().optional(),
   attempts: z.number().int(),
   last_error: appError.nullable().optional(),
@@ -292,11 +294,25 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
     id,
     edited_caption: z.string().max(4000).optional(),
   }),
-  [TAURI_COMMANDS.APPROVE_DEAL]: z.object({ id }),
+  [TAURI_COMMANDS.APPROVE_DEAL]: z.object({
+    id,
+    allow_publish: z.literal(true),
+  }),
   [TAURI_COMMANDS.REJECT_DEAL]: z.object({
     id,
     reason: z.string().max(1000).optional(),
   }),
+  [TAURI_COMMANDS.UNDO_SKIP_DEAL]: z.object({
+    id,
+    expected_updated_at: isoUtc,
+  }),
+  [TAURI_COMMANDS.SCHEDULE_DEAL]: z.object({
+    id,
+    scheduled_at: isoUtc,
+    schedule_timezone: z.literal("Asia/Ho_Chi_Minh"),
+    allow_publish: z.literal(true),
+  }),
+  [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: z.object({ id }),
   [TAURI_COMMANDS.LIST_JOBS]: z.object({
     ...pagination,
     status: jobStatus.optional(),
@@ -380,6 +396,12 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
     jobs_queued: z.number().int().nonnegative(),
   }),
   [TAURI_COMMANDS.REJECT_DEAL]: deal,
+  [TAURI_COMMANDS.UNDO_SKIP_DEAL]: deal,
+  [TAURI_COMMANDS.SCHEDULE_DEAL]: z.object({
+    deal,
+    jobs_queued: z.number().int().positive(),
+  }),
+  [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: job,
   [TAURI_COMMANDS.LIST_JOBS]: pageOf(job),
   [TAURI_COMMANDS.GET_JOB]: job,
   [TAURI_COMMANDS.RECONCILE_JOB]: job,
@@ -523,6 +545,13 @@ export function createTauriClient(
       call(TAURI_COMMANDS.APPROVE_DEAL, request),
     rejectDeal: (request: Request<typeof TAURI_COMMANDS.REJECT_DEAL>) =>
       call(TAURI_COMMANDS.REJECT_DEAL, request),
+    undoSkipDeal: (request: Request<typeof TAURI_COMMANDS.UNDO_SKIP_DEAL>) =>
+      call(TAURI_COMMANDS.UNDO_SKIP_DEAL, request),
+    scheduleDeal: (request: Request<typeof TAURI_COMMANDS.SCHEDULE_DEAL>) =>
+      call(TAURI_COMMANDS.SCHEDULE_DEAL, request),
+    simulateMockSend: (
+      request: Request<typeof TAURI_COMMANDS.SIMULATE_MOCK_SEND>,
+    ) => call(TAURI_COMMANDS.SIMULATE_MOCK_SEND, request),
     listJobs: (request: Request<typeof TAURI_COMMANDS.LIST_JOBS>) =>
       call(TAURI_COMMANDS.LIST_JOBS, request),
     getJob: (request: Request<typeof TAURI_COMMANDS.GET_JOB>) =>

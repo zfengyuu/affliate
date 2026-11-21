@@ -33,6 +33,8 @@ pub mod queue;
 #[cfg(desktop)]
 pub mod rules;
 #[cfg(desktop)]
+pub mod scheduler;
+#[cfg(desktop)]
 pub mod security;
 #[cfg(desktop)]
 pub mod sidecar;
@@ -81,8 +83,11 @@ pub fn run() {
             commands::update_deal,
             commands::approve_deal,
             commands::reject_deal,
+            commands::undo_skip_deal,
+            commands::schedule_deal,
             commands::list_jobs,
             commands::get_job,
+            commands::simulate_mock_send,
             commands::reconcile_job,
             commands::cancel_job,
             commands::list_activity,

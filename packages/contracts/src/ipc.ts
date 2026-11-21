@@ -52,6 +52,9 @@ export const TAURI_COMMANDS = {
   UPDATE_DEAL: "update_deal",
   APPROVE_DEAL: "approve_deal",
   REJECT_DEAL: "reject_deal",
+  UNDO_SKIP_DEAL: "undo_skip_deal",
+  SCHEDULE_DEAL: "schedule_deal",
+  SIMULATE_MOCK_SEND: "simulate_mock_send",
   LIST_JOBS: "list_jobs",
   GET_JOB: "get_job",
   RECONCILE_JOB: "reconcile_job",
@@ -167,12 +170,29 @@ export interface IpcCommandSchema {
     response: Deal;
   };
   [TAURI_COMMANDS.APPROVE_DEAL]: {
-    request: { id: string };
+    request: { id: string; allow_publish: boolean };
     response: { deal: Deal; jobs_queued: number };
   };
   [TAURI_COMMANDS.REJECT_DEAL]: {
     request: { id: string; reason?: string };
     response: Deal;
+  };
+  [TAURI_COMMANDS.UNDO_SKIP_DEAL]: {
+    request: { id: string; expected_updated_at: IsoUtcTimestamp };
+    response: Deal;
+  };
+  [TAURI_COMMANDS.SCHEDULE_DEAL]: {
+    request: {
+      id: string;
+      scheduled_at: IsoUtcTimestamp;
+      schedule_timezone: "Asia/Ho_Chi_Minh";
+      allow_publish: boolean;
+    };
+    response: { deal: Deal; jobs_queued: number };
+  };
+  [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: {
+    request: { id: string };
+    response: Job;
   };
   [TAURI_COMMANDS.LIST_JOBS]: {
     request: PaginationQuery & { status?: JobStatus };

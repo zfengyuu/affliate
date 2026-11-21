@@ -28,7 +28,8 @@ describe("mock-backed placeholder screens", () => {
       (item) =>
         item.path !== "/groups" &&
         item.path !== "/connections" &&
-        item.path !== "/routes",
+        item.path !== "/routes" &&
+        item.path !== "/queue",
     )) {
       const { unmount } = renderPage(page.path);
       expect(

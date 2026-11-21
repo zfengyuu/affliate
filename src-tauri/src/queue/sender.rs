@@ -369,13 +369,13 @@ pub async fn process_next(
         return Ok(SendStep::GateClosed);
     }
 
-    let mut rows = fetch_candidate_page(pool, control.scan_cursor()).await?;
+    let mut rows = fetch_candidate_page(pool, control.scan_cursor(), now_ms).await?;
     if rows.is_empty() && control.scan_cursor().is_some() {
         // Wrap once the current ordered pass reaches the end. This keeps each poll bounded while
         // allowing candidates skipped for offline accounts, disabled routes, or pacing to be
         // revisited after later queued work has had a chance to run.
         control.reset_scan_cursor();
-        rows = fetch_candidate_page(pool, None).await?;
+        rows = fetch_candidate_page(pool, None, now_ms).await?;
     }
     for row in rows {
         let candidate = decode_job(row)?;
@@ -453,13 +453,17 @@ pub async fn process_next(
 async fn fetch_candidate_page(
     pool: &SqlitePool,
     cursor: Option<CandidateCursor>,
+    now_ms: i64,
 ) -> Result<Vec<sqlx::sqlite::SqliteRow>, QueueError> {
+    let now = format_timestamp(now_ms)?;
     let rows = if let Some(cursor) = cursor {
         sqlx::query(
             "SELECT * FROM jobs WHERE status='QUEUED' \
+             AND (scheduled_at IS NULL OR scheduled_at <= ?) \
              AND (created_at > ? OR (created_at = ? AND id > ?)) \
              ORDER BY created_at,id LIMIT ?",
         )
+        .bind(&now)
         .bind(&cursor.created_at)
         .bind(&cursor.created_at)
         .bind(&cursor.id)
@@ -467,10 +471,14 @@ async fn fetch_candidate_page(
         .fetch_all(pool)
         .await?
     } else {
-        sqlx::query("SELECT * FROM jobs WHERE status='QUEUED' ORDER BY created_at,id LIMIT ?")
-            .bind(MAX_CANDIDATES)
-            .fetch_all(pool)
-            .await?
+        sqlx::query(
+            "SELECT * FROM jobs WHERE status='QUEUED' \
+             AND (scheduled_at IS NULL OR scheduled_at <= ?) ORDER BY created_at,id LIMIT ?",
+        )
+        .bind(&now)
+        .bind(MAX_CANDIDATES)
+        .fetch_all(pool)
+        .await?
     };
     Ok(rows)
 }
@@ -583,13 +591,15 @@ async fn claim_job(
     let mut transaction = pool.begin().await?;
     let row = sqlx::query(
         "UPDATE jobs SET status='SENDING',lease_until=?,lease_until_ms=?,lease_token=?, \
-         attempts=attempts+1,updated_at=? WHERE id=? AND status='QUEUED' RETURNING *",
+         attempts=attempts+1,updated_at=? WHERE id=? AND status='QUEUED' \
+           AND (scheduled_at IS NULL OR scheduled_at <= ?) RETURNING *",
     )
     .bind(lease_until)
     .bind(lease_until_ms)
     .bind(&token)
-    .bind(now)
+    .bind(&now)
     .bind(id)
+    .bind(&now)
     .fetch_optional(&mut *transaction)
     .await?;
     transaction.commit().await?;
