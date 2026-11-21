@@ -1215,7 +1215,7 @@
         "After the Rust suite exposed schema-5-only backup validation, the user approved exactly src-tauri/src/backup/store.rs; schema 4/5 restore compatibility is preserved and v5 restore initializes schedule fields to null.",
         "P05-T10 remains separately tracked for full quiet-hours and recovery acceptance; P06-T05 scope covers only durable schedule/queue integration needed by this UI",
         "No real connector, account, message, provider, or live send was used. Build advisory: 743.87 kB JS chunk; jsdom canvas notices did not fail tests.",
-        "Grace UX request 4c6c0013-8110-4145-bd15-3cff93e21861 is queued for commit c2868b8ee3471ea1c5e7ecc629fd094fceae6380; review pending. Linus follows Grace; Vera QA follows Linus."
+        "Grace UX/accessibility PASS reply aed67da1-1548-46d6-97ad-d72e28e5d735 (9/9 focused UX tests; app suite 162/162; no findings). Linus review pending; Vera QA follows Linus."
       ],
       "blocker": null
     },
