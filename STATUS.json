@@ -1250,9 +1250,9 @@
       "blocker": "P06-T06A Vera QA PASS is pending; do not begin P06-T06 source implementation until P06-T06A is DONE. P06-T01 remains queued after P06-T06."
     },
     "P06-T07": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T21:53:46+07:00",
-      "finished_at": null,
+      "finished_at": "2026-11-21T22:58:31+07:00",
       "commit": "0d9a8c7",
       "test_results": [
         "review fix 0d9a8c7: local-date export boundaries and profile-save action locking",
@@ -1269,7 +1269,7 @@
         "Current close-to-tray setting is session-only. OS auto-start is shown unavailable with a reason; no new backend path was added.",
         "Implementation changed only src/pages/settings/index.tsx and src/pages/settings/index.test.tsx; all connector/account/provider interactions remain mocked/local.",
         "17/17 focused Settings tests and 195/195 app tests were rerun on shared HEAD cddadef. Typecheck, lint, and build pass; P06-T06A fix commit 59a3fd7 is outside P06-T07 scope.",
-        "Review gates: Grace UX PASS in OpenBot message 86e1964f-df2f-42de-9cb4-7ff801fe3a19; Linus initial review found two issues in message 37a7b317-6801-454e-9a4d-36ad4562660f, fixed in 0d9a8c7; re-review requested as message baaf18fe-f675-4b82-9011-60365b7b64b2; Vera QA follows Linus PASS."
+        "Review gates: Grace UX PASS in OpenBot message 86e1964f-df2f-42de-9cb4-7ff801fe3a19; Linus PASS in re-review response f2f741c3-46df-4344-8042-a35f16531b4e after fixes in 0d9a8c7; Vera QA PASS in response a29e2af2-9d20-49b3-8830-a37c109296a4."
       ],
       "blocker": null
     },
