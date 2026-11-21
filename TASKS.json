@@ -1701,7 +1701,8 @@
         "tests/stress/",
         "docs/test-reports/",
         "src-tauri/src/queue/tests.rs",
-        "src-tauri/src/sidecar/tests.rs"
+        "src-tauri/src/sidecar/tests.rs",
+        ".openbot/reports/P07-T03.md"
       ],
       "acceptance": [
         "Reopen temporary SQLite after each durable queue state (PENDING_REVIEW, APPROVED, QUEUED, SENDING, SENT, FAILED, UNKNOWN, SKIPPED, CANCELLED) and verify persisted state and lease invariants",
@@ -1721,7 +1722,7 @@
       "phase": "P07",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "Implementation commit 7788b78711ed6953087b23f1138937fd15ecafce; checks pass: queue 6/6, sidecar 7/7, 1,000-event replay 1/1, Rust lib 135/135, cargo check, sidecar package 36/36, workspace packages 100/100, scoped rustfmt/node syntax/diff checks. Dependencies passed first: P07-T02 DONE with Linus+Vera PASS (closure 58df8c4), and P06-T06A DONE with Linus+Vera PASS (implementation 59a3fd7, closure metadata 00c68e9; QA evidence 7d5dea4). Exact scope remains tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, and src-tauri/src/sidecar/tests.rs; production queue/sidecar files and P06-T06A paths are untouched. Acceptance covers reopen of all nine durable states, crash-before-ACK, ambiguous-send UNKNOWN/no retry, lease expiry/manual reconciliation, concurrent no-double-claim/send, 1,000-event replay, and deterministic fake-sidecar backpressure with three crash/restart cycles. Offline fixtures/temp SQLite only; no live accounts, connectors, provider calls, network, credentials, or sends. Linus review pending, Vera follows after PASS."
+      "notes": "Implementation commit 7788b78711ed6953087b23f1138937fd15ecafce; checks pass: queue 6/6, sidecar 7/7, 1,000-event replay 1/1, Rust lib 135/135, cargo check, sidecar package 36/36, workspace packages 100/100, scoped rustfmt/node syntax/diff checks. Dependencies passed first: P07-T02 DONE with Linus+Vera PASS (closure 58df8c4), and P06-T06A DONE with Linus+Vera PASS (implementation 59a3fd7, closure metadata 00c68e9; QA evidence 7d5dea4). Ada approved adding exactly .openbot/reports/P07-T03.md for the acceptance report after Linus identified its presence in implementation commit 7788b78 as outside the original path list; the test implementation remains limited to tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, and src-tauri/src/sidecar/tests.rs. Production queue/sidecar files and P06-T06A paths remain untouched. Acceptance covers reopen of all nine durable states, crash-before-ACK, ambiguous-send UNKNOWN/no retry, lease expiry/manual reconciliation, concurrent no-double-claim/send, 1,000-event replay, and deterministic fake-sidecar backpressure with three crash/restart cycles. Offline fixtures/temp SQLite only; no live accounts, connectors, provider calls, network, credentials, or sends. Linus scope confirmation pending, Vera follows after PASS."
     },
     {
       "id": "P07-T04",
