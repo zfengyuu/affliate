@@ -1276,7 +1276,8 @@
       "test_results": [],
       "evidence": [
         "Exact implementation scope approved by Ada; metadata committed before source edits.",
-        "P06-T05 closure c2d5acb; P05-T03 canonical-source URL policy retained."
+        "P06-T05 closure c2d5acb; P05-T03 canonical-source URL policy retained.",
+        "Ada approved adding packages/contracts/src/sidecar.ts to the typed CONVERT_AFFILIATE protocol scope; accountId/channel remain required on all other operations."
       ],
       "blocker": null
     },
