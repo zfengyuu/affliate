@@ -84,6 +84,6 @@
     "Alan Security Reviewer PASS and Vera QA PASS for incremental commit c0a71cf. Vera verified scoped code and reviewed recorded ARM64/x86_64 build and DMG verification plus ARM64 isolated-PATH sidecar evidence. Full task still has Windows resolver/host and locked-screen persistence blockers.",
     "Windows .exe resolver needs user approval for src-tauri/src/lib.rs and resolver-test scope amendment. Windows host smoke unavailable. Isolated macOS app created its own bonbon.db, but the screen was locked during inspection, so UI behavior and persistence across restart remain unverified."
   ],
-  "next_task": "User approval for the Windows resolver scope amendment; Alan re-review then Vera QA for c0a71cf; macOS GUI launch/data-persistence smoke; Windows installer smoke on a Windows x64 host.",
+  "next_task": "User approval for the Windows resolver scope amendment; Windows installer smoke on a Windows x64 host; finish the isolated macOS UI and restart/persistence smoke after the screen is unlocked.",
   "blocker": "Windows resolver amendment awaits user approval; Windows installer smoke is unavailable. Unlock the Mac to finish GUI inspection and persistence smoke; Developer ID signing and notarization were not performed."
 }
