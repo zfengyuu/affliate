@@ -1,3 +1,7 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+
+import * as React from "react";
 import {
   cleanup,
   render,
@@ -175,4 +179,95 @@ describe("b0 shared UI foundations", () => {
       within(table).getByRole("cell", { name: "Rule updated" }),
     ).toBeTruthy();
   });
+});
+
+// ---------------------------------------------------------------------------
+// TM-03 extension: WCAG 2.5.3 — Label in Name for copy buttons
+// A copy button's aria-label must match or contain its visible text at every
+// state so that voice-control users can activate it by speaking what they see.
+// ---------------------------------------------------------------------------
+describe("TM-03 WCAG 2.5.3 — copy-button dynamic aria-label", () => {
+  it("updates aria-label to match visible label when copy state changes", async () => {
+    const user = userEvent.setup();
+
+    // Minimal stateful copy-button component matching the app's pattern
+    function CopyButton() {
+      const [copied, setCopied] = React.useState(false);
+      const label = copied ? "Đã chép liên kết" : "Sao chép liên kết";
+      return (
+        <Button
+          aria-label={label}
+          onClick={() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          }}
+          size="icon-sm"
+          variant="ghost"
+        >
+          {label}
+        </Button>
+      );
+    }
+
+    render(<CopyButton />);
+
+    const btn = screen.getByRole("button", { name: "Sao chép liên kết" });
+    // Initial: visible label = aria-label (WCAG 2.5.3)
+    expect(btn.getAttribute("aria-label")).toBe("Sao chép liên kết");
+    expect(btn.textContent).toContain("Sao chép liên kết");
+
+    await user.click(btn);
+
+    // After click: aria-label must match the new visible label
+    const updated = screen.getByRole("button", { name: "Đã chép liên kết" });
+    expect(updated.getAttribute("aria-label")).toBe("Đã chép liên kết");
+    expect(updated.textContent).toContain("Đã chép liên kết");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TM-05: Token purity — zero hardcoded hex or unthemed colour utilities
+// Scans src/components/ui/ source files and asserts there are no raw hex
+// colour codes or unapproved Tailwind colour-palette classes.
+// ---------------------------------------------------------------------------
+describe("TM-05 token purity — no hardcoded colours in components/ui", () => {
+  const HEX_COLOR_RE = /#[0-9a-fA-F]{3,8}\b(?![\w-])/g;
+  // Unthemed Tailwind palette classes: bg-blue-500, text-slate-400, etc.
+  // Excludes classes that use CSS-variable tokens (bg-primary, bg-background…)
+  const UNTHEMED_COLOR_CLASS_RE =
+    /(?:^|[\s"'`])((?:bg|text|border|ring|fill|stroke|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})(?=[\s"'`]|$)/g;
+
+  function scanFile(filePath: string) {
+    const src = readFileSync(filePath, "utf8");
+    const hexMatches = [...src.matchAll(HEX_COLOR_RE)].map((m) => m[0]);
+    const unthumedMatches = [...src.matchAll(UNTHEMED_COLOR_CLASS_RE)].map(
+      (m) => m[1],
+    );
+    return { hexMatches, unthumedMatches };
+  }
+
+  const uiDir = resolve(process.cwd(), "src/components/ui");
+  const sourceFiles = readdirSync(uiDir)
+    .filter(
+      (f: string) =>
+        (f.endsWith(".tsx") || f.endsWith(".ts")) &&
+        !f.endsWith(".test.tsx") &&
+        !f.endsWith(".test.ts"),
+    )
+    .map((f: string) => resolve(uiDir, f));
+
+  it.each(sourceFiles.map((fp: string) => [fp.split("/").pop()!, fp]))(
+    "has no hardcoded hex or unthemed colour class in %s",
+    (_, filePath) => {
+      const { hexMatches, unthumedMatches } = scanFile(filePath as string);
+      expect(
+        hexMatches,
+        `${filePath}: found hardcoded hex colours: ${hexMatches.join(", ")}`,
+      ).toHaveLength(0);
+      expect(
+        unthumedMatches,
+        `${filePath}: found unthemed colour utilities: ${unthumedMatches.join(", ")}`,
+      ).toHaveLength(0);
+    },
+  );
 });
