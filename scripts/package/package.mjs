@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import { assertNativePackagingHost, packageTarget } from "./targets.mjs";
 
+export const TAURI_PACKAGE_CONFIG = "scripts/package/tauri.package.config.json";
+
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../..",
@@ -109,11 +111,8 @@ async function main() {
   }
   assertBuildInputs(target);
 
-  // The default hook is macOS-only. Build the sidecar above, then replace the
-  // hook with the frontend-only build so Tauri does not invoke the wrong builder.
-  const configOverride = JSON.stringify({
-    build: { beforeBuildCommand: "corepack pnpm build" },
-  });
+  // The default hook is macOS-only. Build the sidecar above, then use the
+  // packaging config fragment's frontend-only hook on either native host.
   const packageManager =
     process.platform === "win32" ? "corepack.cmd" : "corepack";
   const tauriArgs = [
@@ -126,7 +125,7 @@ async function main() {
     "--bundles",
     bundles.join(","),
     "--config",
-    configOverride,
+    TAURI_PACKAGE_CONFIG,
     "--ci",
     "--no-sign",
   ];

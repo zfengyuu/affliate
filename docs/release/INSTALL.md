@@ -35,7 +35,10 @@ The script validates the exact Rust target triple, sidecar filename, app icons,
 and bundle output. It skips package generation on a different OS. Windows MSI
 and NSIS generation must run on Windows with the corresponding Tauri build
 prerequisites installed. `--dry-run` prints the resolved target and bundle types
-without building.
+without building. The packager merges
+`scripts/package/tauri.package.config.json` into Tauri's default configuration
+to run the frontend build after creating the sidecar, without invoking the
+macOS-only default sidecar hook on Windows.
 
 ## Signing status and installer smoke checks
 

@@ -1,12 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   PACKAGE_TARGETS,
   assertNativePackagingHost,
   packageTarget,
 } from "./targets.mjs";
-import { buildPlan } from "./package.mjs";
+import { buildPlan, TAURI_PACKAGE_CONFIG } from "./package.mjs";
+
+const packageConfigPath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "tauri.package.config.json",
+);
 
 test("declares exact Tauri sidecar names and supported bundle types", () => {
   assert.equal(
@@ -52,4 +60,14 @@ test("allows macOS cross-architecture build planning and validates bundle overri
     () => buildPlan("aarch64-apple-darwin", "darwin", "arm64", "msi"),
     /Invalid bundle type/,
   );
+});
+
+test("uses a packaging-only Tauri config fragment for the frontend hook", () => {
+  assert.equal(
+    TAURI_PACKAGE_CONFIG,
+    "scripts/package/tauri.package.config.json",
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(packageConfigPath, "utf8")), {
+    build: { beforeBuildCommand: "corepack pnpm build" },
+  });
 });
