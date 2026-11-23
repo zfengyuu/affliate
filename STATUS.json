@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-22T01:10:51+07:00",
+  "last_updated": "2026-11-23T15:56:00+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -139,7 +139,7 @@
       "finished_at": "2026-11-16T22:39:32+07:00",
       "commit": "ff3f9e8abb4664053f0ecfd48c575f69963831ab",
       "test_results": [
-        "corepack pnpm tauri init --ci --app-name bonbon-automation --window-title 'Bòn Bon Automation' --frontend-dist ../dist --dev-url http://localhost:5173 --before-dev-command 'corepack pnpm dev' --before-build-command 'corepack pnpm build' -> PASS (generated config, Rust sources, capability, icons)",
+        "corepack pnpm tauri init --ci --app-name bonbon-automation --window-title 'B\u00f2n Bon Automation' --frontend-dist ../dist --dev-url http://localhost:5173 --before-dev-command 'corepack pnpm dev' --before-build-command 'corepack pnpm build' -> PASS (generated config, Rust sources, capability, icons)",
         "corepack pnpm install --frozen-lockfile -> PASS (pnpm 11.1.2; already up to date)",
         "cargo check -> PASS (Tauri 2.12.6 dependency graph; finished in 25.32s)",
         "corepack pnpm tauri dev -> PASS (Vite 8.3.8; window showed Project ready! and Button; stopped via Ctrl-C; no listener remained)"
@@ -864,7 +864,7 @@
         "P04-T09 source/status checklist -> PASS: 8 official source links; unknowns and decision gate present",
         "git diff --check -> PASS",
         "Vera QA rerun: pnpm -r test -> PASS: contracts 8/8, sidecar 11/11, affiliate-core 50/50; pnpm -r typecheck and pnpm -r lint exit 0",
-        "node --test sidecar/src/adapters/zalo-gmf/webhook-signature.test.mjs -> PASS: 2/2; independent digest recomputation matched 9229f31b…a6360",
+        "node --test sidecar/src/adapters/zalo-gmf/webhook-signature.test.mjs -> PASS: 2/2; independent digest recomputation matched 9229f31b\u2026a6360",
         "Vera QA: git diff --check and git show --check 483afa3 -> PASS"
       ],
       "evidence": [
@@ -1318,12 +1318,12 @@
       "blocker": null
     },
     "P06-T10": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-23T15:56:00+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "owner": "GPM App Developer",
       "blocker": null
     },
     "P06-T11": {
