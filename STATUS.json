@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-22T00:32:41+07:00",
+  "last_updated": "2026-11-22T01:10:51+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1140,17 +1140,27 @@
       "blocker": null
     },
     "P06-T01": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-21T23:58:00+07:00",
-      "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "finished_at": "2026-11-22T01:10:51+07:00",
+      "commit": "bc05c9a",
+      "test_results": [
+        "corepack pnpm vitest run src/pages/onboarding/index.test.tsx src/app/router.test.tsx src/pages/page-placeholder.test.tsx -> PASS (3 files, 32/32)",
+        "corepack pnpm test -> PASS (21 files, 226/226)",
+        "corepack pnpm typecheck -> PASS",
+        "corepack pnpm lint -> PASS",
+        "corepack pnpm build -> PASS (840.83 kB main-chunk advisory)",
+        "Scoped Prettier check and git show --check bc05c9a -> PASS"
+      ],
       "evidence": [
         "Dependencies P01-T05, P03-T07, P04-T06, P06-T06, and P06-T11 verified DONE before source work.",
         "Readiness: /Users/phongvudzz/OpenBot/Shared/P06-T01-onboarding-readiness.md.",
         "Approved exact scope: src/pages/onboarding/index.tsx, src/pages/onboarding/index.test.tsx, src/app/router.tsx, src/app/router.test.tsx, and src/pages/page-placeholder.test.tsx.",
-        "Scope/status metadata is required to commit before source edits; implementation and all verification/review gates are pending.",
-        "Local typed APIs and mock fixtures only; no live account, connector, provider, network, credentials, or sends."
+        "Scope/status metadata commit 82f17c5 preceded source edits. The onboarding route, six-step flow, local progress persistence, and mock-backed regression coverage are implemented in the approved paths.",
+        "Zalo live setup is disabled; group permissions are explicit and account-scoped; route creation is disabled and approval-required; dry-run uses the typed local evaluator and no send or queue API.",
+        "Mock/local fixtures only; no live account, connector, provider, network, credentials, queueing, or sends. No Tauri desktop/manual UI session was run.",
+        "Grace UX/accessibility PASS: verified the six-step flow, resume persistence, stepper/focus behavior, validation, async states, and local-only safety. Her non-blocking Base UI button warning note was resolved by switching the dashboard navigation to the existing styled-link pattern.",
+        "Implementation commit bc05c9a contains exactly the five approved P06-T01 source/test paths. Grace UX/accessibility PASS; Linus code review PASS (response 40bba842-50ef-4399-b042-55f48b2e7432); Vera QA PASS (response eecc33ef-64c4-437e-ad5f-105c5ee5b215) with focused 32/32 on bc05c9a. Vera did not rerun broader checks; the recorded app suite 226/226, typecheck, lint, build, and Prettier pass are from the implementation run. The Tauri GUI omission is not a blocker for this mock/local acceptance gate. P06-T01 is DONE."
       ],
       "blocker": null
     },

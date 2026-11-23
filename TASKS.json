@@ -1309,8 +1309,9 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "Scope authorized after P06-T06 released src/app/router.tsx and src/pages/page-placeholder.test.tsx. Readiness: /Users/phongvudzz/OpenBot/Shared/P06-T01-onboarding-readiness.md. Scope/status metadata is committed before source edits. Mock/local fixtures and typed APIs only; no live account, connector, provider, network, credential, or send. Skip live Zalo until qualified."
+      "status": "DONE",
+      "notes": "Scope authorized after P06-T06 released router/placeholder paths. Readiness: /Users/phongvudzz/OpenBot/Shared/P06-T01-onboarding-readiness.md. Scope/status metadata commit 82f17c5 preceded source edits. Implementation commit bc05c9a contains only the five approved paths. Local checks: focused 32/32, app 226/226, typecheck/lint/build/Prettier pass; 840.83 kB main-chunk advisory. Grace UX PASS; Linus PASS (40bba842-50ef-4399-b042-55f48b2e7432); Vera QA PASS (eecc33ef-64c4-437e-ad5f-105c5ee5b215). Mock/local only; no live account, connector, provider, network, credential, or send.",
+      "commit": "bc05c9a"
     },
     {
       "id": "P06-T02",
