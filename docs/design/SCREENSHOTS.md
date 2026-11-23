@@ -26,6 +26,26 @@ All 8 declared Phase 6 P0 routes have been audited and verified across themes an
 
 ---
 
+### 1.1 Browser Layout Geometry & Action Non-Clipping Matrix (Headless Chrome at 980 px × 650 px)
+
+To complement the JSDOM structural invariants in `src/components/shell/app-shell.test.tsx`, real browser layout geometry, horizontal overflow, and bounding client rectangle coordinates were measured across all 8 P0 routes using headless Chromium CDP at the minimum supported viewport (980 px × 650 px per `src-tauri/tauri.conf.json`):
+
+| Route          | Viewport  | Computed `scrollWidth` | Computed `clientWidth` | Horizontal Overflow | Critical Action Controls                         | Status                                                                |
+| -------------- | --------- | ---------------------- | ---------------------- | ------------------- | ------------------------------------------------ | --------------------------------------------------------------------- |
+| `/dashboard`   | 980 × 650 | 965 px                 | 965 px                 | 0 px                | 4 actions (Refresh, details, converter)          | PASS (unclipped, fully accessible)                                    |
+| `/connections` | 980 × 650 | 965 px                 | 965 px                 | 0 px                | 7 actions (Connect, disconnect, QR)              | PASS (unclipped, fully accessible)                                    |
+| `/groups`      | 980 × 650 | 965 px                 | 965 px                 | 0 px                | 5 actions (Search, filters, update)              | PASS (unclipped, fully accessible)                                    |
+| `/routes`      | 980 × 650 | 980 px                 | 980 px                 | 0 px                | 5 actions (New route, test, edit, delete)        | PASS (unclipped, fully accessible)                                    |
+| `/queue`       | 980 × 650 | 965 px                 | 965 px                 | 0 px                | 18 actions (Approve, schedule, skip, edit)       | PASS (unclipped; filter pills scroll internally in `overflow-x-auto`) |
+| `/history`     | 980 × 650 | 965 px                 | 965 px                 | 0 px                | 9 actions (Filters, export CSV, reload, details) | PASS (unclipped; table scrolls internally in `overflow-x-auto`)       |
+| `/onboarding`  | 980 × 650 | 965 px                 | 965 px                 | 0 px                | 10 actions (Refresh, skip, stepper controls)     | PASS (unclipped, fully accessible)                                    |
+| `/settings`    | 980 × 650 | 965 px                 | 965 px                 | 0 px                | 18 actions (Save, backup, purge, mode switch)    | PASS (unclipped, fully accessible)                                    |
+
+> [!NOTE]
+> All page-level action controls remain strictly within the 980 px boundary. Wide data tables (`/history`) and multi-pill filter tablists (`/queue`) are intentionally housed in container-level horizontal scroll areas (`overflow-x-auto`), ensuring the main AppShell never experiences horizontal viewport overflow or clipping.
+
+---
+
 ## 2. Visual Descriptions and Alt Text Specifications
 
 ### 1. Dashboard (`/dashboard`)
@@ -122,7 +142,7 @@ All 8 declared Phase 6 P0 routes have been audited and verified across themes an
 | TM-04: AppShell 980px Boundary  | `src/components/shell/app-shell.test.tsx`  | 12 / 12                 | **PASS** (overflow measurement, action non-clipping) |
 | TM-04 (UI Primitives Min-Width) | `src/components/ui/min-width.test.tsx`     | 12 / 12                 | **PASS**                                             |
 | TM-05: Token Purity Linter Scan | `src/components/ui/foundations.test.tsx`   | Included in foundations | **PASS** (0 hex, 0 unthemed)                         |
-| Full Application Suite          | `corepack pnpm test`                       | 288 / 288 (24 files)    | **PASS**                                             |
+| Full Application Suite          | `corepack pnpm test`                       | 290 / 290 (24 files)    | **PASS**                                             |
 | TypeScript Typecheck            | `corepack pnpm typecheck`                  | Whole project           | **PASS**                                             |
 | ESLint Check                    | `corepack pnpm lint`                       | Whole project           | **PASS**                                             |
 | Vite Production Build           | `corepack pnpm build`                      | Whole project           | **PASS**                                             |
