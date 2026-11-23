@@ -5,20 +5,20 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-23T18:16:56+07:00",
   "finished_at": null,
-  "commit": "1f71dc9",
+  "commit": "c0a71cf",
   "acceptance": [
     {
       "criterion": "Per-target packaging with bundled sidecar, app icons, and no global Node at runtime",
       "status": "PARTIAL",
       "evidence": [
-        "macOS arm64 sidecar build and isolated-PATH smoke passed; Windows builder added but not run."
+        "ARM64 and x86_64 .app/.dmg builds pass; both DMGs verify. ARM64 bundled sidecar passes smoke with PATH=/usr/bin:/bin. x86_64 sidecar is structurally checked but not executed because Rosetta is unavailable."
       ]
     },
     {
       "criterion": "Installer opens and app persists data",
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "evidence": [
-        "Tauri app bundle build failed twice at sqlx_macros dylib loading before producing an installer."
+        "ARM64 and x86_64 app bundles and DMGs build successfully; the x86_64 DMG was mounted and contains bonbon-automation.app. GUI launch and data persistence smoke remain outstanding."
       ]
     },
     {
@@ -33,27 +33,47 @@
     {
       "name": "Packaging planner tests",
       "command": "node --test scripts/package/package.test.mjs",
-      "result": "PASS (4/4)"
+      "result": "PASS (5/5)"
     },
     {
-      "name": "Package script syntax / formatting",
-      "command": "node --check scripts/package/package.mjs; node --check scripts/package/package.test.mjs; node --check scripts/package/build-sidecar-windows.mjs; corepack pnpm exec prettier --check scripts/package/package.mjs scripts/package/package.test.mjs scripts/package/tauri.package.config.json docs/release/INSTALL.md",
+      "name": "Package syntax, formatting, and diff hygiene",
+      "command": "node --check scripts/package/package.mjs; node --check scripts/package/package.test.mjs; node --check scripts/package/build-sidecar-windows.mjs; corepack pnpm exec prettier --check scripts/package/package.mjs scripts/package/package.test.mjs scripts/package/tauri.package.config.json docs/release/INSTALL.md; git diff --check -- scripts/package docs/release/INSTALL.md",
       "result": "PASS"
     },
     {
-      "name": "macOS arm64 sidecar isolated-PATH smoke",
+      "name": "macOS ARM64 bundled sidecar isolated-PATH smoke",
       "command": "node scripts/package/package.mjs --target aarch64-apple-darwin (sidecar build phase)",
-      "result": "PASS; status ok, zca-js/ws/qrcode loaded; no global Node on PATH"
+      "result": "PASS; status ok, zca-js/ws/qrcode loaded with PATH=/usr/bin:/bin"
     },
     {
-      "name": "macOS installer build",
-      "command": "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config scripts/package/tauri.package.config.json",
-      "result": "FAIL twice: rustc failed to load sqlx_macros dylib with mis-aligned LINKEDIT string pool"
+      "name": "macOS ARM64 app and DMG package",
+      "command": "node scripts/package/package.mjs --target aarch64-apple-darwin",
+      "result": "PASS; app and DMG built; hdiutil verification passed"
+    },
+    {
+      "name": "macOS x86_64 app and DMG package",
+      "command": "node scripts/package/package.mjs --target x86_64-apple-darwin",
+      "result": "PASS; app and DMG built; hdiutil verification passed; x86_64 sidecar execution skipped because Rosetta is unavailable"
+    },
+    {
+      "name": "macOS signing inspection",
+      "command": "codesign -dv --verbose=2 <macOS app and sidecar>",
+      "result": "Ad-hoc/linker signed; no Team ID, Developer ID signature, or notarization"
+    },
+    {
+      "name": "macOS GUI launch and persistence smoke",
+      "command": "Not run",
+      "result": "UNVERIFIED"
     }
   ],
   "evidence": [
-    "Implementation commits 08ba560 and 1f71dc9 add target triples, macOS/Windows packaging flow, Windows PE SEA builder, packaging-only Tauri config fragment, planner tests, and install/uninstall docs. Scope/status commit 5422bd9 preceded source edits. Package planner tests 4/4, JS syntax, scoped Prettier, config dry-run, and diff checks pass. macOS arm64 sidecar built and smoke-tested with PATH=/usr/bin:/bin; Tauri installer build failed twice, including a fresh CARGO_TARGET_DIR, when rustc tried to load sqlx_macros with a mis-aligned LINKEDIT string pool. Alan Security Reviewer PASS on both implementation commits; Vera QA PASS for the verified in-scope portion at HEAD 1f71dc9. Windows resolver still needs .exe support; Ada states user approval is required to add src-tauri/src/lib.rs and resolver tests. No Windows, Intel execution, installer persistence, or code-signing smoke completed. No artifacts distributed."
+    "Scope/status commit 5422bd9; packaging implementation commits 08ba560 and 1f71dc9; macOS linker/DMG fix c0a71cf.",
+    "Exact dyld error: src-tauri/target/release/deps/libsqlx_macros-dcdfe9ae8c4f5414.dylib had __LINKEDIT stroff 0x005DF1DC (4 mod 8), rejected as a mis-aligned LINKEDIT string pool. CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none rebuilt libsqlx_macros-9513fbfafc1bc50c.dylib with stroff 6191928 (8-aligned); dlopen succeeds and full package builds complete.",
+    "Manual DMG creation stages the .app and uses diskutil or hdiutil; both ARM64 and x86_64 DMGs pass hdiutil verification, and the mounted x86_64 image contains bonbon-automation.app at root.",
+    "Ad-hoc signing only; not a Developer ID or notarized release. No packages distributed.",
+    "Prior Alan/Vera review PASS covered through 1f71dc9 only. Incremental c0a71cf requires Alan independent review and then Vera QA.",
+    "Windows .exe resolver needs user approval for src-tauri/src/lib.rs and resolver-test scope amendment. Windows host smoke unavailable. GUI data persistence unverified."
   ],
-  "next_task": "User scope approval for src-tauri/src/lib.rs resolver tests; resolve the macOS SQLx dylib/linker issue; run installer, persistence, and signing smoke on supported target hosts.",
-  "blocker": "Windows resolver scope needs user approval; macOS bundle generation is blocked by the host Rust/Apple linker failure; Windows/Intel target installer smoke is not available in this host environment."
+  "next_task": "User approval for the Windows resolver scope amendment; Alan re-review then Vera QA for c0a71cf; macOS GUI launch/data-persistence smoke; Windows installer smoke on a Windows x64 host.",
+  "blocker": "Windows resolver amendment awaits user approval; Windows installer smoke is unavailable. macOS GUI launch and data persistence smoke remain unverified; Developer ID signing and notarization were not performed."
 }

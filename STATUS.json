@@ -1501,7 +1501,7 @@
         "Windows launch resolver path remains blocked pending user approval to add src-tauri/src/lib.rs and resolver tests.",
         "Preserved unrelated dirty P00/P01/P04 report files; no packages published or distributed."
       ],
-      "blocker": "Windows .exe resolver scope requires user approval; macOS installer packaging is blocked by the host Rust/Apple linker producing a sqlx_macros dylib rejected for a mis-aligned LINKEDIT string pool."
+      "blocker": "Windows .exe resolver scope requires user approval to include src-tauri/src/lib.rs and resolver tests; Windows installer smoke is unavailable on this macOS host. macOS GUI launch and data-persistence smoke remain unverified."
     },
     "P07-T07": {
       "status": "TODO",
