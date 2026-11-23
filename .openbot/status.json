@@ -62,8 +62,8 @@
     },
     {
       "name": "macOS GUI launch and persistence smoke",
-      "command": "Not run",
-      "result": "UNVERIFIED"
+      "command": "Launch temporary bundle com.bonbon.automation.p07t06smoke; inspect app window and reopen state",
+      "result": "PARTIAL; isolated app process and window launched with a unique bundle ID and created bonbon.db. Screen lock prevented UI inspection; restart/persistence verification not completed."
     }
   ],
   "evidence": [
@@ -72,8 +72,8 @@
     "Manual DMG creation stages the .app and uses diskutil or hdiutil; both ARM64 and x86_64 DMGs pass hdiutil verification, and the mounted x86_64 image contains bonbon-automation.app at root.",
     "Ad-hoc signing only; not a Developer ID or notarized release. No packages distributed.",
     "Prior Alan/Vera review PASS covered through 1f71dc9 only. Incremental c0a71cf requires Alan independent review and then Vera QA.",
-    "Windows .exe resolver needs user approval for src-tauri/src/lib.rs and resolver-test scope amendment. Windows host smoke unavailable. GUI data persistence unverified."
+    "Windows .exe resolver needs user approval for src-tauri/src/lib.rs and resolver-test scope amendment. Windows host smoke unavailable. Isolated macOS app created its own bonbon.db, but the screen was locked during inspection, so UI behavior and persistence across restart remain unverified."
   ],
   "next_task": "User approval for the Windows resolver scope amendment; Alan re-review then Vera QA for c0a71cf; macOS GUI launch/data-persistence smoke; Windows installer smoke on a Windows x64 host.",
-  "blocker": "Windows resolver amendment awaits user approval; Windows installer smoke is unavailable. macOS GUI launch and data persistence smoke remain unverified; Developer ID signing and notarization were not performed."
+  "blocker": "Windows resolver amendment awaits user approval; Windows installer smoke is unavailable. Unlock the Mac to finish GUI inspection and persistence smoke; Developer ID signing and notarization were not performed."
 }
