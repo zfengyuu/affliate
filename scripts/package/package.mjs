@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -76,6 +77,64 @@ export function buildPlan(triple, platform, arch, bundleOverride) {
   return { target, bundles };
 }
 
+export function buildExecutionPlan(target, bundles) {
+  const createMacDmg = target.os === "darwin" && bundles.includes("dmg");
+  const tauriBundles = createMacDmg
+    ? bundles.filter((bundle) => bundle !== "dmg")
+    : [...bundles];
+  if (createMacDmg && !tauriBundles.includes("app")) tauriBundles.push("app");
+  return { tauriBundles, createMacDmg };
+}
+
+function createMacDmg(appPath, dmgPath, volumeName) {
+  fs.mkdirSync(path.dirname(dmgPath), { recursive: true });
+  const stagingRoot = fs.mkdtempSync(
+    path.join(os.tmpdir(), "bonbon-package-dmg-"),
+  );
+  try {
+    const stagedAppPath = path.join(stagingRoot, path.basename(appPath));
+    fs.cpSync(appPath, stagedAppPath, { recursive: true });
+    fs.rmSync(dmgPath, { force: true });
+
+    const modernDiskutil = spawnSync(
+      "diskutil",
+      ["help", "image", "create", "from"],
+      { cwd: root, stdio: "ignore" },
+    );
+    if (!modernDiskutil.error && modernDiskutil.status === 0) {
+      run("diskutil", [
+        "image",
+        "create",
+        "from",
+        "--format",
+        "UDZO",
+        "--volumeName",
+        volumeName,
+        stagingRoot,
+        dmgPath,
+      ]);
+    } else {
+      // Older macOS releases do not expose `diskutil image create from`.
+      // hdiutil creates the same image without the Finder AppleScript step
+      // that times out in unattended builds.
+      run("hdiutil", [
+        "create",
+        "-volname",
+        volumeName,
+        "-srcfolder",
+        stagingRoot,
+        "-ov",
+        "-format",
+        "UDZO",
+        dmgPath,
+      ]);
+    }
+    run("hdiutil", ["verify", dmgPath]);
+  } finally {
+    fs.rmSync(stagingRoot, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const { target, bundles } = buildPlan(
@@ -84,6 +143,7 @@ async function main() {
     process.arch,
     args.bundles,
   );
+  const executionPlan = buildExecutionPlan(target, bundles);
 
   if (args.dryRun) {
     console.log(
@@ -92,6 +152,12 @@ async function main() {
           target: args.target,
           sidecar: target.sidecar,
           bundles,
+          tauriBundles: executionPlan.tauriBundles,
+          manualMacDmg: executionPlan.createMacDmg,
+          releaseBuildOverrideStrip:
+            target.os === "darwin"
+              ? "none (build scripts and proc macros only)"
+              : null,
           signing:
             "disabled for local packaging; release signing is a separate credentialed step",
         },
@@ -123,13 +189,20 @@ async function main() {
     "--target",
     args.target,
     "--bundles",
-    bundles.join(","),
+    executionPlan.tauriBundles.join(","),
     "--config",
     TAURI_PACKAGE_CONFIG,
     "--ci",
     "--no-sign",
   ];
-  run(packageManager, tauriArgs);
+  const buildEnvironment = { ...process.env };
+  if (target.os === "darwin") {
+    // macOS 27 dyld rejects some stripped proc-macro dylibs with a misaligned
+    // __LINKEDIT string pool. Keep compile-time build dependencies unstripped;
+    // the app's release profile and runtime binary remain unchanged.
+    buildEnvironment.CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP = "none";
+  }
+  run(packageManager, tauriArgs, { env: buildEnvironment });
 
   const bundleRoot = path.join(
     cargoTargetRoot,
@@ -137,6 +210,25 @@ async function main() {
     "release",
     "bundle",
   );
+  if (executionPlan.createMacDmg) {
+    const macosBundleRoot = path.join(bundleRoot, "macos");
+    const appBundles = fs
+      .readdirSync(macosBundleRoot)
+      .filter((entry) => entry.endsWith(".app"));
+    if (appBundles.length !== 1) {
+      throw new Error(
+        `Expected one macOS .app bundle in ${macosBundleRoot}; found ${appBundles.length}`,
+      );
+    }
+    const appBundle = appBundles[0];
+    const volumeName = appBundle.slice(0, -".app".length);
+    const dmgPath = path.join(
+      bundleRoot,
+      "dmg",
+      `${volumeName}_${target.arch}.dmg`,
+    );
+    createMacDmg(path.join(macosBundleRoot, appBundle), dmgPath, volumeName);
+  }
   const expectedExtension = {
     app: ".app",
     dmg: ".dmg",

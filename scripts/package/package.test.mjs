@@ -9,7 +9,11 @@ import {
   assertNativePackagingHost,
   packageTarget,
 } from "./targets.mjs";
-import { buildPlan, TAURI_PACKAGE_CONFIG } from "./package.mjs";
+import {
+  buildExecutionPlan,
+  buildPlan,
+  TAURI_PACKAGE_CONFIG,
+} from "./package.mjs";
 
 const packageConfigPath = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -70,4 +74,20 @@ test("uses a packaging-only Tauri config fragment for the frontend hook", () => 
   assert.deepEqual(JSON.parse(fs.readFileSync(packageConfigPath, "utf8")), {
     build: { beforeBuildCommand: "corepack pnpm build" },
   });
+});
+
+test("builds macOS DMGs without Tauri's Finder AppleScript path", () => {
+  const macTarget = packageTarget("aarch64-apple-darwin");
+  assert.deepEqual(buildExecutionPlan(macTarget, ["app", "dmg"]), {
+    tauriBundles: ["app"],
+    createMacDmg: true,
+  });
+  assert.deepEqual(buildExecutionPlan(macTarget, ["dmg"]), {
+    tauriBundles: ["app"],
+    createMacDmg: true,
+  });
+  assert.deepEqual(
+    buildExecutionPlan(packageTarget("x86_64-pc-windows-msvc"), ["msi"]),
+    { tauriBundles: ["msi"], createMacDmg: false },
+  );
 });

@@ -25,11 +25,17 @@ node scripts/package/package.mjs --target x86_64-apple-darwin
 node scripts/package/package.mjs --target x86_64-pc-windows-msvc
 ```
 
-The macOS builds use the existing Node SEA sidecar builder. The Windows build
-script is designed for a native Windows x64 host with Node v22.23.0; it produces
-a PE executable and injects the SEA payload as a Windows resource. After the
-pending resolver fix, the packaged app will start that bundled executable;
-end-user machines do not need Node, npm, pnpm, or nvm on `PATH`.
+The macOS builds use the existing Node SEA sidecar builder. The packaging script
+keeps release build scripts and proc macros unstripped to avoid a macOS 27 dyld
+`__LINKEDIT` alignment failure; this does not change stripping of the runtime
+app binary. It creates the DMG directly from the `.app` bundle, avoiding the
+Finder AppleScript step that times out in unattended builds.
+
+The Windows build script is designed for a native Windows x64 host with Node
+v22.23.0; it produces a PE executable and injects the SEA payload as a Windows
+resource. After the pending resolver fix, the packaged app will start that
+bundled executable; end-user machines do not need Node, npm, pnpm, or nvm on
+`PATH`.
 
 The script validates the exact Rust target triple, sidecar filename, app icons,
 and bundle output. It skips package generation on a different OS. Windows MSI
