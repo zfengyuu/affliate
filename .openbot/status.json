@@ -5,28 +5,55 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-23T18:16:56+07:00",
   "finished_at": null,
-  "commit": null,
+  "commit": "08ba560",
   "acceptance": [
     {
-      "criterion": "Per-target packaging with bundled sidecar and app icons",
-      "status": "PENDING",
-      "evidence": []
+      "criterion": "Per-target packaging with bundled sidecar, app icons, and no global Node at runtime",
+      "status": "PARTIAL",
+      "evidence": [
+        "macOS arm64 sidecar build and isolated-PATH smoke passed; Windows builder added but not run."
+      ]
     },
     {
       "criterion": "Installer opens and app persists data",
-      "status": "PENDING",
-      "evidence": []
+      "status": "BLOCKED",
+      "evidence": [
+        "Tauri app bundle build failed twice at sqlx_macros dylib loading before producing an installer."
+      ]
     },
     {
       "criterion": "Clean uninstall policy documented",
-      "status": "PENDING",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        "docs/release/INSTALL.md documents standard data retention and explicit full local-data removal."
+      ]
     }
   ],
-  "tests": [],
-  "evidence": [
-    "Scope/status metadata committed before implementation; exact implementation paths: scripts/package/ and docs/release/INSTALL.md."
+  "tests": [
+    {
+      "name": "Packaging planner tests",
+      "command": "node --test scripts/package/package.test.mjs",
+      "result": "PASS (3/3)"
+    },
+    {
+      "name": "Package script syntax / formatting",
+      "command": "node --check scripts/package/package.mjs; node --check scripts/package/build-sidecar-windows.mjs; corepack pnpm exec prettier --check <scoped paths>",
+      "result": "PASS"
+    },
+    {
+      "name": "macOS arm64 sidecar isolated-PATH smoke",
+      "command": "node scripts/package/package.mjs --target aarch64-apple-darwin (sidecar build phase)",
+      "result": "PASS; status ok, zca-js/ws/qrcode loaded; no global Node on PATH"
+    },
+    {
+      "name": "macOS installer build",
+      "command": "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config <frontend-only hook>",
+      "result": "FAIL twice: rustc failed to load sqlx_macros dylib with mis-aligned LINKEDIT string pool"
+    }
   ],
-  "next_task": "P07-T06 implementation and target verification",
-  "blocker": null
+  "evidence": [
+    "Implementation commit 08ba560 adds target triples, macOS/Windows packaging flow, Windows PE SEA builder, planner tests, and install/uninstall docs. Scope/status commit 5422bd9 preceded source edits. Package planner tests 3/3, JS syntax, scoped Prettier, and diff checks pass. macOS arm64 sidecar built and smoke-tested with PATH=/usr/bin:/bin; Tauri installer build failed twice, including a fresh CARGO_TARGET_DIR, when rustc tried to load sqlx_macros with a mis-aligned LINKEDIT string pool. Windows resolver still needs .exe support; Ada states user approval is required to add src-tauri/src/lib.rs and resolver tests. No Windows, Intel execution, installer persistence, or code-signing smoke completed. No artifacts distributed."
+  ],
+  "next_task": "User scope approval for src-tauri/src/lib.rs resolver tests; retry macOS package after toolchain/linker issue is addressed; then Alan review and Vera QA.",
+  "blocker": "User approval needed to expand source scope for Windows .exe resolution; macOS package is blocked by the host Rust/Apple linker failure."
 }

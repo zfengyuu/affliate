@@ -1825,7 +1825,7 @@
       "phase": "P07",
       "priority": "P0",
       "status": "IN_PROGRESS",
-      "notes": "Owner: Linus. Started after P04-T03, P07-T03, and P06-T10 verified DONE. Exact implementation scope: scripts/package/ and docs/release/INSTALL.md. No source edits before this scope/status metadata commit. Readiness note was not found in Shared or repo; using ADR-003 and recorded prior Alan concerns as review inputs. Target OS availability and installer/signing evidence will be recorded explicitly; do not publish/distribute installers."
+      "notes": "Implementation commit 08ba560 adds target triples, macOS/Windows packaging flow, Windows PE SEA builder, planner tests, and install/uninstall docs. Scope/status commit 5422bd9 preceded source edits. Package planner tests 3/3, JS syntax, scoped Prettier, and diff checks pass. macOS arm64 sidecar built and smoke-tested with PATH=/usr/bin:/bin; Tauri installer build failed twice, including a fresh CARGO_TARGET_DIR, when rustc tried to load sqlx_macros with a mis-aligned LINKEDIT string pool. Windows resolver still needs .exe support; Ada states user approval is required to add src-tauri/src/lib.rs and resolver tests. No Windows, Intel execution, installer persistence, or code-signing smoke completed. No artifacts distributed."
     },
     {
       "id": "P07-T07",

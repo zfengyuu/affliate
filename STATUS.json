@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-23T18:16:56+07:00",
+  "last_updated": "2026-11-23T18:32:53+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1483,12 +1483,22 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-23T18:16:56+07:00",
       "finished_at": null,
-      "commit": null,
-      "test_results": [],
-      "evidence": [
-        "Scope/status metadata committed before implementation; exact implementation paths: scripts/package/ and docs/release/INSTALL.md."
+      "commit": "08ba560",
+      "test_results": [
+        "node --test scripts/package/package.test.mjs -> PASS 3/3",
+        "node --check scripts/package/package.mjs and build-sidecar-windows.mjs -> PASS",
+        "corepack pnpm exec prettier --check scripts/package/*.mjs docs/release/INSTALL.md -> PASS",
+        "git diff --check -- scripts/package docs/release/INSTALL.md -> PASS",
+        "node scripts/package/package.mjs --target aarch64-apple-darwin -> macOS arm64 sidecar build and --smoke PASS with PATH=/usr/bin:/bin; x64 binary structurally checked but not executed (Rosetta unavailable)",
+        "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config <frontend-only hook> -> FAIL twice: rustc could not load sqlx_macros dylib (mis-aligned LINKEDIT string pool), including with fresh CARGO_TARGET_DIR"
       ],
-      "blocker": null
+      "evidence": [
+        "Scope/status commit 5422bd9; implementation commit 08ba560.",
+        "Uninstall policy and per-target build instructions are in docs/release/INSTALL.md.",
+        "Windows launch resolver path remains blocked pending user approval to add src-tauri/src/lib.rs and resolver tests.",
+        "Preserved unrelated dirty P00/P01/P04 report files; no packages published or distributed."
+      ],
+      "blocker": "Windows .exe resolver scope requires user approval; macOS installer packaging is blocked by the host Rust/Apple linker producing a sqlx_macros dylib rejected for a mis-aligned LINKEDIT string pool."
     },
     "P07-T07": {
       "status": "TODO",
