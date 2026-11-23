@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { AttributionStatus } from "@bonbon/contracts";
+import { BatchRowTable } from "@/components/converter/batch-row-table";
 import {
   Table,
   TableBody,
@@ -120,11 +122,71 @@ describe("b0 shared UI foundations", () => {
     });
     expect(dialog.querySelector("[data-slot='dialog-title']")).toBeTruthy();
 
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("traps focus and supports bidirectional Tab and Shift+Tab cycling inside open dialog", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog>
+        <DialogTrigger>Open modal</DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Modal focus trap</DialogTitle>
+            <DialogDescription>Testing focus cycling.</DialogDescription>
+          </DialogHeader>
+          <Input aria-label="Field one" />
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>
+              Cancel
+            </DialogClose>
+            <Button>Confirm</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Open modal" });
+    await user.click(trigger);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Modal focus trap",
+    });
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true),
+    );
+
+    const input = screen.getByLabelText("Field one");
+    const cancelButton = screen.getByRole("button", { name: "Cancel" });
+    const confirmButton = screen.getByRole("button", { name: "Confirm" });
+    const closeButton = screen.getByRole("button", { name: "Close" });
+
+    // Initial focus lands inside the dialog on the input
+    expect(document.activeElement).toBe(input);
+
+    // Forward Tab traversal through focusable dialog elements
+    await user.tab();
+    expect(document.activeElement).toBe(cancelButton);
+
+    await user.tab();
+    expect(document.activeElement).toBe(confirmButton);
+
+    await user.tab();
+    expect(document.activeElement).toBe(closeButton);
+
+    // Reverse Shift+Tab traversal back through focusable dialog elements
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(confirmButton);
+
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(cancelButton);
+
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(input);
   });
 
   it("shows toast notifications through the shared provider", async () => {
@@ -222,6 +284,60 @@ describe("TM-03 WCAG 2.5.3 — copy-button dynamic aria-label", () => {
     const updated = screen.getByRole("button", { name: "Đã chép liên kết" });
     expect(updated.getAttribute("aria-label")).toBe("Đã chép liên kết");
     expect(updated.textContent).toContain("Đã chép liên kết");
+  });
+
+  it("verifies real app BatchRowTable copy button updates aria-label and contains visible text (WCAG 2.5.3)", async () => {
+    const user = userEvent.setup();
+    const mockRow = {
+      id: "row-1",
+      rawInput: "https://shopee.vn/product/123/456",
+      isValid: true,
+      shopId: "123",
+      itemId: "456",
+      canonicalUrl: "https://shopee.vn/product/123/456",
+      affiliateUrl:
+        "https://shopee.vn/universal-link/product/123/456?sub_id=campaign",
+      affiliateId: "999999",
+      subId: "campaign",
+      attribution: AttributionStatus.UNVERIFIED,
+    };
+
+    function StatefulBatchTable() {
+      const [copiedId, setCopiedId] = React.useState<string | null>(null);
+      return (
+        <BatchRowTable
+          copiedRowId={copiedId}
+          onCopyRow={(row) => setCopiedId(row.id)}
+          rows={[mockRow]}
+        />
+      );
+    }
+
+    render(<StatefulBatchTable />);
+
+    const copyBtn = screen.getByRole("button", {
+      name: "Sao chép liên kết hàng 1",
+    });
+    // Initial: visible label is "Sao chép", aria-label contains visible text
+    expect(copyBtn.textContent).toContain("Sao chép");
+    expect(copyBtn.getAttribute("aria-label")).toBe("Sao chép liên kết hàng 1");
+    expect(copyBtn.getAttribute("aria-label")!).toContain(
+      copyBtn.textContent!.trim(),
+    );
+
+    await user.click(copyBtn);
+
+    const updatedBtn = screen.getByRole("button", {
+      name: "Đã chép liên kết hàng 1",
+    });
+    // Updated: visible label is "Đã chép", aria-label contains visible text
+    expect(updatedBtn.textContent).toContain("Đã chép");
+    expect(updatedBtn.getAttribute("aria-label")).toBe(
+      "Đã chép liên kết hàng 1",
+    );
+    expect(updatedBtn.getAttribute("aria-label")!).toContain(
+      updatedBtn.textContent!.trim(),
+    );
   });
 });
 
