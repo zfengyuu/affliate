@@ -1497,7 +1497,7 @@
       "evidence": [
         "Scope/status commit 5422bd9; implementation commits 08ba560, 1f71dc9, and c0a71cf.",
         "Uninstall policy and per-target build instructions are in docs/release/INSTALL.md.",
-        "The initial release build failed on src-tauri/target/release/deps/libsqlx_macros-dcdfe9ae8c4f5414.dylib: __LINKEDIT stroff 0x005DF1DC is 4 mod 8 and dyld reported a mis-aligned LINKEDIT string pool. Setting CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none only in the macOS package build rebuilt libsqlx_macros-9513fbfafc1bc50c.dylib with stroff 6191928 (8-aligned); dlopen and ARM64/x86_64 package builds pass.",
+        "Resolved historical LINKEDIT failure (fixed in c0a71cf): src-tauri/target/release/deps/libsqlx_macros-dcdfe9ae8c4f5414.dylib had __LINKEDIT stroff 0x005DF1DC (4 mod 8), rejected by dyld as a mis-aligned string pool. CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none, set only for macOS package builds, rebuilt libsqlx_macros-9513fbfafc1bc50c.dylib with stroff 6191928 (8-aligned); dlopen and ARM64/x86_64 package builds pass.",
         "The package script creates DMGs from a staged .app with diskutil or hdiutil to avoid the headless Finder AppleScript timeout; both DMGs pass hdiutil verification, and the mounted x86_64 DMG contains bonbon-automation.app at its root.",
         "Alan Security Reviewer PASS and Vera QA PASS for the verified incremental macOS packaging fix c0a71cf. Earlier reviews covered the prior packaging implementation.",
         "Windows launch resolver path remains blocked pending user approval to add src-tauri/src/lib.rs and resolver tests; no Windows host is available for installer smoke.",
