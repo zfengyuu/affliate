@@ -1,104 +1,32 @@
 {
   "schema_version": 1,
   "project": "bonbon-automation",
-  "task_id": "P07-T03",
-  "status": "DONE",
-  "started_at": "2026-11-21T23:14:49+07:00",
-  "finished_at": "2026-11-22T00:32:41+07:00",
-  "commit": "7788b78711ed6953087b23f1138937fd15ecafce",
+  "task_id": "P07-T06",
+  "status": "IN_PROGRESS",
+  "started_at": "2026-11-23T18:16:56+07:00",
+  "finished_at": null,
+  "commit": null,
   "acceptance": [
     {
-      "criterion": "Reopen temporary SQLite after each durable queue state (PENDING_REVIEW, APPROVED, QUEUED, SENDING, SENT, FAILED, UNKNOWN, SKIPPED, CANCELLED) and verify persisted state and lease invariants",
-      "status": "PASS",
-      "evidence": [
-        "Rust queue tests 6/6; Rust library 135/135; Vera QA PASS."
-      ]
+      "criterion": "Per-target packaging with bundled sidecar and app icons",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Crash before provider acknowledgement preserves a retryable queued job without a duplicate send; ambiguous crash after send becomes UNKNOWN and is never retried automatically",
-      "status": "PASS",
-      "evidence": [
-        "Queue crash/restart stress coverage; queue tests 6/6; Vera QA PASS."
-      ]
+      "criterion": "Installer opens and app persists data",
+      "status": "PENDING",
+      "evidence": []
     },
     {
-      "criterion": "Expired SENDING lease becomes UNKNOWN and only explicit manual reconciliation can resolve it",
-      "status": "PASS",
-      "evidence": [
-        "Queue state recovery coverage; Rust library 135/135; Vera QA PASS."
-      ]
-    },
-    {
-      "criterion": "Concurrent workers claim each job at most once and do not duplicate sends",
-      "status": "PASS",
-      "evidence": [
-        "8 workers / 24 jobs produce distinct mock receipts; queue tests 6/6; Vera QA PASS."
-      ]
-    },
-    {
-      "criterion": "Replay 1000 duplicate inbox events and verify one persisted source row per unique key and no duplicate deals",
-      "status": "PASS",
-      "evidence": [
-        "1,000-event replay test 1/1; Rust library 135/135; Vera QA PASS."
-      ]
-    },
-    {
-      "criterion": "Kill/restart the fake sidecar under bounded backpressure; preserve queued work, recover transport, and do not replay ambiguous sends",
-      "status": "PASS",
-      "evidence": [
-        "Sidecar tests 7/7; three fake-sidecar crash/restart cycles; deterministic backpressure; Vera QA PASS."
-      ]
+      "criterion": "Clean uninstall policy documented",
+      "status": "PENDING",
+      "evidence": []
     }
   ],
-  "tests": [
-    {
-      "name": "Queue stress",
-      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib queue::tests --offline",
-      "result": "PASS"
-    },
-    {
-      "name": "Sidecar stress",
-      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib sidecar::tests --offline",
-      "result": "PASS"
-    },
-    {
-      "name": "1,000-event inbox replay",
-      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib pipeline::ingest::tests::replay_of_one_thousand_events_keeps_exactly_one_row_per_key --offline",
-      "result": "PASS"
-    },
-    {
-      "name": "Rust library suite",
-      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib --offline",
-      "result": "PASS"
-    },
-    {
-      "name": "Rust cargo check",
-      "command": "cargo check --manifest-path src-tauri/Cargo.toml --lib --offline",
-      "result": "PASS"
-    },
-    {
-      "name": "Sidecar package tests",
-      "command": "corepack pnpm --filter @bonbon/sidecar test",
-      "result": "PASS"
-    },
-    {
-      "name": "Workspace tests",
-      "command": "corepack pnpm -r test",
-      "result": "PASS"
-    },
-    {
-      "name": "Scoped formatting/syntax/diff checks",
-      "command": "scoped rustfmt --check; node --check tests/stress/fake-sidecar.mjs; git diff --check",
-      "result": "PASS"
-    }
-  ],
+  "tests": [],
   "evidence": [
-    "Implementation commit 7788b78711ed6953087b23f1138937fd15ecafce; stress tests are offline, using fixtures, mocks, and temporary SQLite.",
-    "P07-T02 and P06-T06A prerequisite gates passed before implementation.",
-    "Linus review PASS cleared the report-only scope amendment (response a686d9e2).",
-    "Vera QA PASS (response a676b9eb-57b3-4fd2-8003-1dd7f70c5ebd); verified queue 6/6, sidecar 7/7, 1,000-event replay 1/1, Rust 135/135, sidecar package 36/36, workspace 100/100, cargo check; offline/mock-only.",
-    "Approved acceptance report path: .openbot/reports/P07-T03.md. Test implementation limited to tests/stress/, docs/test-reports/, src-tauri/src/queue/tests.rs, and src-tauri/src/sidecar/tests.rs."
+    "Scope/status metadata committed before implementation; exact implementation paths: scripts/package/ and docs/release/INSTALL.md."
   ],
-  "next_task": "P04-T08",
+  "next_task": "P07-T06 implementation and target verification",
   "blocker": null
 }

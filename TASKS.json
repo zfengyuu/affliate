@@ -1824,8 +1824,8 @@
       ],
       "phase": "P07",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "Owner: Linus. Started after P04-T03, P07-T03, and P06-T10 verified DONE. Exact implementation scope: scripts/package/ and docs/release/INSTALL.md. No source edits before this scope/status metadata commit. Readiness note was not found in Shared or repo; using ADR-003 and recorded prior Alan concerns as review inputs. Target OS availability and installer/signing evidence will be recorded explicitly; do not publish/distribute installers."
     },
     {
       "id": "P07-T07",

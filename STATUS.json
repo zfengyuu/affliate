@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-23T15:56:00+07:00",
+  "last_updated": "2026-11-23T18:16:56+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1480,12 +1480,14 @@
       "blocker": null
     },
     "P07-T06": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-23T18:16:56+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Scope/status metadata committed before implementation; exact implementation paths: scripts/package/ and docs/release/INSTALL.md."
+      ],
       "blocker": null
     },
     "P07-T07": {
