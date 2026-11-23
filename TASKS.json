@@ -1570,7 +1570,9 @@
       "goal": "Global empty/loading/error states, keyboard, hover, font scaling, light/dark, minimum width.",
       "files": [
         "src/components/ui/",
-        "docs/design/SCREENSHOTS.md"
+        "src/components/shell/app-shell.test.tsx",
+        "docs/design/SCREENSHOTS.md",
+        "docs/design/screenshots/"
       ],
       "acceptance": [
         "No inaccessible critical actions",
