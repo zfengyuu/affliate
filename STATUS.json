@@ -1483,22 +1483,25 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-23T18:16:56+07:00",
       "finished_at": null,
-      "commit": "1f71dc9",
+      "commit": "c0a71cf",
       "test_results": [
-        "node --test scripts/package/package.test.mjs -> PASS 4/4",
-        "node --check scripts/package/package.mjs, package.test.mjs, and build-sidecar-windows.mjs -> PASS",
-        "corepack pnpm exec prettier --check scripts/package/package.mjs scripts/package/package.test.mjs scripts/package/tauri.package.config.json docs/release/INSTALL.md -> PASS",
-        "git diff --check -- scripts/package docs/release/INSTALL.md -> PASS",
+        "node --test scripts/package/package.test.mjs -> PASS 5/5",
+        "node --check scripts/package/package.mjs, package.test.mjs, and build-sidecar-windows.mjs -> PASS; scoped Prettier and git diff --check -> PASS",
         "node scripts/package/package.mjs --target aarch64-apple-darwin --dry-run -> PASS; target, bundles, sidecar name, and unsigned local status reported",
-        "node scripts/package/package.mjs --target aarch64-apple-darwin -> macOS arm64 sidecar build and --smoke PASS with PATH=/usr/bin:/bin; x64 binary structurally checked but not executed (Rosetta unavailable)",
-        "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config scripts/package/tauri.package.config.json -> FAIL twice: rustc could not load sqlx_macros dylib (mis-aligned LINKEDIT string pool), including with fresh CARGO_TARGET_DIR"
+        "macOS ARM64 bundled sidecar isolated-PATH smoke with PATH=/usr/bin:/bin -> PASS; status ok and zca-js/ws/qrcode loaded without global Node",
+        "node scripts/package/package.mjs --target aarch64-apple-darwin -> PASS; app and DMG built, hdiutil verification passed",
+        "node scripts/package/package.mjs --target x86_64-apple-darwin -> PASS; app and DMG built, hdiutil verification passed; x86_64 sidecar execution skipped because Rosetta is unavailable",
+        "codesign inspection -> ad-hoc/linker signed only; no Team ID, Developer ID signature, or notarization",
+        "isolated bundle com.bonbon.automation.p07t06smoke launched and created bonbon.db; screen locked before UI inspection, so restart/persistence verification remains unverified"
       ],
       "evidence": [
-        "Scope/status commit 5422bd9; implementation commits 08ba560 and 1f71dc9.",
+        "Scope/status commit 5422bd9; implementation commits 08ba560, 1f71dc9, and c0a71cf.",
         "Uninstall policy and per-target build instructions are in docs/release/INSTALL.md.",
-        "Tauri's official CLI docs and local CLI help confirm --config accepts a file path and merges it with defaults; package-only override is covered by a 4th planner regression test.",
-        "Alan Security Reviewer passed both implementation commits; Vera QA passed the verified in-scope portion at HEAD 1f71dc9. Full target acceptance remains blocked by the listed platform issues.",
-        "Windows launch resolver path remains blocked pending user approval to add src-tauri/src/lib.rs and resolver tests.",
+        "The initial release build failed on src-tauri/target/release/deps/libsqlx_macros-dcdfe9ae8c4f5414.dylib: __LINKEDIT stroff 0x005DF1DC is 4 mod 8 and dyld reported a mis-aligned LINKEDIT string pool. Setting CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none only in the macOS package build rebuilt libsqlx_macros-9513fbfafc1bc50c.dylib with stroff 6191928 (8-aligned); dlopen and ARM64/x86_64 package builds pass.",
+        "The package script creates DMGs from a staged .app with diskutil or hdiutil to avoid the headless Finder AppleScript timeout; both DMGs pass hdiutil verification, and the mounted x86_64 DMG contains bonbon-automation.app at its root.",
+        "Alan Security Reviewer PASS and Vera QA PASS for the verified incremental macOS packaging fix c0a71cf. Earlier reviews covered the prior packaging implementation.",
+        "Windows launch resolver path remains blocked pending user approval to add src-tauri/src/lib.rs and resolver tests; no Windows host is available for installer smoke.",
+        "The isolated app created its own DB, but the locked screen prevented UI inspection and persistence across restart. No screenshot was captured.",
         "Preserved unrelated dirty P00/P01/P04 report files; no packages published or distributed."
       ],
       "blocker": "Windows .exe resolver scope requires user approval to include src-tauri/src/lib.rs and resolver tests; Windows installer smoke is unavailable on this macOS host. isolated app created its own DB, but the locked screen prevented UI and restart/persistence verification."
