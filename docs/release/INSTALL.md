@@ -1,0 +1,88 @@
+# Build, install, and uninstall
+
+This runbook describes local packaging for the supported desktop targets. The
+packaging command creates unsigned local artifacts and never publishes or
+uploads them.
+
+**Windows status:** the current Rust sidecar resolver does not append `.exe`
+when looking up the bundled Windows PE binary. Windows installer generation and
+launch verification remain blocked until the owner approves the resolver scope
+amendment and the app path is fixed.
+
+## Supported targets
+
+| Rust target triple       | Build host                                                  | Local package formats | Sidecar file                         |
+| ------------------------ | ----------------------------------------------------------- | --------------------- | ------------------------------------ |
+| `aarch64-apple-darwin`   | macOS Apple Silicon                                         | `.app`, `.dmg`        | `sidecar-aarch64-apple-darwin`       |
+| `x86_64-apple-darwin`    | macOS Intel or Apple Silicon with the Rust target installed | `.app`, `.dmg`        | `sidecar-x86_64-apple-darwin`        |
+| `x86_64-pc-windows-msvc` | Windows x64                                                 | `.msi`, NSIS `.exe`   | `sidecar-x86_64-pc-windows-msvc.exe` |
+
+Build the requested target on its native operating system:
+
+```sh
+node scripts/package/package.mjs --target aarch64-apple-darwin
+node scripts/package/package.mjs --target x86_64-apple-darwin
+node scripts/package/package.mjs --target x86_64-pc-windows-msvc
+```
+
+The macOS builds use the existing Node SEA sidecar builder. The Windows build
+script is designed for a native Windows x64 host with Node v22.23.0; it produces
+a PE executable and injects the SEA payload as a Windows resource. After the
+pending resolver fix, the packaged app will start that bundled executable;
+end-user machines do not need Node, npm, pnpm, or nvm on `PATH`.
+
+The script validates the exact Rust target triple, sidecar filename, app icons,
+and bundle output. It skips package generation on a different OS. Windows MSI
+and NSIS generation must run on Windows with the corresponding Tauri build
+prerequisites installed. `--dry-run` prints the resolved target and bundle types
+without building.
+
+## Signing status and installer smoke checks
+
+Local output uses `--no-sign`. macOS sidecar binaries are ad-hoc signed by the
+existing SEA builder; the app bundle and disk image are not Developer ID signed
+or notarized. Windows PE sidecar, MSI, and NSIS outputs are unsigned. These
+artifacts are for local smoke checks only and must not be distributed. A release
+build needs platform-owned signing credentials and a separate signing and
+notarization verification step.
+
+On each target OS, install the local package, launch the app, confirm the bundled
+sidecar reaches its ready state, create a harmless local setting or fixture, quit
+and reopen the app, and verify that the setting remains. Confirm the app works
+with a restricted `PATH` that omits Node and package-manager directories. Record
+the installer type, target triple, sidecar launch result, data-persistence result,
+and signing status in the task evidence. This repository task does not distribute
+packages.
+
+## Two-tier uninstall and data policy
+
+### 1. Standard uninstall: remove program files, retain user data
+
+The regular macOS or Windows uninstaller removes the installed app and its
+bundled sidecar. It must not remove the app data directory or credentials in the
+operating system's protected credential store. This preserves local history and
+allows a reinstall to reopen the same database.
+
+The database is named `bonbon.db`; SQLite may also create `bonbon.db-wal` and
+`bonbon.db-shm` while the app is running. Backups and exported activity are in
+the same per-app data directory.
+
+### 2. Full local-data removal: explicit user action
+
+First quit the app and export any data the user wants to keep. Then manually
+remove only the Bòn Bon Automation data directory:
+
+- **macOS:** `~/Library/Application Support/com.bonbon.automation`
+- **Windows:** `%APPDATA%\com.bonbon.automation`
+
+Credentials are stored separately by the OS under the service name
+`com.bonbon.automation.credentials`. To remove them, use **Keychain Access** on
+macOS or **Credential Manager** on Windows and delete only entries belonging to
+this service/app. Do not clear the whole keychain or credential store. Removing
+the app data directory alone does not delete those credentials, and uninstalling
+the app does not delete either data store.
+
+The app's SQLite database and native credentials are separate stores; deleting
+one is not evidence that the other was removed. After a full cleanup, reinstall
+starts with a new empty local database and requires the user to reconnect any
+accounts.
