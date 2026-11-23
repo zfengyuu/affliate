@@ -69,6 +69,11 @@
       "name": "Independent security review",
       "command": "Alan Security Reviewer review of c0a71cf",
       "result": "PASS"
+    },
+    {
+      "name": "Vera QA",
+      "command": "Independent review of the verified macOS packaging portion at c0a71cf",
+      "result": "PASS for scoped portion; full acceptance remains partial"
     }
   ],
   "evidence": [
@@ -76,7 +81,7 @@
     "Exact dyld error: src-tauri/target/release/deps/libsqlx_macros-dcdfe9ae8c4f5414.dylib had __LINKEDIT stroff 0x005DF1DC (4 mod 8), rejected as a mis-aligned LINKEDIT string pool. CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none rebuilt libsqlx_macros-9513fbfafc1bc50c.dylib with stroff 6191928 (8-aligned); dlopen succeeds and full package builds complete.",
     "Manual DMG creation stages the .app and uses diskutil or hdiutil; both ARM64 and x86_64 DMGs pass hdiutil verification, and the mounted x86_64 image contains bonbon-automation.app at root.",
     "Ad-hoc signing only; not a Developer ID or notarized release. No packages distributed.",
-    "Alan Security Reviewer independently passed incremental commit c0a71cf. Vera QA request is queued. Earlier Vera pass covered only through 1f71dc9.",
+    "Alan Security Reviewer PASS and Vera QA PASS for incremental commit c0a71cf. Vera verified scoped code and reviewed recorded ARM64/x86_64 build and DMG verification plus ARM64 isolated-PATH sidecar evidence. Full task still has Windows resolver/host and locked-screen persistence blockers.",
     "Windows .exe resolver needs user approval for src-tauri/src/lib.rs and resolver-test scope amendment. Windows host smoke unavailable. Isolated macOS app created its own bonbon.db, but the screen was locked during inspection, so UI behavior and persistence across restart remain unverified."
   ],
   "next_task": "User approval for the Windows resolver scope amendment; Alan re-review then Vera QA for c0a71cf; macOS GUI launch/data-persistence smoke; Windows installer smoke on a Windows x64 host.",
