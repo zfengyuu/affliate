@@ -1585,8 +1585,8 @@
       ],
       "phase": "P06",
       "priority": "P0",
-      "status": "IN_PROGRESS",
-      "notes": "All deps (P06-T01..T06) are DONE. Scope: src/components/ui/ and docs/design/SCREENSHOTS.md. Test matrices: TM-01 axe-core a11y audit (src/components/ui/a11y-audit.test.tsx), TM-02 theme-contrast (existing), TM-03 modal focus trap/restore and WCAG 2.5.3 copy-button (src/components/ui/foundations.test.tsx extension), TM-04 AppShell 980px boundary (src/components/shell/app-shell.test.tsx), TM-05 token purity grep (src/components/ui/foundations.test.tsx). docs/design/SCREENSHOTS.md records structured visual evidence. No pages/ source edits; components/ui/ polish only. Mock/local only."
+      "status": "DONE",
+      "notes": "All deps (P06-T01..T06) are DONE. Scope: src/components/ui/, src/components/shell/app-shell.test.tsx, docs/design/SCREENSHOTS.md, docs/design/screenshots/. Test matrices TM-01..TM-05 PASS. Linus code review PASS. Vera QA PASS. Dual-tier JSDOM structural invariants and Chrome CDP layout geometry verification complete."
     },
     {
       "id": "P06-T11",
