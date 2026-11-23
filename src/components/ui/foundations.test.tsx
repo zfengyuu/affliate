@@ -122,7 +122,9 @@ describe("b0 shared UI foundations", () => {
     });
     expect(dialog.querySelector("[data-slot='dialog-title']")).toBeTruthy();
 
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true),
+    );
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -187,6 +189,18 @@ describe("b0 shared UI foundations", () => {
 
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(input);
+
+    // Forward Tab wrap: tabbing from last element (Close button) wraps focus back to first element (input)
+    closeButton.focus();
+    expect(document.activeElement).toBe(closeButton);
+    await user.tab();
+    await waitFor(() => expect(document.activeElement).toBe(input));
+
+    // Reverse Shift+Tab wrap: Shift+Tabbing from first element (input) wraps focus back to last element (Close button)
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    await user.tab({ shift: true });
+    await waitFor(() => expect(document.activeElement).toBe(closeButton));
   });
 
   it("shows toast notifications through the shared provider", async () => {
