@@ -1483,18 +1483,21 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-23T18:16:56+07:00",
       "finished_at": null,
-      "commit": "08ba560",
+      "commit": "1f71dc9",
       "test_results": [
-        "node --test scripts/package/package.test.mjs -> PASS 3/3",
-        "node --check scripts/package/package.mjs and build-sidecar-windows.mjs -> PASS",
-        "corepack pnpm exec prettier --check scripts/package/*.mjs docs/release/INSTALL.md -> PASS",
+        "node --test scripts/package/package.test.mjs -> PASS 4/4",
+        "node --check scripts/package/package.mjs, package.test.mjs, and build-sidecar-windows.mjs -> PASS",
+        "corepack pnpm exec prettier --check scripts/package/package.mjs scripts/package/package.test.mjs scripts/package/tauri.package.config.json docs/release/INSTALL.md -> PASS",
         "git diff --check -- scripts/package docs/release/INSTALL.md -> PASS",
+        "node scripts/package/package.mjs --target aarch64-apple-darwin --dry-run -> PASS; target, bundles, sidecar name, and unsigned local status reported",
         "node scripts/package/package.mjs --target aarch64-apple-darwin -> macOS arm64 sidecar build and --smoke PASS with PATH=/usr/bin:/bin; x64 binary structurally checked but not executed (Rosetta unavailable)",
-        "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config <frontend-only hook> -> FAIL twice: rustc could not load sqlx_macros dylib (mis-aligned LINKEDIT string pool), including with fresh CARGO_TARGET_DIR"
+        "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config scripts/package/tauri.package.config.json -> FAIL twice: rustc could not load sqlx_macros dylib (mis-aligned LINKEDIT string pool), including with fresh CARGO_TARGET_DIR"
       ],
       "evidence": [
-        "Scope/status commit 5422bd9; implementation commit 08ba560.",
+        "Scope/status commit 5422bd9; implementation commits 08ba560 and 1f71dc9.",
         "Uninstall policy and per-target build instructions are in docs/release/INSTALL.md.",
+        "Tauri's official CLI docs and local CLI help confirm --config accepts a file path and merges it with defaults; package-only override is covered by a 4th planner regression test.",
+        "Alan Security Reviewer passed both implementation commits; Vera QA passed the verified in-scope portion at HEAD 1f71dc9. Full target acceptance remains blocked by the listed platform issues.",
         "Windows launch resolver path remains blocked pending user approval to add src-tauri/src/lib.rs and resolver tests.",
         "Preserved unrelated dirty P00/P01/P04 report files; no packages published or distributed."
       ],

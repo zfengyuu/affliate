@@ -5,7 +5,7 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-23T18:16:56+07:00",
   "finished_at": null,
-  "commit": "08ba560",
+  "commit": "1f71dc9",
   "acceptance": [
     {
       "criterion": "Per-target packaging with bundled sidecar, app icons, and no global Node at runtime",
@@ -33,11 +33,11 @@
     {
       "name": "Packaging planner tests",
       "command": "node --test scripts/package/package.test.mjs",
-      "result": "PASS (3/3)"
+      "result": "PASS (4/4)"
     },
     {
       "name": "Package script syntax / formatting",
-      "command": "node --check scripts/package/package.mjs; node --check scripts/package/build-sidecar-windows.mjs; corepack pnpm exec prettier --check <scoped paths>",
+      "command": "node --check scripts/package/package.mjs; node --check scripts/package/package.test.mjs; node --check scripts/package/build-sidecar-windows.mjs; corepack pnpm exec prettier --check scripts/package/package.mjs scripts/package/package.test.mjs scripts/package/tauri.package.config.json docs/release/INSTALL.md",
       "result": "PASS"
     },
     {
@@ -47,13 +47,13 @@
     },
     {
       "name": "macOS installer build",
-      "command": "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config <frontend-only hook>",
+      "command": "corepack pnpm exec tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign --ci --config scripts/package/tauri.package.config.json",
       "result": "FAIL twice: rustc failed to load sqlx_macros dylib with mis-aligned LINKEDIT string pool"
     }
   ],
   "evidence": [
-    "Implementation commit 08ba560 adds target triples, macOS/Windows packaging flow, Windows PE SEA builder, planner tests, and install/uninstall docs. Scope/status commit 5422bd9 preceded source edits. Package planner tests 3/3, JS syntax, scoped Prettier, and diff checks pass. macOS arm64 sidecar built and smoke-tested with PATH=/usr/bin:/bin; Tauri installer build failed twice, including a fresh CARGO_TARGET_DIR, when rustc tried to load sqlx_macros with a mis-aligned LINKEDIT string pool. Windows resolver still needs .exe support; Ada states user approval is required to add src-tauri/src/lib.rs and resolver tests. No Windows, Intel execution, installer persistence, or code-signing smoke completed. No artifacts distributed."
+    "Implementation commits 08ba560 and 1f71dc9 add target triples, macOS/Windows packaging flow, Windows PE SEA builder, packaging-only Tauri config fragment, planner tests, and install/uninstall docs. Scope/status commit 5422bd9 preceded source edits. Package planner tests 4/4, JS syntax, scoped Prettier, config dry-run, and diff checks pass. macOS arm64 sidecar built and smoke-tested with PATH=/usr/bin:/bin; Tauri installer build failed twice, including a fresh CARGO_TARGET_DIR, when rustc tried to load sqlx_macros with a mis-aligned LINKEDIT string pool. Alan Security Reviewer PASS on both implementation commits; Vera QA PASS for the verified in-scope portion at HEAD 1f71dc9. Windows resolver still needs .exe support; Ada states user approval is required to add src-tauri/src/lib.rs and resolver tests. No Windows, Intel execution, installer persistence, or code-signing smoke completed. No artifacts distributed."
   ],
-  "next_task": "User scope approval for src-tauri/src/lib.rs resolver tests; retry macOS package after toolchain/linker issue is addressed; then Alan review and Vera QA.",
-  "blocker": "User approval needed to expand source scope for Windows .exe resolution; macOS package is blocked by the host Rust/Apple linker failure."
+  "next_task": "User scope approval for src-tauri/src/lib.rs resolver tests; resolve the macOS SQLx dylib/linker issue; run installer, persistence, and signing smoke on supported target hosts.",
+  "blocker": "Windows resolver scope needs user approval; macOS bundle generation is blocked by the host Rust/Apple linker failure; Windows/Intel target installer smoke is not available in this host environment."
 }
