@@ -67,13 +67,13 @@
     },
     {
       "name": "Independent security review",
-      "command": "Alan Security Reviewer review of c0a71cf",
-      "result": "PASS"
+      "command": "Alan Security Reviewer review of Windows resolver commits 82180f1 and e432398",
+      "result": "PASS; resolver tests passed across 20 consecutive parallel runs"
     },
     {
       "name": "Vera QA",
-      "command": "Independent review of the verified macOS packaging portion at c0a71cf",
-      "result": "PASS for scoped portion; full acceptance remains partial"
+      "command": "Independent QA review of final scoped P07-T06 packaging changes through e432398",
+      "result": "PASS for reviewed scope; overall acceptance remains partial pending Windows and GUI/persistence validation"
     },
     {
       "name": "Windows sidecar resolver host unit tests",
@@ -108,9 +108,9 @@
     "Ad-hoc signing only; not a Developer ID or notarized release. No packages distributed.",
     "Alan Security Reviewer PASS and Vera QA PASS for incremental commit c0a71cf. Vera verified scoped code and reviewed recorded ARM64/x86_64 build and DMG verification plus ARM64 isolated-PATH sidecar evidence. Full task still has Windows resolver/host and locked-screen persistence blockers.",
     "Windows .exe resolver is fixed in 82180f1; Windows cross-check and installer smoke remain unverified because x86_64-w64-mingw32-gcc and a Windows host are unavailable. macOS GUI persistence remains unverified because the screen is locked.",
-    "Resolver unit tests 3/3 pass on macOS and host cargo check passes. Windows cross-check cannot run because x86_64-w64-mingw32-gcc is absent. Alan/Vera review of 82180f1 is pending.",
-    "Alan found a race in parallel test_dir calls in 82180f1. Follow-up e432398 adds a per-process AtomicU64 sequence; all 3 resolver tests pass with three test threads. Alan re-review pending, then Vera."
+    "Alan Security Reviewer PASS (response ebd993c0-699b-491d-811a-9220e3203dd6) for 82180f1/e432398; Vera QA PASS (response 614baab8-33c6-4890-aaac-f66ced37bff3) for final scoped changes. Windows and locked-screen persistence blockers remain.",
+    "Alan found and blocked a parallel test-dir collision in 82180f1; e432398 fixed it with an AtomicU64 sequence. Alan re-review PASS and Vera QA PASS are now recorded."
   ],
-  "next_task": "Alan re-review of e432398, then Vera QA; obtain Windows-host validation; complete isolated UI/restart persistence smoke after Mac unlock.",
-  "blocker": "Windows cross-check/installer verification require Windows tooling/host; macOS GUI restart-persistence smoke remains unverified because screen is still locked. No Developer ID signing or notarization."
+  "next_task": "Obtain Windows-host resolver/installer validation and complete isolated macOS GUI/restart-persistence smoke after the screen is physically unlocked.",
+  "blocker": "Windows-target verification and installer smoke require Windows tooling/host; cross-check lacks x86_64-w64-mingw32-gcc. macOS GUI/restart persistence remains unverified because the screen is still locked, including after user authorization to continue. No Developer ID signing or notarization."
 }
