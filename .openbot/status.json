@@ -5,20 +5,20 @@
   "status": "IN_PROGRESS",
   "started_at": "2026-11-23T18:16:56+07:00",
   "finished_at": null,
-  "commit": "c0a71cf",
+  "commit": "82180f1",
   "acceptance": [
     {
       "criterion": "Per-target packaging with bundled sidecar, app icons, and no global Node at runtime",
       "status": "PARTIAL",
       "evidence": [
-        "ARM64 and x86_64 .app/.dmg builds pass; both DMGs verify. ARM64 bundled sidecar passes smoke with PATH=/usr/bin:/bin. x86_64 sidecar is structurally checked but not executed because Rosetta is unavailable."
+        "macOS ARM64/x86_64 app and DMG builds pass; ARM64 sidecar isolated-PATH smoke passes. Windows .exe resolver is fixed in 82180f1 and host tests pass 3/3, but Windows-target compile/runtime is unverified."
       ]
     },
     {
       "criterion": "Installer opens and app persists data",
       "status": "PARTIAL",
       "evidence": [
-        "ARM64 and x86_64 app bundles and DMGs build successfully; the x86_64 DMG was mounted and contains bonbon-automation.app. GUI launch and data persistence smoke remain outstanding."
+        "macOS app/DMGs build and verify; GUI launch and persistence across restart remain unverified due the locked screen. Windows installer smoke is unavailable on this Mac."
       ]
     },
     {
@@ -74,16 +74,37 @@
       "name": "Vera QA",
       "command": "Independent review of the verified macOS packaging portion at c0a71cf",
       "result": "PASS for scoped portion; full acceptance remains partial"
+    },
+    {
+      "name": "Windows sidecar resolver host unit tests",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib sidecar_resolver_tests",
+      "result": "PASS (3/3) on macOS host"
+    },
+    {
+      "name": "Rust host compile",
+      "command": "cargo check --manifest-path src-tauri/Cargo.toml --lib",
+      "result": "PASS on macOS host"
+    },
+    {
+      "name": "Rust formatting, scoped",
+      "command": "rustfmt --edition 2024 --config skip_children=true --check src-tauri/src/lib.rs",
+      "result": "PASS"
+    },
+    {
+      "name": "Windows GNU cross-check",
+      "command": "cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib",
+      "result": "BLOCKED: missing x86_64-w64-mingw32-gcc; Windows target tests not run"
     }
   ],
   "evidence": [
-    "Scope/status commit 5422bd9; packaging implementation commits 08ba560 and 1f71dc9; macOS linker/DMG fix c0a71cf.",
+    "Scope/status commit 5422bd9; Windows resolver scope amendment 588bab2; macOS packaging fix c0a71cf; Windows resolver implementation 82180f1.",
     "Exact dyld error: src-tauri/target/release/deps/libsqlx_macros-dcdfe9ae8c4f5414.dylib had __LINKEDIT stroff 0x005DF1DC (4 mod 8), rejected as a mis-aligned LINKEDIT string pool. CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none rebuilt libsqlx_macros-9513fbfafc1bc50c.dylib with stroff 6191928 (8-aligned); dlopen succeeds and full package builds complete.",
     "Manual DMG creation stages the .app and uses diskutil or hdiutil; both ARM64 and x86_64 DMGs pass hdiutil verification, and the mounted x86_64 image contains bonbon-automation.app at root.",
     "Ad-hoc signing only; not a Developer ID or notarized release. No packages distributed.",
     "Alan Security Reviewer PASS and Vera QA PASS for incremental commit c0a71cf. Vera verified scoped code and reviewed recorded ARM64/x86_64 build and DMG verification plus ARM64 isolated-PATH sidecar evidence. Full task still has Windows resolver/host and locked-screen persistence blockers.",
-    "Windows .exe resolver needs user approval for src-tauri/src/lib.rs and resolver-test scope amendment. Windows host smoke unavailable. Isolated macOS app created its own bonbon.db, but the screen was locked during inspection, so UI behavior and persistence across restart remain unverified."
+    "Windows .exe resolver is fixed in 82180f1; Windows cross-check and installer smoke remain unverified because x86_64-w64-mingw32-gcc and a Windows host are unavailable. macOS GUI persistence remains unverified because the screen is locked.",
+    "Resolver unit tests 3/3 pass on macOS and host cargo check passes. Windows cross-check cannot run because x86_64-w64-mingw32-gcc is absent. Alan/Vera review of 82180f1 is pending."
   ],
-  "next_task": "User approval for the Windows resolver scope amendment; Windows installer smoke on a Windows x64 host; finish the isolated macOS UI and restart/persistence smoke after the screen is unlocked.",
-  "blocker": "Windows resolver amendment awaits user approval; Windows installer smoke is unavailable. Unlock the Mac to finish GUI inspection and persistence smoke; Developer ID signing and notarization were not performed."
+  "next_task": "Alan review of 82180f1, then Vera QA; obtain Windows-host validation; complete isolated UI/restart persistence smoke after the Mac is actually unlocked.",
+  "blocker": "Windows cross-check/installer verification require Windows tooling/host; macOS GUI restart-persistence smoke remains unverified because screen is still locked. No Developer ID signing or notarization."
 }
