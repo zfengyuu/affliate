@@ -222,6 +222,7 @@ fn resolve_sidecar_executable(
         _ => "unknown",
     };
     let binary_name = format!("sidecar-{}-{target_suffix}", std::env::consts::ARCH);
+    let is_windows = std::env::consts::OS == "windows";
     let mut candidates = Vec::new();
 
     if let Some(path) = std::env::var_os("BONBON_SIDECAR_PATH") {
@@ -229,28 +230,124 @@ fn resolve_sidecar_executable(
     }
     if let Ok(executable) = std::env::current_exe() {
         if let Some(parent) = executable.parent() {
-            candidates.push(parent.join(&binary_name));
-            candidates.push(parent.join("sidecar"));
+            add_sidecar_candidates(&mut candidates, parent.join(&binary_name), is_windows);
+            add_sidecar_candidates(&mut candidates, parent.join("sidecar"), is_windows);
         }
     }
     if let Ok(resources) = app.path().resource_dir() {
-        candidates.push(resources.join(&binary_name));
-        candidates.push(resources.join("binaries").join(&binary_name));
-        candidates.push(resources.join("sidecar"));
+        add_sidecar_candidates(&mut candidates, resources.join(&binary_name), is_windows);
+        add_sidecar_candidates(
+            &mut candidates,
+            resources.join("binaries").join(&binary_name),
+            is_windows,
+        );
+        add_sidecar_candidates(&mut candidates, resources.join("sidecar"), is_windows);
     }
-    candidates.push(
+    add_sidecar_candidates(
+        &mut candidates,
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("binaries")
             .join(&binary_name),
+        is_windows,
     );
 
-    candidates
-        .into_iter()
-        .find(|path| path.is_file())
-        .ok_or_else(|| {
-            std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("bundled sidecar executable was not found ({binary_name})"),
-            )
-        })
+    find_existing_sidecar(candidates).ok_or_else(|| {
+        let expected = if is_windows {
+            format!("{binary_name}.exe or {binary_name}")
+        } else {
+            binary_name
+        };
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("bundled sidecar executable was not found ({expected})"),
+        )
+    })
+}
+
+#[cfg(desktop)]
+fn add_sidecar_candidates(
+    candidates: &mut Vec<std::path::PathBuf>,
+    path: std::path::PathBuf,
+    windows: bool,
+) {
+    if windows {
+        let mut exe_path = path.as_os_str().to_os_string();
+        exe_path.push(".exe");
+        candidates.push(std::path::PathBuf::from(exe_path));
+    }
+    candidates.push(path);
+}
+
+#[cfg(desktop)]
+fn find_existing_sidecar(
+    candidates: impl IntoIterator<Item = std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+#[cfg(all(test, desktop))]
+mod sidecar_resolver_tests {
+    use super::{add_sidecar_candidates, find_existing_sidecar};
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_dir() -> PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after the Unix epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "bonbon-sidecar-resolver-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&path).expect("test directory should be created");
+        path
+    }
+
+    #[test]
+    fn finds_windows_bundled_exe_candidate() {
+        let dir = test_dir();
+        let exe_path = dir.join("sidecar-x86_64-pc-windows-msvc.exe");
+        std::fs::write(&exe_path, b"test executable").expect("test executable should be created");
+
+        let mut candidates = Vec::new();
+        add_sidecar_candidates(
+            &mut candidates,
+            dir.join("sidecar-x86_64-pc-windows-msvc"),
+            true,
+        );
+
+        assert_eq!(find_existing_sidecar(candidates), Some(exe_path));
+        std::fs::remove_dir_all(dir).expect("test directory should be removed");
+    }
+
+    #[test]
+    fn windows_exe_candidate_precedes_extensionless_fallback() {
+        let dir = test_dir();
+        let exe_path = dir.join("sidecar.exe");
+        let extensionless_path = dir.join("sidecar");
+        std::fs::write(&exe_path, b"exe").expect("exe should be created");
+        std::fs::write(&extensionless_path, b"fallback")
+            .expect("extensionless fallback should be created");
+
+        let mut candidates = Vec::new();
+        add_sidecar_candidates(&mut candidates, extensionless_path.clone(), true);
+
+        assert_eq!(find_existing_sidecar(candidates), Some(exe_path));
+        std::fs::remove_dir_all(dir).expect("test directory should be removed");
+    }
+
+    #[test]
+    fn non_windows_resolution_keeps_extensionless_name() {
+        let dir = test_dir();
+        let extensionless_path = dir.join("sidecar");
+        std::fs::write(&extensionless_path, b"test executable")
+            .expect("test executable should be created");
+
+        let mut candidates = Vec::new();
+        add_sidecar_candidates(&mut candidates, extensionless_path.clone(), false);
+
+        assert_eq!(find_existing_sidecar(candidates), Some(extensionless_path));
+        std::fs::remove_dir_all(dir).expect("test directory should be removed");
+    }
 }
