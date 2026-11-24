@@ -1852,8 +1852,8 @@
       ],
       "phase": "P07",
       "priority": "P0",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "Owner: GPM App Developer. Started 2026-11-24T16:21:43+07:00. Pre-edit scope: README.md, docs/USER_GUIDE.md, docs/TROUBLESHOOTING.md only. P07-T06 remains IN_PROGRESS; documentation must report its verified macOS app/DMG builds and ARM64 sidecar smoke while clearly marking GUI/restart persistence and Windows installer/runtime validation unverified. No release or distribution."
     },
     {
       "id": "P07-T08",

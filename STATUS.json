@@ -1507,12 +1507,15 @@
       "next_task": "Obtain Windows-host resolver/installer validation and complete isolated macOS GUI/restart-persistence smoke after the screen is physically unlocked."
     },
     "P07-T07": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-11-24T16:21:43+07:00",
       "finished_at": null,
       "commit": null,
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Pre-edit scope is README.md, docs/USER_GUIDE.md, and docs/TROUBLESHOOTING.md only; scope/status recorded before document edits.",
+        "P07-T06 remains IN_PROGRESS; current evidence marks macOS ARM64/x86_64 app/DMG builds verified, ARM64 sidecar isolated-PATH smoke verified, and Windows installer/runtime plus macOS GUI/restart persistence unverified."
+      ],
       "blocker": null
     },
     "P07-T08": {
