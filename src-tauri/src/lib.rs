@@ -289,16 +289,20 @@ fn find_existing_sidecar(
 mod sidecar_resolver_tests {
     use super::{add_sidecar_candidates, find_existing_sidecar};
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    static TEST_DIR_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
     fn test_dir() -> PathBuf {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("system clock should be after the Unix epoch")
             .as_nanos();
+        let sequence = TEST_DIR_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "bonbon-sidecar-resolver-{}-{nonce}",
-            std::process::id()
+            "bonbon-sidecar-resolver-{}-{nonce}-{sequence}",
+            std::process::id(),
         ));
         std::fs::create_dir(&path).expect("test directory should be created");
         path
