@@ -36,7 +36,12 @@ The app cannot guarantee that a link is accepted by Shopee, that a click or orde
 
 The app is designed to reopen its local settings and history from the same application data directory. Settings behavior has automated coverage, but P07-T06 has not yet verified GUI interaction or restart/persistence in the packaged macOS app; Windows installer and runtime persistence are also unverified. Do not rely on packaging persistence until those checks are complete on the target system.
 
-Uninstalling the app does not by itself remove local history or credentials. The database and operating-system credential store are separate. Before a full local-data removal, quit the app and export anything you need. Then remove only the Bòn Bon Automation data directory and, separately, only this app's credential entry (`com.bonbon.automation.credentials`) from Keychain Access on macOS or Credential Manager on Windows. Never clear the entire credential store. Reinstalling after data removal starts with an empty local database and requires reconnecting accounts.
+Uninstalling the app does not by itself remove local history or credentials. The database and operating-system credential store are separate. Before a full local-data removal, quit the app and export anything you need. For the packaging-supported desktop targets, remove only this app's data directory:
+
+- macOS: `~/Library/Application Support/com.bonbon.automation`
+- Windows: `%APPDATA%\com.bonbon.automation`
+
+Credentials are stored separately. Remove only this app's credential entry (`com.bonbon.automation.credentials`) from Keychain Access on macOS or Credential Manager on Windows. Never clear the entire credential store. Reinstalling after data removal starts with an empty local database and requires reconnecting accounts.
 
 ## Security and privacy
 
