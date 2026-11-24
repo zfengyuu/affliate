@@ -1483,10 +1483,10 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-23T18:16:56+07:00",
       "finished_at": null,
-      "commit": "82180f1",
+      "commit": "e432398",
       "test_results": [
         "node --test scripts/package/package.test.mjs -> PASS 5/5",
-        "cargo test --manifest-path src-tauri/Cargo.toml --lib sidecar_resolver_tests -> PASS 3/3 on macOS host; Windows .exe candidate is selected before extensionless fallback",
+        "cargo test --manifest-path src-tauri/Cargo.toml --lib sidecar_resolver_tests -- --test-threads=3 -> PASS 3/3 on macOS host after atomic test-directory sequence fix e432398",
         "cargo check --manifest-path src-tauri/Cargo.toml --lib -> PASS on macOS host",
         "rustfmt --edition 2024 --config skip_children=true --check src-tauri/src/lib.rs -> PASS; whole-crate cargo fmt check reports unrelated out-of-scope formatting differences",
         "node --check package scripts, scoped Prettier, and git diff --check -> PASS",
@@ -1498,9 +1498,9 @@
         "Scope/status commit 5422bd9; Windows resolver scope amendment commit 588bab2; macOS packaging fix c0a71cf; Windows resolver implementation 82180f1.",
         "Scope amendment adds src-tauri/src/lib.rs only for Windows .exe sidecar resolution and inline tests; no other Rust paths were modified.",
         "Resolver adds Windows .exe candidates before extensionless fallback in bundled search directories. BONBON_SIDECAR_PATH remains an explicit exact path.",
-        "Three resolver tests pass on macOS: .exe candidate found, .exe preferred when both names exist, and non-Windows extensionless name retained.",
+        "Three resolver tests pass on macOS with three test threads: .exe candidate found, .exe preferred when both names exist, and non-Windows extensionless name retained. AtomicU64 sequence in e432398 prevents parallel temp-directory collisions.",
         "Windows-target cargo check could not proceed because x86_64-w64-mingw32-gcc is not installed; Windows runtime and installer behavior are not validated on this Mac.",
-        "Alan and Vera reviews are pending for 82180f1; prior reviews passed for macOS packaging fix c0a71cf.",
+        "Alan found and blocked on a parallel test-dir collision in 82180f1; fixed with atomic sequence in e432398. Alan re-review is pending, followed by Vera; prior reviews passed for c0a71cf.",
         "Unrelated P00/P01/P04 report changes were preserved; no packages published or distributed."
       ],
       "blocker": "Windows-target verification and installer smoke require a Windows toolchain/host; cross-check lacks x86_64-w64-mingw32-gcc. macOS GUI/restart persistence remains unverified because the screen is still locked."
