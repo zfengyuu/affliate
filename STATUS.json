@@ -1545,6 +1545,7 @@
         "Earlier Markdown scan at b34582b -> PASS; Tauri prerequisite and Rust install URLs each returned HTTP 200",
         "git diff --check and git show --check for scope/docs commits -> PASS",
         "Follow-up at 59fde49: scoped Prettier check -> PASS; local Markdown link/anchor scan -> PASS (7 links); stale-claim scan -> PASS; git diff --check and git show --check 59fde49 -> PASS",
+        "Linus Developer re-review at cdcea3e -> PASS; no blockers; fresh-clone replay remains unverified because the checkout has no configured Git remote",
         "App tests, typecheck, lint, and build were not rerun for the documentation-only correction; prior results remain from b34582b",
         "P07-T07 was not launched in a Tauri GUI session; packaged macOS GUI/persistence and Windows installer/runtime validation remain unverified."
       ],
@@ -1553,7 +1554,8 @@
         "Implementation paths: README.md, docs/USER_GUIDE.md, docs/TROUBLESHOOTING.md.",
         "Current packaging evidence is summarized without overclaiming: macOS ARM64/x86_64 app/DMG builds and image verification passed; ARM64 sidecar isolated-PATH smoke passed; sidecars are ad-hoc signed while Tauri app/DMG builds use --no-sign; macOS GUI/restart persistence and Windows target/installer/runtime behavior remain unverified.",
         "Queue UI has no reconciliation or retry action; RETRY_DISPATCH is rejected as unavailable in src-tauri/src/commands.rs. `QR_EXPIRED` is absent from packages/contracts/src/enums.ts and is now described only as an illustrative provider-specific message.",
-        "docs/release/INSTALL.md remains outside scope with an outdated Windows resolver warning; flagged to P07-T06 owner for reconciliation."
+        "docs/release/INSTALL.md remains outside scope with an outdated Windows resolver warning; flagged to P07-T06 owner for reconciliation.",
+        "Linus Developer PASS at cdcea3e; Vera QA handoff pending. Fresh-clone README URL and Tauri GUI replay remain unverified."
       ],
       "blocker": null
     },
