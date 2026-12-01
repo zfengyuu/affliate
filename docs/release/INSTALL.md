@@ -4,10 +4,13 @@ This runbook describes local packaging for the supported desktop targets. The
 packaging command creates unsigned local artifacts and never publishes or
 uploads them.
 
-**Windows status:** the current Rust sidecar resolver does not append `.exe`
-when looking up the bundled Windows PE binary. Windows installer generation and
-launch verification remain blocked until the owner approves the resolver scope
-amendment and the app path is fixed.
+**Windows status:** the Rust sidecar resolver now checks the bundled `.exe`
+candidate before its extensionless fallback. `BONBON_SIDECAR_PATH` remains an
+explicit exact-path override. Resolver unit tests pass 3/3 on the macOS host, but
+Windows-target compilation remains unverified because the local cross-check lacks
+`x86_64-w64-mingw32-gcc`; Windows installer creation and runtime launch/persistence
+remain unverified because no Windows host was available. The host-side tests do
+not establish Windows runtime behavior.
 
 ## Supported targets
 
@@ -32,10 +35,10 @@ app binary. It creates the DMG directly from the `.app` bundle, avoiding the
 Finder AppleScript step that times out in unattended builds.
 
 The Windows build script is designed for a native Windows x64 host with Node
-v22.23.0; it produces a PE executable and injects the SEA payload as a Windows
-resource. After the pending resolver fix, the packaged app will start that
-bundled executable; end-user machines do not need Node, npm, pnpm, or nvm on
-`PATH`.
+v22.23.0; it packages the Node SEA payload in a PE executable as a Windows
+resource. The bundled `.exe` resolver fix is implemented, but packaged Windows
+startup has not been validated on a Windows host. The standalone sidecar is
+intended to run without Node, npm, pnpm, or nvm on the end user's `PATH`.
 
 The script validates the exact Rust target triple, sidecar filename, app icons,
 and bundle output. It skips package generation on a different OS. Windows MSI

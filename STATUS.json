@@ -1500,6 +1500,7 @@
         "Resolver adds Windows .exe candidates before extensionless fallback in bundled search directories. BONBON_SIDECAR_PATH remains an explicit exact path.",
         "Three resolver tests pass on macOS with three test threads: .exe candidate found, .exe preferred when both names exist, and non-Windows extensionless name retained. AtomicU64 sequence in e432398 prevents parallel temp-directory collisions.",
         "Windows-target cargo check could not proceed because x86_64-w64-mingw32-gcc is not installed; Windows runtime and installer behavior are not validated on this Mac.",
+        "docs/release/INSTALL.md now records the implemented Windows .exe resolver and macOS-host resolver test result; Windows target compilation, installer creation, and runtime launch/persistence remain unverified. No Windows behavior is claimed.",
         "Alan found and blocked a parallel test-dir collision in 82180f1; e432398 fixed it with an AtomicU64 sequence. Alan Security Reviewer PASS (response ebd993c0-699b-491d-811a-9220e3203dd6) and Vera QA PASS (response 614baab8-33c6-4890-aaac-f66ced37bff3) cover the final scoped resolver/package changes.",
         "Unrelated P00/P01/P04 report changes were preserved; no packages published or distributed."
       ],
