@@ -1561,7 +1561,7 @@
         "User Guide uninstall-retention correction 6363a54: scoped Prettier PASS; local Markdown links/anchors PASS (7 across three docs); README/Troubleshooting overclaim scan PASS; app suite and runtime checks were not run.",
         "App tests, typecheck, lint, and build were not rerun for the documentation-only correction; prior results remain from b34582b",
         "The Tauri dev-app runbook and full fresh-clone replay were not performed. A separate modified ARM64 DMG-derived copy passed UI/sidecar/restart smoke at 10fde04; this does not validate the original app signature or full installer/uninstaller flow. Windows remains unverified.",
-        "Vera's read-only review of 10fde04 confirmed the isolated Mac smoke evidence and its limitations; P07-T06 remains open for Windows validation. Linus re-review of the User Guide uninstall-retention correction at 6363a54 is pending."
+        "Vera's read-only review of 10fde04 confirmed the isolated Mac smoke evidence and its limitations; P07-T06 remains open for Windows validation. Linus re-review of the User Guide uninstall-retention correction 6363a54 PASS (response 7320ed2); Vera QA re-review has been requested."
       ],
       "evidence": [
         "Scope/status commit 65757b8; document commits 7c382ed, b34582b, correction 59fde49, and Mac evidence follow-up 3729483.",
@@ -1572,7 +1572,7 @@
         "Queue UI has no reconciliation or retry action; RETRY_DISPATCH is rejected as unavailable in src-tauri/src/commands.rs. `QR_EXPIRED` is absent from packages/contracts/src/enums.ts and is now described only as an illustrative provider-specific message.",
         "P07-T06 commit 68e1d21 corrected docs/release/INSTALL.md to reflect the implemented .exe resolver and host test result while preserving Windows-target/installer/runtime limitations.",
         "README <repository-url> placeholder is preserved per user choice; no configured remote or Tauri dev-app runbook replay is available, so fresh-clone acceptance stays PENDING. The separate modified DMG-derived copy's Mac GUI/persistence smoke is recorded above.",
-        "Linus Developer PASS at cdcea3e; Vera documentation-content review PASS with overall QA PARTIAL at 3bee787. Vera's later read-only review confirmed the 10fde04 Mac smoke but warned it does not establish pristine app signature or full installer/uninstaller validation. T07 documentation re-review is pending; fresh-clone acceptance and P07-T06 Windows dependency remain open."
+        "Linus Developer PASS at cdcea3e; Vera documentation-content review PASS with overall QA PARTIAL at 3bee787. Vera's later read-only review confirmed the 10fde04 Mac smoke but warned it does not establish pristine app signature or full installer/uninstaller validation. Linus re-review of the 6363a54 uninstall-retention correction PASS (response 7320ed2); Vera QA re-review pending; fresh-clone acceptance and P07-T06 Windows dependency remain open."
       ],
       "blocker": null
     },
