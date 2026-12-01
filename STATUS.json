@@ -1519,7 +1519,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-24T16:21:43+07:00",
       "finished_at": null,
-      "commit": "59fde4901228e7bc9fbe5a8f618bf91f892fb62f",
+      "commit": "3729483a1eb22a8b9811e0aed4f49b5f1e36eef4",
       "acceptance": [
         {
           "criterion": "Steps reproducible from fresh clone",
@@ -1557,17 +1557,20 @@
         "Linus Developer re-review at cdcea3e -> PASS; no blockers; fresh-clone replay remains unverified because the checkout has no configured Git remote",
         "Vera QA at 3bee787 -> PARTIAL overall; documentation-content review PASS; fresh-clone/GUI-persistence verification and P07-T06 dependency remain open; no documentation defect reported",
         "Cross-document follow-up at P07-T06 commit 68e1d21: Prettier on README, USER_GUIDE, TROUBLESHOOTING, INSTALL -> PASS; local Markdown links/anchors -> PASS (7 across four docs); stale Windows resolver wording scan -> PASS; git show --check -> PASS",
+        "Mac evidence documentation follow-up at 3729483: cross-doc Prettier -> PASS; local Markdown links/anchors -> PASS (7); git show --check -> PASS; scoped JSON and diff checks for the metadata/report update -> PASS. App tests/typecheck/lint/build were not rerun.",
         "App tests, typecheck, lint, and build were not rerun for the documentation-only correction; prior results remain from b34582b",
-        "P07-T07 was not launched in a Tauri GUI session; packaged macOS GUI/persistence and Windows installer/runtime validation remain unverified."
+        "The Tauri dev-app runbook and full fresh-clone replay were not performed. A separate modified ARM64 DMG-derived copy passed UI/sidecar/restart smoke at 10fde04; this does not validate the original app signature or full installer/uninstaller flow. Windows remains unverified.",
+        "Vera's read-only review of 10fde04 confirmed the isolated Mac smoke evidence and its limitations; P07-T06 remains open for Windows validation. Re-review of the updated T07 docs is pending."
       ],
       "evidence": [
-        "Scope/status commit 65757b8; document commits 7c382ed, b34582b, and correction 59fde49.",
+        "Scope/status commit 65757b8; document commits 7c382ed, b34582b, correction 59fde49, and Mac evidence follow-up 3729483.",
         "Implementation paths: README.md, docs/USER_GUIDE.md, docs/TROUBLESHOOTING.md.",
-        "Current packaging evidence is summarized without overclaiming: macOS ARM64/x86_64 app/DMG builds and image verification passed; ARM64 sidecar isolated-PATH smoke passed; sidecars are ad-hoc signed while Tauri app/DMG builds use --no-sign; macOS GUI/restart persistence and Windows target/installer/runtime behavior remain unverified.",
+        "Current packaging evidence is summarized without overclaiming: ARM64/x86_64 app and DMG builds/image verification passed; ARM64 sidecar isolated-PATH smoke passed. A modified DMG-derived ARM64 test copy with isolated identifiers and an ad-hoc re-signed main executable passed UI/sidecar/relaunch smoke (deals_days 30→37) and bundle-removal data-retention simulation; this does not verify the pristine app signature or full installer/uninstaller flow.",
+        "Original ARM64 DMG app Mach-O reports linker-generated ad-hoc signature but codesign --verify fails because sealed resources are missing; bundled sidecar ad-hoc verification passes; DMG is unsigned/no stapled ticket. No Developer ID signing/notarization observed. x86_64/Rosetta and Windows compile/installer/runtime remain unverified.",
         "Queue UI has no reconciliation or retry action; RETRY_DISPATCH is rejected as unavailable in src-tauri/src/commands.rs. `QR_EXPIRED` is absent from packages/contracts/src/enums.ts and is now described only as an illustrative provider-specific message.",
         "P07-T06 commit 68e1d21 corrected docs/release/INSTALL.md to reflect the implemented .exe resolver and host test result while preserving Windows-target/installer/runtime limitations.",
-        "README <repository-url> placeholder is preserved per user choice; no configured remote or Tauri GUI replay is available, so fresh-clone acceptance stays PENDING.",
-        "Linus Developer PASS at cdcea3e; Vera documentation-content review PASS with overall QA PARTIAL at 3bee787. Fresh-clone README URL, Tauri GUI/persistence, and P07-T06 dependency remain open; no documentation defect reported."
+        "README <repository-url> placeholder is preserved per user choice; no configured remote or Tauri dev-app runbook replay is available, so fresh-clone acceptance stays PENDING. The separate modified DMG-derived copy's Mac GUI/persistence smoke is recorded above.",
+        "Linus Developer PASS at cdcea3e; Vera documentation-content review PASS with overall QA PARTIAL at 3bee787. Vera's later read-only review confirmed the 10fde04 Mac smoke but warned it does not establish pristine app signature or full installer/uninstaller validation. T07 documentation re-review is pending; fresh-clone acceptance and P07-T06 Windows dependency remain open."
       ],
       "blocker": null
     },
