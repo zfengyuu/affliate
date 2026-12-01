@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-12-01T20:49:52+07:00",
+  "last_updated": "2026-12-01T21:08:56+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1492,7 +1492,11 @@
         "node --check package scripts, scoped Prettier, and git diff --check -> PASS",
         "2026-12-01 Windows cross-target recheck: cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib -> BLOCKED in libsqlite3-sys build script (cc-rs ToolNotFound: x86_64-w64-mingw32-gcc unavailable); Windows target tests, installer build, and runtime/persistence smoke remain unverified; no Windows VM or Wine runtime is installed",
         "macOS ARM64 and x86_64 app/DMG builds -> PASS; hdiutil verification PASS; ARM64 sidecar isolated-PATH smoke PASS",
-        "2026-12-01 isolated macOS ARM64 app GUI/restart persistence -> PASS: app built to /tmp/p07t06-cargo-target/aarch64-apple-darwin/release/bundle/macos/bonbon-automation.app with bundle ID com.bonbon.automation.p07t06smoke; Settings changed deals_days 30 to 31, save succeeded, app quit/relaunched, and Settings read back 31"
+        "2026-12-01 isolated macOS ARM64 app GUI/restart persistence -> PASS: app built to /tmp/p07t06-cargo-target/aarch64-apple-darwin/release/bundle/macos/bonbon-automation.app with bundle ID com.bonbon.automation.p07t06smoke; Settings changed deals_days 30 to 31, save succeeded, app quit/relaunched, and Settings read back 31",
+        "2026-12-01 existing ARM64 DMG inspection: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/bonbon-automation_arm64.dmg hdiutil verify -> PASS; SHA-256 b3db9f62e6a021f64512e0491969482a427cfdaae3226b54c1e80483ae8a324f; read-only mount contained an ARM64 app with CFBundleIdentifier com.bonbon.automation",
+        "2026-12-01 DMG-derived isolated app smoke -> PASS: because the standard app-data directory already existed, copied the mounted app into /tmp, changed only the test copy's Info.plist and two embedded identifier strings to com.bonbon.smoke.test, and ad-hoc re-signed its main executable. UI rendered; bundled Contents/MacOS/sidecar ran with --ipc-jsonl; Settings changed deals_days 30 to 37, save succeeded, and UI plus read-only SQLite query returned 37 after app quit/relaunch",
+        "2026-12-01 standard-uninstall policy simulation -> PASS for macOS test copy: removed only the copied .app bundle; isolated bonbon.db remained and retained deals_days=37. Then removed only the test ID's app-data, cache, WebKit data, temporary bundle, and screenshot; detached the read-only DMG. Standard com.bonbon.automation data was not opened or changed",
+        "2026-12-01 signing inspection of original DMG contents: app Mach-O reports Signature=adhoc, flags=adhoc,linker-signed, TeamIdentifier not set; codesign --verify on executable and .app exits 1 with 'code has no resources but signature indicates they must be present'. Sidecar reports Signature=adhoc, TeamIdentifier not set, and codesign --verify --strict passes. DMG is not signed and stapler validation reports no ticket; no Developer ID signature or notarization was observed"
       ],
       "evidence": [
         "Scope/status commit 5422bd9; Windows resolver scope amendment commit 588bab2; macOS packaging fix c0a71cf; Windows resolver implementation 82180f1.",
@@ -1501,6 +1505,9 @@
         "Three resolver tests pass on macOS with three test threads: .exe candidate found, .exe preferred when both names exist, and non-Windows extensionless name retained. AtomicU64 sequence in e432398 prevents parallel temp-directory collisions.",
         "Windows-target cargo check could not proceed because x86_64-w64-mingw32-gcc is not installed; Windows runtime and installer behavior are not validated on this Mac.",
         "2026-12-01 isolated GUI smoke used a separate bundle ID and database at ~/Library/Application Support/com.bonbon.automation.p07t06smoke/bonbon.db; read-only SQLite query after relaunch returned retention_policy.deals_days=31. No production app data was used.",
+        "The ARM64 sidecar in the DMG and the prior restricted-PATH smoke app have identical SHA-256 32d5f2a5c10bf014467e27bdb47a9da5b6567b49bad0bbbe18c6aa1706c90ec3; the DMG-derived app process table confirmed the bundled copy launched with --ipc-jsonl.",
+        "DMG-derived macOS smoke started only from a test copy with unique identifier com.bonbon.smoke.test; it did not open the existing standard com.bonbon.automation app-data directory. Removing the copied app bundle left the test database intact; cleanup removed only the test-created copy/data/cache/WebKit/screenshot and detached the read-only image.",
+        "Signing inspection was read-only on the original mounted artifact: the app executable is linker ad-hoc signed but codesign verification reports missing sealed resources; the sidecar ad-hoc signature verifies; the DMG has no code signature or stapled ticket. No Developer ID signing/notarization is present.",
         "docs/release/INSTALL.md now records the implemented Windows .exe resolver and macOS-host resolver test result; Windows target compilation, installer creation, and runtime launch/persistence remain unverified. No Windows behavior is claimed.",
         "Alan found and blocked a parallel test-dir collision in 82180f1; e432398 fixed it with an AtomicU64 sequence. Alan Security Reviewer PASS (response ebd993c0-699b-491d-811a-9220e3203dd6) and Vera QA PASS (response 614baab8-33c6-4890-aaac-f66ced37bff3) cover the final scoped resolver/package changes.",
         "Unrelated P00/P01/P04 report changes were preserved; no packages published or distributed."
