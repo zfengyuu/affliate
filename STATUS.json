@@ -1518,7 +1518,7 @@
           "status": "PENDING",
           "evidence": [
             "Clean local clone at b34582b: corepack pnpm install --frozen-lockfile, tests 290/290, typecheck, lint, and build passed.",
-            "Tauri dev app launch was not replayed; the checkout has no configured Git remote, so README uses a repository URL placeholder."
+            "Tauri dev app launch was not replayed; per user choice README retains the <repository-url> placeholder, and this checkout has no configured Git remote. Fresh-clone acceptance remains pending."
           ]
         },
         {
@@ -1548,6 +1548,7 @@
         "Follow-up at 59fde49: scoped Prettier check -> PASS; local Markdown link/anchor scan -> PASS (7 links); stale-claim scan -> PASS; git diff --check and git show --check 59fde49 -> PASS",
         "Linus Developer re-review at cdcea3e -> PASS; no blockers; fresh-clone replay remains unverified because the checkout has no configured Git remote",
         "Vera QA at 3bee787 -> PARTIAL overall; documentation-content review PASS; fresh-clone/GUI-persistence verification and P07-T06 dependency remain open; no documentation defect reported",
+        "Cross-document follow-up at P07-T06 commit 68e1d21: Prettier on README, USER_GUIDE, TROUBLESHOOTING, INSTALL -> PASS; local Markdown links/anchors -> PASS (7 across four docs); stale Windows resolver wording scan -> PASS; git show --check -> PASS",
         "App tests, typecheck, lint, and build were not rerun for the documentation-only correction; prior results remain from b34582b",
         "P07-T07 was not launched in a Tauri GUI session; packaged macOS GUI/persistence and Windows installer/runtime validation remain unverified."
       ],
@@ -1556,7 +1557,8 @@
         "Implementation paths: README.md, docs/USER_GUIDE.md, docs/TROUBLESHOOTING.md.",
         "Current packaging evidence is summarized without overclaiming: macOS ARM64/x86_64 app/DMG builds and image verification passed; ARM64 sidecar isolated-PATH smoke passed; sidecars are ad-hoc signed while Tauri app/DMG builds use --no-sign; macOS GUI/restart persistence and Windows target/installer/runtime behavior remain unverified.",
         "Queue UI has no reconciliation or retry action; RETRY_DISPATCH is rejected as unavailable in src-tauri/src/commands.rs. `QR_EXPIRED` is absent from packages/contracts/src/enums.ts and is now described only as an illustrative provider-specific message.",
-        "docs/release/INSTALL.md remains outside scope with an outdated Windows resolver warning; flagged to P07-T06 owner for reconciliation.",
+        "P07-T06 commit 68e1d21 corrected docs/release/INSTALL.md to reflect the implemented .exe resolver and host test result while preserving Windows-target/installer/runtime limitations.",
+        "README <repository-url> placeholder is preserved per user choice; no configured remote or Tauri GUI replay is available, so fresh-clone acceptance stays PENDING.",
         "Linus Developer PASS at cdcea3e; Vera documentation-content review PASS with overall QA PARTIAL at 3bee787. Fresh-clone README URL, Tauri GUI/persistence, and P07-T06 dependency remain open; no documentation defect reported."
       ],
       "blocker": null
