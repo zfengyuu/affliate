@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-11-23T18:32:53+07:00",
+  "last_updated": "2026-12-01T20:49:52+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1490,9 +1490,9 @@
         "cargo check --manifest-path src-tauri/Cargo.toml --lib -> PASS on macOS host",
         "rustfmt --edition 2024 --config skip_children=true --check src-tauri/src/lib.rs -> PASS; whole-crate cargo fmt check reports unrelated out-of-scope formatting differences",
         "node --check package scripts, scoped Prettier, and git diff --check -> PASS",
-        "cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib -> BLOCKED before Rust check: x86_64-w64-mingw32-gcc unavailable; Windows-target unit tests and installer smoke were not run",
+        "2026-12-01 Windows cross-target recheck: cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib -> BLOCKED in libsqlite3-sys build script (cc-rs ToolNotFound: x86_64-w64-mingw32-gcc unavailable); Windows target tests, installer build, and runtime/persistence smoke remain unverified; no Windows VM or Wine runtime is installed",
         "macOS ARM64 and x86_64 app/DMG builds -> PASS; hdiutil verification PASS; ARM64 sidecar isolated-PATH smoke PASS",
-        "macOS GUI/restart persistence -> UNVERIFIED; isolated app created its DB, but screen remained locked during GUI inspection"
+        "2026-12-01 isolated macOS ARM64 app GUI/restart persistence -> PASS: app built to /tmp/p07t06-cargo-target/aarch64-apple-darwin/release/bundle/macos/bonbon-automation.app with bundle ID com.bonbon.automation.p07t06smoke; Settings changed deals_days 30 to 31, save succeeded, app quit/relaunched, and Settings read back 31"
       ],
       "evidence": [
         "Scope/status commit 5422bd9; Windows resolver scope amendment commit 588bab2; macOS packaging fix c0a71cf; Windows resolver implementation 82180f1.",
@@ -1500,12 +1500,13 @@
         "Resolver adds Windows .exe candidates before extensionless fallback in bundled search directories. BONBON_SIDECAR_PATH remains an explicit exact path.",
         "Three resolver tests pass on macOS with three test threads: .exe candidate found, .exe preferred when both names exist, and non-Windows extensionless name retained. AtomicU64 sequence in e432398 prevents parallel temp-directory collisions.",
         "Windows-target cargo check could not proceed because x86_64-w64-mingw32-gcc is not installed; Windows runtime and installer behavior are not validated on this Mac.",
+        "2026-12-01 isolated GUI smoke used a separate bundle ID and database at ~/Library/Application Support/com.bonbon.automation.p07t06smoke/bonbon.db; read-only SQLite query after relaunch returned retention_policy.deals_days=31. No production app data was used.",
         "docs/release/INSTALL.md now records the implemented Windows .exe resolver and macOS-host resolver test result; Windows target compilation, installer creation, and runtime launch/persistence remain unverified. No Windows behavior is claimed.",
         "Alan found and blocked a parallel test-dir collision in 82180f1; e432398 fixed it with an AtomicU64 sequence. Alan Security Reviewer PASS (response ebd993c0-699b-491d-811a-9220e3203dd6) and Vera QA PASS (response 614baab8-33c6-4890-aaac-f66ced37bff3) cover the final scoped resolver/package changes.",
         "Unrelated P00/P01/P04 report changes were preserved; no packages published or distributed."
       ],
-      "blocker": "Windows-target verification and installer smoke require Windows tooling/host; cross-check lacks x86_64-w64-mingw32-gcc. macOS GUI/restart persistence remains unverified because the screen is still locked, including after user authorization to continue.",
-      "next_task": "Obtain Windows-host resolver/installer validation and complete isolated macOS GUI/restart-persistence smoke after the screen is physically unlocked."
+      "blocker": "Windows-target compilation and installer/runtime validation require the missing x86_64-w64-mingw32-gcc toolchain and a Windows host; neither a Windows VM nor Wine runtime is available on this Mac.",
+      "next_task": "Run native Windows resolver/build and installer launch plus persistence smoke; isolated macOS ARM64 GUI/restart persistence is now verified."
     },
     "P07-T07": {
       "status": "IN_PROGRESS",
