@@ -1,6 +1,6 @@
 # User guide
 
-This guide describes safe operation of the current local development build. Connector and packaging capabilities vary by build. The current P07-T06 status is summarized in the root [README](../README.md); packaged GUI launch and restart persistence, Windows installer creation, and Windows runtime behavior remain unverified.
+This guide describes safe operation of the current local development build. Connector and packaging capabilities vary by build. The current P07-T06 status is summarized in the root [README](../README.md); an isolated copy of the ARM64 DMG app passed a UI/sidecar/restart smoke, but that does not validate the original app signature. x86_64 execution and Windows installer/runtime behavior remain unverified.
 
 ## Start the app
 
@@ -34,7 +34,7 @@ The app cannot guarantee that a link is accepted by Shopee, that a click or orde
 
 ## Restart, backups, and uninstall
 
-The app is designed to reopen its local settings and history from the same application data directory. Settings behavior has automated coverage, but P07-T06 has not yet verified GUI interaction or restart/persistence in the packaged macOS app; Windows installer and runtime persistence are also unverified. Do not rely on packaging persistence until those checks are complete on the target system.
+Settings behavior has automated coverage. A P07-T06 smoke test of a copied app from the verified ARM64 DMG used an isolated bundle ID and ad-hoc re-signed the copy's main executable. The copy rendered its UI, launched its bundled sidecar, and retained a `deals_days` change from 30 to 37 after quit/relaunch. Removing only that copied `.app` left its isolated database intact. This verifies the modified test copy only; it does not establish signature validity for the original DMG app or general persistence for unmodified packages. The original app executable reported a linker-generated ad-hoc signature, but `codesign --verify` failed because required sealed resources were missing. The DMG is unsigned and has no ticket. x86_64 execution remains unverified because Rosetta was unavailable; Windows compilation, installer, and runtime persistence remain unverified.
 
 Uninstalling the app does not by itself remove local history or credentials. The database and operating-system credential store are separate. Before a full local-data removal, quit the app and export anything you need. For the packaging-supported desktop targets, remove only this app's data directory:
 
@@ -49,6 +49,6 @@ Credentials are stored separately. Remove only this app's credential entry (`com
 - Do not share QR codes, session IDs, credentials, private message contents, or unredacted exports. Remove personal data from screenshots and reports.
 - Credentials are stored through the operating system's credential service; there is no plaintext-file fallback. If that service is locked or unavailable, unlock or repair it rather than saving credentials in a file.
 - Local-first does not mean risk-free: protect the device, OS account, backups, and exported activity.
-- The current development build and its local artifacts are not a production release. macOS sidecar binaries have ad-hoc signatures; the Tauri app bundle and DMG are built with `--no-sign` and are not Developer ID-signed or notarized. Windows artifacts are unsigned. No package has been distributed.
+- The current development build and its local artifacts are not a production release. The Tauri packaging command uses `--no-sign`; the original DMG app executable has a linker-generated ad-hoc signature that failed `codesign --verify` because required sealed resources are missing. The sidecar's ad-hoc signature verified; the DMG is unsigned and has no ticket. No Developer ID signature or notarization was observed. Windows artifacts are unsigned. No package has been distributed.
 
 For code-specific recovery steps, use the [troubleshooting guide](TROUBLESHOOTING.md).

@@ -8,10 +8,11 @@ This repository is still under development. Do not treat its local build artifac
 
 Packaging checks currently recorded for P07-T06:
 
-- macOS ARM64 and x86_64 `.app` and `.dmg` artifacts were built and the disk images verified. The ARM64 sidecar passed an isolated-`PATH` smoke check; the x86_64 sidecar was not executed because Rosetta was unavailable.
-- macOS GUI interaction and restart/data-persistence verification are **not verified**.
+- macOS ARM64 and x86_64 `.app` and `.dmg` artifacts were built and both disk images verified. The ARM64 sidecar passed an isolated-`PATH` smoke check; x86_64 execution was not tested because Rosetta was unavailable.
+- An isolated copy of the app from the verified ARM64 DMG, assigned a test bundle ID and ad-hoc re-signed, rendered its UI and launched its bundled sidecar. A setting changed from `deals_days` 30 to 37 survived quit/relaunch, and removing only that copied `.app` left its isolated database intact. This result applies only to the modified test copy.
+- The original app executable inside the DMG reports a linker-generated ad-hoc signature, but `codesign --verify` failed because required sealed resources are missing. The bundled sidecar's ad-hoc signature verified. The DMG itself is unsigned and has no stapled ticket; no Developer ID signature or notarization was observed.
 - The Windows `.exe` sidecar resolver has host unit-test coverage, but Windows-target compilation, Windows installer creation, and Windows runtime behavior are **not verified**. No Windows host was available for installer smoke testing.
-- The macOS sidecar binaries are ad-hoc signed by the sidecar build script. The Tauri app bundle and DMG are built with `--no-sign`; they are not Developer ID-signed or notarized. Windows artifacts are unsigned. No artifacts have been distributed.
+- The Tauri packaging command uses `--no-sign`. Windows artifacts are unsigned. No artifacts have been distributed.
 
 Do not use these artifacts for real account connections or production sending. See the [user guide](docs/USER_GUIDE.md) and [troubleshooting guide](docs/TROUBLESHOOTING.md) for safe local use and error recovery.
 
