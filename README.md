@@ -11,7 +11,7 @@ Packaging checks currently recorded for P07-T06:
 - macOS ARM64 and x86_64 `.app` and `.dmg` artifacts were built and the disk images verified. The ARM64 sidecar passed an isolated-`PATH` smoke check; the x86_64 sidecar was not executed because Rosetta was unavailable.
 - macOS GUI interaction and restart/data-persistence verification are **not verified**.
 - The Windows `.exe` sidecar resolver has host unit-test coverage, but Windows-target compilation, Windows installer creation, and Windows runtime behavior are **not verified**. No Windows host was available for installer smoke testing.
-- macOS artifacts are ad-hoc signed only; there is no Developer ID signature or notarization. Windows artifacts are unsigned. No artifacts have been distributed.
+- The macOS sidecar binaries are ad-hoc signed by the sidecar build script. The Tauri app bundle and DMG are built with `--no-sign`; they are not Developer ID-signed or notarized. Windows artifacts are unsigned. No artifacts have been distributed.
 
 Do not use these artifacts for real account connections or production sending. See the [user guide](docs/USER_GUIDE.md) and [troubleshooting guide](docs/TROUBLESHOOTING.md) for safe local use and error recovery.
 
@@ -56,6 +56,6 @@ corepack pnpm build
 - Keep routes disabled until you have reviewed the destination and approval behavior. Review content before scheduling it.
 - Treat QR codes, session identifiers, account data, and exported history as sensitive. Never include them in a public issue or screenshot.
 - Affiliate attribution is labeled `UNVERIFIED` until confirmed by official Shopee reporting. Bòn Bon Automation does not guarantee clicks, orders, attribution, or commission.
-- A job with an `UNKNOWN` or `UNKNOWN_RESULT` outcome may already have been delivered. Reconcile it manually; never retry it automatically or assume it failed.
+- A job with an `UNKNOWN` or `UNKNOWN_RESULT` outcome may already have been delivered. Check the provider's official app and delivery records, but do not retry it or assume it failed. The Queue screen has no reconciliation action, so leave the app status unresolved.
 
 For detailed operating guidance, start with [docs/USER_GUIDE.md](docs/USER_GUIDE.md).

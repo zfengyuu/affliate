@@ -30,7 +30,7 @@ The app cannot guarantee that a link is accepted by Shopee, that a click or orde
 - Define the source, destination, and required permissions explicitly. Avoid source/destination combinations that send content back to its origin.
 - Keep a route disabled until you have checked its groups, account, permission, and approval settings. Enable it only when you intend the configured workflow to run.
 - Inspect each item before approving or scheduling it. A queued or scheduled status means the job is waiting; it does not prove delivery.
-- If a send becomes `UNKNOWN` or `UNKNOWN_RESULT`, stop and reconcile it manually before taking any retry action. See [Queue outcome is UNKNOWN](TROUBLESHOOTING.md#queue-outcome-is-unknown).
+- If a send becomes `UNKNOWN` or `UNKNOWN_RESULT`, check delivery manually in the provider's official app and records. The Queue screen has no reconciliation action; leave the app status unresolved and do not retry. See [Queue outcome is UNKNOWN](TROUBLESHOOTING.md#queue-outcome-is-unknown).
 
 ## Restart, backups, and uninstall
 
@@ -49,6 +49,6 @@ Credentials are stored separately. Remove only this app's credential entry (`com
 - Do not share QR codes, session IDs, credentials, private message contents, or unredacted exports. Remove personal data from screenshots and reports.
 - Credentials are stored through the operating system's credential service; there is no plaintext-file fallback. If that service is locked or unavailable, unlock or repair it rather than saving credentials in a file.
 - Local-first does not mean risk-free: protect the device, OS account, backups, and exported activity.
-- The current development build and its unsigned/ad-hoc local artifacts are not a production release. No package has been distributed.
+- The current development build and its local artifacts are not a production release. macOS sidecar binaries have ad-hoc signatures; the Tauri app bundle and DMG are built with `--no-sign` and are not Developer ID-signed or notarized. Windows artifacts are unsigned. No package has been distributed.
 
 For code-specific recovery steps, use the [troubleshooting guide](TROUBLESHOOTING.md).
