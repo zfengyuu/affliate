@@ -36,12 +36,14 @@ The app cannot guarantee that a link is accepted by Shopee, that a click or orde
 
 Settings behavior has automated coverage. A P07-T06 smoke test of a copied app from the verified ARM64 DMG used an isolated bundle ID and ad-hoc re-signed the copy's main executable. The copy rendered its UI, launched its bundled sidecar, and retained a `deals_days` change from 30 to 37 after quit/relaunch. Removing only that copied `.app` left its isolated database intact. This verifies the modified test copy only; it does not establish signature validity for the original DMG app or general persistence for unmodified packages. The original app executable reported a linker-generated ad-hoc signature, but `codesign --verify` failed because required sealed resources were missing. The DMG is unsigned and has no ticket. x86_64 execution remains unverified because Rosetta was unavailable; Windows compilation, installer, and runtime persistence remain unverified.
 
-Uninstalling the app does not by itself remove local history or credentials. The database and operating-system credential store are separate. Before a full local-data removal, quit the app and export anything you need. For the packaging-supported desktop targets, remove only this app's data directory:
+Treat data retention after uninstall as an intended policy, not a verified guarantee. The only observed retention evidence is from P07-T06: removing a modified, isolated macOS ARM64 DMG-derived test copy's `.app` left that copy's test database intact. This does not establish credential retention; credential retention and Windows uninstall/data behavior remain unverified.
+
+To remove app data deliberately, quit the app, export anything you need, and remove only this app's data directory. These are the app data locations to check; Windows uninstall/data behavior has not been tested:
 
 - macOS: `~/Library/Application Support/com.bonbon.automation`
 - Windows: `%APPDATA%\com.bonbon.automation`
 
-Credentials are stored separately. Remove only this app's credential entry (`com.bonbon.automation.credentials`) from Keychain Access on macOS or Credential Manager on Windows. Never clear the entire credential store. Reinstalling after data removal starts with an empty local database and requires reconnecting accounts.
+The operating-system credential store is separate from the app database. To remove stored credentials, remove only this app's credential entry (`com.bonbon.automation.credentials`) from Keychain Access on macOS or Credential Manager on Windows. Never clear the entire credential store. Credential retention during uninstall has not been verified.
 
 ## Security and privacy
 
