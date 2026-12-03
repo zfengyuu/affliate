@@ -1528,7 +1528,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-11-24T16:21:43+07:00",
       "finished_at": null,
-      "commit": "32855a007dbec7c58ae3fb9d5ce5f11eeac893c7",
+      "commit": "377a68b6f937d8af59de95f9d6aa97d82c37408e",
       "acceptance": [
         {
           "criterion": "Steps reproducible from fresh clone",
@@ -1584,7 +1584,7 @@
         "Queue UI has no reconciliation or retry action; RETRY_DISPATCH is rejected as unavailable in src-tauri/src/commands.rs. `QR_EXPIRED` is absent from packages/contracts/src/enums.ts and is now described only as an illustrative provider-specific message.",
         "P07-T06 commit 68e1d21 corrected docs/release/INSTALL.md to reflect the implemented .exe resolver and host test result while preserving Windows-target/installer/runtime limitations.",
         "README contains the verified GitHub clone URL in 32855a0. Fresh-clone acceptance passed on macOS ARM64 with an isolated app bundle identifier.",
-        "Prior scoped Linus and Vera content reviews passed. Latest independent task-level QA remains PARTIAL; P07-T07 remains IN_PROGRESS pending P07-T06 and independent review of this follow-up."
+        "At 377a68b, Linus review PASS (reply 8a5fe12e-e899-4f14-ab0c-243eac9b8430) and Vera acceptance-content PASS (reply b4129a37-d36c-4415-918a-762ba0986a9f); Vera's overall verdict is PARTIAL because P07-T06 is open. Vera reviewed evidence without rerunning tests or the app. P07-T07 remains IN_PROGRESS pending P07-T06."
       ],
       "blocker": null
     },
