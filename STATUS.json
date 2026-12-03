@@ -1318,13 +1318,20 @@
       "blocker": null
     },
     "P06-T10": {
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "started_at": "2026-11-23T15:56:00+07:00",
-      "finished_at": null,
-      "commit": null,
-      "test_results": [],
+      "finished_at": "2026-11-23T18:12:27+07:00",
+      "commit": "5fad966a05f52b209ecc876e6c8eb094499b5216",
+      "test_results": [
+        "Recorded in the 5fad966 closure report: focused shell 12/12 and UI 59/59; app suite 290/290; typecheck, lint, build and scoped Prettier passed.",
+        "Recorded P0 checks include axe across all eight routes in light and dark themes, contrast and keyboard coverage, and no horizontal overflow or clipping at 980 x 650 in the captured routes."
+      ],
       "owner": "GPM App Developer",
-      "blocker": null
+      "blocker": null,
+      "evidence": [
+        "5fad966 closes the approved scope in TASKS.json and .openbot/reports/P06-T10.md; the report records Linus PASS at ce5953a, Vera QA PASS for the 71 focused tests and visual evidence, and the three acceptance criteria.",
+        "Ada relayed Vera's independent confirmation that the committed closure evidence is sufficient; this update synchronizes the operational status and board."
+      ]
     },
     "P06-T11": {
       "status": "DONE",
@@ -1496,37 +1503,39 @@
         "2026-12-01 existing ARM64 DMG inspection: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/bonbon-automation_arm64.dmg hdiutil verify -> PASS; SHA-256 b3db9f62e6a021f64512e0491969482a427cfdaae3226b54c1e80483ae8a324f; read-only mount contained an ARM64 app with CFBundleIdentifier com.bonbon.automation",
         "2026-12-01 DMG-derived isolated app smoke -> PASS: because the standard app-data directory already existed, copied the mounted app into /tmp, changed only the test copy's Info.plist and two embedded identifier strings to com.bonbon.smoke.test, and ad-hoc re-signed its main executable. UI rendered; bundled Contents/MacOS/sidecar ran with --ipc-jsonl; Settings changed deals_days 30 to 37, save succeeded, and UI plus read-only SQLite query returned 37 after app quit/relaunch",
         "2026-12-01 standard-uninstall policy simulation -> PASS for macOS test copy: removed only the copied .app bundle; isolated bonbon.db remained and retained deals_days=37. Then removed only the test ID's app-data, cache, WebKit data, temporary bundle, and screenshot; detached the read-only DMG. Standard com.bonbon.automation data was not opened or changed",
-        "2026-12-01 signing inspection of original DMG contents: app Mach-O reports Signature=adhoc, flags=adhoc,linker-signed, TeamIdentifier not set; codesign --verify on executable and .app exits 1 with 'code has no resources but signature indicates they must be present'. Sidecar reports Signature=adhoc, TeamIdentifier not set, and codesign --verify --strict passes. DMG is not signed and stapler validation reports no ticket; no Developer ID signature or notarization was observed"
+        "2026-12-01 signing inspection of original DMG contents: app Mach-O reports Signature=adhoc, flags=adhoc,linker-signed, TeamIdentifier not set; codesign --verify on executable and .app exits 1 with 'code has no resources but signature indicates they must be present'. Sidecar reports Signature=adhoc, TeamIdentifier not set, and codesign --verify --strict passes. DMG is not signed and stapler validation reports no ticket; no Developer ID signature or notarization was observed",
+        "Linus reported PASS on a temporary archive of 32855a0 with Homebrew mingw-w64 14.0.0_3 and external binaries disabled: TAURI_CONFIG='{\"bundle\":{\"externalBin\":[]}}' cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib --jobs 4. The default configuration reached Tauri and failed because the GNU sidecar was absent. GNU library-only check; the MSVC package target was not verified."
       ],
       "evidence": [
         "Scope/status commit 5422bd9; Windows resolver scope amendment commit 588bab2; macOS packaging fix c0a71cf; Windows resolver implementation 82180f1.",
         "Scope amendment adds src-tauri/src/lib.rs only for Windows .exe sidecar resolution and inline tests; no other Rust paths were modified.",
         "Resolver adds Windows .exe candidates before extensionless fallback in bundled search directories. BONBON_SIDECAR_PATH remains an explicit exact path.",
         "Three resolver tests pass on macOS with three test threads: .exe candidate found, .exe preferred when both names exist, and non-Windows extensionless name retained. AtomicU64 sequence in e432398 prevents parallel temp-directory collisions.",
-        "Windows-target cargo check could not proceed because x86_64-w64-mingw32-gcc is not installed; Windows runtime and installer behavior are not validated on this Mac.",
+        "The 2026-12-01 Windows GNU check could not proceed because x86_64-w64-mingw32-gcc is not installed; Windows runtime and installer behavior are not validated on this Mac.",
         "2026-12-01 isolated GUI smoke used a separate bundle ID and database at ~/Library/Application Support/com.bonbon.automation.p07t06smoke/bonbon.db; read-only SQLite query after relaunch returned retention_policy.deals_days=31. No production app data was used.",
         "The ARM64 sidecar in the DMG and the prior restricted-PATH smoke app have identical SHA-256 32d5f2a5c10bf014467e27bdb47a9da5b6567b49bad0bbbe18c6aa1706c90ec3; the DMG-derived app process table confirmed the bundled copy launched with --ipc-jsonl.",
         "DMG-derived macOS smoke started only from a test copy with unique identifier com.bonbon.smoke.test; it did not open the existing standard com.bonbon.automation app-data directory. Removing the copied app bundle left the test database intact; cleanup removed only the test-created copy/data/cache/WebKit/screenshot and detached the read-only image.",
         "Signing inspection was read-only on the original mounted artifact: the app executable is linker ad-hoc signed but codesign verification reports missing sealed resources; the sidecar ad-hoc signature verifies; the DMG has no code signature or stapled ticket. No Developer ID signing/notarization is present.",
         "docs/release/INSTALL.md now records the implemented Windows .exe resolver and macOS-host resolver test result; Windows target compilation, installer creation, and runtime launch/persistence remain unverified. No Windows behavior is claimed.",
         "Alan found and blocked a parallel test-dir collision in 82180f1; e432398 fixed it with an AtomicU64 sequence. Alan Security Reviewer PASS (response ebd993c0-699b-491d-811a-9220e3203dd6) and Vera QA PASS (response 614baab8-33c6-4890-aaac-f66ced37bff3) cover the final scoped resolver/package changes.",
-        "Unrelated P00/P01/P04 report changes were preserved; no packages published or distributed."
+        "Unrelated P00/P01/P04 report changes were preserved; no packages published or distributed.",
+        "The subsequent GNU library-only check passed with externalBin disabled. The release target is x86_64-pc-windows-msvc; no Windows installer or runtime result was observed."
       ],
-      "blocker": "Windows-target compilation and installer/runtime validation require the missing x86_64-w64-mingw32-gcc toolchain and a Windows host; neither a Windows VM nor Wine runtime is available on this Mac.",
-      "next_task": "Run native Windows resolver/build and installer launch plus persistence smoke; isolated macOS ARM64 GUI/restart persistence is now verified."
+      "blocker": "Windows x86_64-pc-windows-msvc build with its bundled sidecar and installer creation, launch, persistence, uninstall and signature checks still require a suitable Windows host and tooling.",
+      "next_task": "Run the native Windows MSVC build with its sidecar, verify the installer and signature, then smoke test launch, persistence and uninstall."
     },
     "P07-T07": {
       "status": "IN_PROGRESS",
       "started_at": "2026-11-24T16:21:43+07:00",
       "finished_at": null,
-      "commit": "6363a54",
+      "commit": "32855a007dbec7c58ae3fb9d5ce5f11eeac893c7",
       "acceptance": [
         {
           "criterion": "Steps reproducible from fresh clone",
-          "status": "PENDING",
+          "status": "PASS",
           "evidence": [
-            "Clean local clone at b34582b: corepack pnpm install --frozen-lockfile, tests 290/290, typecheck, lint, and build passed.",
-            "Tauri dev app launch was not replayed; per user choice README retains the <repository-url> placeholder, and this checkout has no configured Git remote. Fresh-clone acceptance remains pending."
+            "Public GitHub fresh clone at 79df9fe passed frozen install, 290/290 tests, typecheck, lint and build on macOS ARM64. Tauri dev with an isolated bundle identifier rendered the dashboard, launched an IPC sidecar and initialized an isolated SQLite database.",
+            "Read-only SQLite PRAGMA quick_check returned ok."
           ]
         },
         {
@@ -1554,14 +1563,17 @@
         "Earlier Markdown scan at b34582b -> PASS; Tauri prerequisite and Rust install URLs each returned HTTP 200",
         "git diff --check and git show --check for scope/docs commits -> PASS",
         "Follow-up at 59fde49: scoped Prettier check -> PASS; local Markdown link/anchor scan -> PASS (7 links); stale-claim scan -> PASS; git diff --check and git show --check 59fde49 -> PASS",
-        "Linus Developer re-review at cdcea3e -> PASS; no blockers; fresh-clone replay remains unverified because the checkout has no configured Git remote",
+        "Linus Developer re-review at cdcea3e -> PASS; fresh-clone replay was unverified at that review.",
         "Vera QA at 3bee787 -> PARTIAL overall; documentation-content review PASS; fresh-clone/GUI-persistence verification and P07-T06 dependency remain open; no documentation defect reported",
         "Cross-document follow-up at P07-T06 commit 68e1d21: Prettier on README, USER_GUIDE, TROUBLESHOOTING, INSTALL -> PASS; local Markdown links/anchors -> PASS (7 across four docs); stale Windows resolver wording scan -> PASS; git show --check -> PASS",
         "Mac evidence documentation follow-up at 3729483: cross-doc Prettier -> PASS; local Markdown links/anchors -> PASS (7); git show --check -> PASS; scoped JSON and diff checks for the metadata/report update -> PASS. App tests/typecheck/lint/build were not rerun.",
         "User Guide uninstall-retention correction 6363a54: scoped Prettier PASS; local Markdown links/anchors PASS (7 across three docs); README/Troubleshooting overclaim scan PASS; app suite and runtime checks were not run.",
-        "App tests, typecheck, lint, and build were not rerun for the documentation-only correction; prior results remain from b34582b",
-        "The Tauri dev-app runbook and full fresh-clone replay were not performed. A separate modified ARM64 DMG-derived copy passed UI/sidecar/restart smoke at 10fde04; this does not validate the original app signature or full installer/uninstaller flow. Windows remains unverified.",
-        "Vera's read-only review of 10fde04 confirmed the isolated Mac smoke evidence and its limitations; P07-T06 remains open for Windows validation. Linus re-review PASS and Vera content QA PASS on the User Guide retention correction at HEAD 6c5e0b3 (replies 7320ed2a-5f8a-478c-956c-595f87a88e96 and a779a985-f034-4734-afe5-b5ecf045d872). These are scoped content-review passes only; P07-T07 remains IN_PROGRESS and overall QA acceptance PARTIAL pending fresh-clone acceptance and P07-T06."
+        "The documentation-only correction did not rerun app tests, typecheck, lint or build; see the later public-clone results.",
+        "The separate modified ARM64 DMG-derived copy passed UI/sidecar/restart smoke at 10fde04; the original signature and full installer/uninstaller flow remain unverified.",
+        "Vera reviewed the 10fde04 Mac smoke evidence. Linus and Vera PASSed the retention correction at 6c5e0b3 (replies 7320ed2a-5f8a-478c-956c-595f87a88e96 and a779a985-f034-4734-afe5-b5ecf045d872).",
+        "2026-12-03: git clone https://github.com/zfengyuu/affliate.git bonbon-openbot -> PASS at 79df9fec99c495b11710dcdb4ceaa0cfaed693f0; clean checkout on macOS 27.0.1 ARM64 with Node 22.23.0, Corepack pnpm 11.1.2, and Rust 1.95.0.",
+        "corepack pnpm install --frozen-lockfile -> PASS (existing pnpm store); corepack pnpm test -> PASS (24 files, 290 tests); corepack pnpm typecheck, corepack pnpm lint and corepack pnpm build -> PASS (840.83 kB chunk advisory).",
+        "corepack pnpm exec tauri dev --config '{\"identifier\":\"com.bonbon.p07t07.replay.4mg2mh\"}' -> PASS for development launch; the dashboard rendered, the child sidecar ran with --ipc-jsonl, and SQLite PRAGMA quick_check returned ok."
       ],
       "evidence": [
         "Scope/status commit 65757b8; document commits 7c382ed, b34582b, correction 59fde49, and Mac evidence follow-up 3729483.",
@@ -1571,8 +1583,8 @@
         "Original ARM64 DMG app Mach-O reports linker-generated ad-hoc signature but codesign --verify fails because sealed resources are missing; bundled sidecar ad-hoc verification passes; DMG is unsigned/no stapled ticket. No Developer ID signing/notarization observed. x86_64/Rosetta and Windows compile/installer/runtime remain unverified.",
         "Queue UI has no reconciliation or retry action; RETRY_DISPATCH is rejected as unavailable in src-tauri/src/commands.rs. `QR_EXPIRED` is absent from packages/contracts/src/enums.ts and is now described only as an illustrative provider-specific message.",
         "P07-T06 commit 68e1d21 corrected docs/release/INSTALL.md to reflect the implemented .exe resolver and host test result while preserving Windows-target/installer/runtime limitations.",
-        "README <repository-url> placeholder is preserved per user choice; no configured remote or Tauri dev-app runbook replay is available, so fresh-clone acceptance stays PENDING. The separate modified DMG-derived copy's Mac GUI/persistence smoke is recorded above.",
-        "Linus Developer PASS at cdcea3e; Vera documentation-content review PASS with overall QA PARTIAL at 3bee787. Vera's later read-only review confirmed the 10fde04 Mac smoke but warned it does not establish pristine app signature or full installer/uninstaller validation. Linus re-review PASS (reply 7320ed2a-5f8a-478c-956c-595f87a88e96) and Vera content QA PASS (reply a779a985-f034-4734-afe5-b5ecf045d872) for the 6363a54 retention correction at HEAD 6c5e0b3; task-level QA remains PARTIAL and P07-T07 remains IN_PROGRESS because fresh-clone acceptance and P07-T06 Windows dependency remain open."
+        "README contains the verified GitHub clone URL in 32855a0. Fresh-clone acceptance passed on macOS ARM64 with an isolated app bundle identifier.",
+        "Prior scoped Linus and Vera content reviews passed. Latest independent task-level QA remains PARTIAL; P07-T07 remains IN_PROGRESS pending P07-T06 and independent review of this follow-up."
       ],
       "blocker": null
     },
