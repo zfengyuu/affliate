@@ -11,21 +11,23 @@ Packaging checks currently recorded for P07-T06:
 - macOS ARM64 and x86_64 `.app` and `.dmg` artifacts were built and both disk images verified. The ARM64 sidecar passed an isolated-`PATH` smoke check; x86_64 execution was not tested because Rosetta was unavailable.
 - An isolated copy of the app from the verified ARM64 DMG, assigned a test bundle ID and ad-hoc re-signed, rendered its UI and launched its bundled sidecar. A setting changed from `deals_days` 30 to 37 survived quit/relaunch, and removing only that copied `.app` left its isolated database intact. This result applies only to the modified test copy.
 - The original app executable inside the DMG reports a linker-generated ad-hoc signature, but `codesign --verify` failed because required sealed resources are missing. The bundled sidecar's ad-hoc signature verified. The DMG itself is unsigned and has no stapled ticket; no Developer ID signature or notarization was observed.
-- The Windows `.exe` sidecar resolver has host unit-test coverage, but Windows-target compilation, Windows installer creation, and Windows runtime behavior are **not verified**. No Windows host was available for installer smoke testing.
+- The Windows `.exe` sidecar resolver has host unit-test coverage. The `x86_64-pc-windows-gnu` library check (`cargo check --lib`) passed with Tauri external binaries disabled. The Windows MSVC release build, installer creation, and Windows runtime behavior remain **unverified**.
 - The Tauri packaging command uses `--no-sign`. Windows artifacts are unsigned. No artifacts have been distributed.
 
 Do not use these artifacts for real account connections or production sending. See the [user guide](docs/USER_GUIDE.md) and [troubleshooting guide](docs/TROUBLESHOOTING.md) for safe local use and error recovery.
 
 ## Run from a fresh clone
 
-### Requirements
+### Requirements for macOS desktop development
 
 - Git
 - Node.js `22.23.0` (the sidecar build script pins this version)
 - Corepack with the repository-pinned pnpm `11.1.2`
-- Rust `1.90` or later, plus the native prerequisites for Tauri on your operating system; see the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) and [Rust installation guide](https://www.rust-lang.org/tools/install)
+- Rust `1.90` or later and the macOS prerequisites for Tauri. See the [Rust installation guide](https://www.rust-lang.org/tools/install) and [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 
-### Start the desktop development app
+### Start the desktop development app on macOS
+
+The default `tauri dev` workflow requires macOS to build the sidecar. The fresh-clone replay verified desktop launch on macOS ARM64 only.
 
 ```sh
 git clone https://github.com/zfengyuu/affliate.git bonbon-openbot
@@ -34,7 +36,7 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm exec tauri dev
 ```
 
-The Tauri development command builds the sidecar and frontend before opening the desktop shell. This local development flow does not establish that a packaged installer works on your operating system. Do not connect a live account unless the build explicitly provides a supported connector and you have reviewed the permissions it requests.
+The Tauri development command builds the sidecar and starts the frontend development server before opening the desktop shell. Do not connect a live account unless the build explicitly provides a supported connector and you have reviewed the permissions it requests.
 
 ### Run repository checks
 
