@@ -27,10 +27,8 @@ Do not use these artifacts for real account connections or production sending. S
 
 ### Start the desktop development app
 
-Replace `<repository-url>` with the authorized Git URL for this repository:
-
 ```sh
-git clone <repository-url> bonbon-openbot
+git clone https://github.com/zfengyuu/affliate.git bonbon-openbot
 cd bonbon-openbot
 corepack pnpm install --frozen-lockfile
 corepack pnpm exec tauri dev
