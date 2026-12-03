@@ -6,11 +6,23 @@ uploads them.
 
 **Windows status:** the Rust sidecar resolver now checks the bundled `.exe`
 candidate before its extensionless fallback. `BONBON_SIDECAR_PATH` remains an
-explicit exact-path override. Resolver unit tests pass 3/3 on the macOS host, but
-Windows-target compilation remains unverified because the local cross-check lacks
-`x86_64-w64-mingw32-gcc`; Windows installer creation and runtime launch/persistence
-remain unverified because no Windows host was available. The host-side tests do
-not establish Windows runtime behavior.
+explicit exact-path override. Resolver unit tests passed 3/3 on macOS.
+
+The Windows GNU library check passed on macOS ARM64 only with Tauri external
+binaries disabled:
+
+```sh
+TAURI_CONFIG='{"bundle":{"externalBin":[]}}' \
+  cargo check --locked --manifest-path src-tauri/Cargo.toml \
+  --target x86_64-pc-windows-gnu --lib --jobs 4
+```
+
+The same `cargo check` with the default configuration failed because Tauri could
+not find `binaries/sidecar-x86_64-pc-windows-gnu.exe`. The actual Windows package
+target is `x86_64-pc-windows-msvc`. Its build, bundled sidecar startup, installer
+creation and launch, restart persistence, uninstall and data retention, and
+signing status remain unverified pending an interactive Windows x64 host with the
+MSVC and Tauri build tools.
 
 ## Supported targets
 
@@ -53,7 +65,8 @@ macOS-only default sidecar hook on Windows.
 
 Local output uses `--no-sign`. macOS sidecar binaries are ad-hoc signed by the
 existing SEA builder; the app bundle and disk image are not Developer ID signed
-or notarized. Windows PE sidecar, MSI, and NSIS outputs are unsigned. These
+or notarized. The Windows build is configured to produce unsigned PE sidecar,
+MSI, and NSIS outputs. Verify the actual Windows artifacts once built. These
 artifacts are for local smoke checks only and must not be distributed. A release
 build needs platform-owned signing credentials and a separate signing and
 notarization verification step.
@@ -70,10 +83,12 @@ packages.
 
 ### 1. Standard uninstall: remove program files, retain user data
 
-The regular macOS or Windows uninstaller removes the installed app and its
-bundled sidecar. It must not remove the app data directory or credentials in the
-operating system's protected credential store. This preserves local history and
-allows a reinstall to reopen the same database.
+The intended policy is to remove the installed app and bundled sidecar while
+keeping the app data directory and credentials in the operating system's
+protected credential store. This lets a reinstall reopen the same database.
+The database remained after removing a modified, isolated macOS ARM64 test app.
+Windows uninstall and data retention, and credential retention on either
+platform, remain unverified.
 
 The database is named `bonbon.db`; SQLite may also create `bonbon.db-wal` and
 `bonbon.db-shm` while the app is running. Backups and exported activity are in
@@ -91,8 +106,7 @@ Credentials are stored separately by the OS under the service name
 `com.bonbon.automation.credentials`. To remove them, use **Keychain Access** on
 macOS or **Credential Manager** on Windows and delete only entries belonging to
 this service/app. Do not clear the whole keychain or credential store. Removing
-the app data directory alone does not delete those credentials, and uninstalling
-the app does not delete either data store.
+the app data directory alone does not delete those credentials.
 
 The app's SQLite database and native credentials are separate stores; deleting
 one is not evidence that the other was removed. After a full cleanup, reinstall

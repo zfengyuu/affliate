@@ -21,7 +21,7 @@
       "evidence": [
         "2026-12-01 isolated macOS ARM64 app GUI/restart persistence -> PASS: app built to /tmp/p07t06-cargo-target/aarch64-apple-darwin/release/bundle/macos/bonbon-automation.app with bundle ID com.bonbon.automation.p07t06smoke; Settings changed deals_days 30 to 31, save succeeded, app quit/relaunched, and Settings read back 31",
         "2026-12-01 DMG-derived isolated app smoke -> PASS: because the standard app-data directory already existed, copied the mounted app into /tmp, changed only the test copy's Info.plist and two embedded identifier strings to com.bonbon.smoke.test, and ad-hoc re-signed its main executable. UI rendered; bundled Contents/MacOS/sidecar ran with --ipc-jsonl; Settings changed deals_days 30 to 37, save succeeded, and UI plus read-only SQLite query returned 37 after app quit/relaunch",
-        "Windows x86_64-pc-windows-msvc build with its bundled sidecar and installer creation, launch, persistence, uninstall and signature checks still require a suitable Windows host and tooling."
+        "An interactive Windows x64 host with the MSVC and Tauri build tools is required to verify the x86_64-pc-windows-msvc build, bundled sidecar startup, installer creation and launch, restart persistence, uninstall and data retention, and Windows signing status."
       ]
     },
     {
@@ -97,7 +97,7 @@
     {
       "name": "Windows GNU cross-check",
       "command": "cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib",
-      "result": "2026-12-01 attempt blocked by missing x86_64-w64-mingw32-gcc; superseded by the library-only recheck below."
+      "result": "The 2026-12-01 attempt stopped at the missing MinGW compiler. Homebrew mingw-w64 resolved that error before the 2026-12-03 recheck."
     },
     {
       "name": "Resolver test parallel directory uniqueness",
@@ -120,9 +120,14 @@
       "result": "2026-12-01 standard-uninstall policy simulation -> PASS for macOS test copy: removed only the copied .app bundle; isolated bonbon.db remained and retained deals_days=37. Then removed only the test ID's app-data, cache, WebKit data, temporary bundle, and screenshot; detached the read-only DMG. Standard com.bonbon.automation data was not opened or changed"
     },
     {
+      "name": "Windows GNU cross-check with default Tauri configuration",
+      "command": "cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib --jobs 4",
+      "result": "2026-12-03 on macOS ARM64 at 32855a0: exit 101 after SQLite compiled; Tauri could not find binaries/sidecar-x86_64-pc-windows-gnu.exe."
+    },
+    {
       "name": "Windows GNU library-only cross-check",
       "command": "TAURI_CONFIG='{\"bundle\":{\"externalBin\":[]}}' cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib --jobs 4",
-      "result": "Linus reported PASS on a temporary archive of 32855a0 with Homebrew mingw-w64 14.0.0_3 and external binaries disabled: TAURI_CONFIG='{\"bundle\":{\"externalBin\":[]}}' cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib --jobs 4. The default configuration reached Tauri and failed because the GNU sidecar was absent. GNU library-only check; the MSVC package target was not verified."
+      "result": "2026-12-03 on macOS ARM64 at 32855a0 with Homebrew mingw-w64 14.0.0_3 (GCC 16.2.0): PASS (exit 0, 4.56 s). This checked the Rust library only."
     }
   ],
   "evidence": [
@@ -137,9 +142,9 @@
     "Alan found and blocked a parallel test-dir collision in 82180f1; e432398 fixed it with an AtomicU64 sequence. Alan Security Reviewer PASS (response ebd993c0-699b-491d-811a-9220e3203dd6) and Vera QA PASS (response 614baab8-33c6-4890-aaac-f66ced37bff3) cover the final scoped resolver/package changes.",
     "Alan and Vera PASS for incremental commit c0a71cf; the recorded build and DMG verification and ARM64 isolated-PATH sidecar evidence were reviewed.",
     "Only the modified ARM64 test copy's database retention was observed. Credential retention, x86_64 execution without Rosetta, and Windows installer/runtime behavior remain unverified.",
-    "Linus reported PASS on a temporary archive of 32855a0 with Homebrew mingw-w64 14.0.0_3 and external binaries disabled: TAURI_CONFIG='{\"bundle\":{\"externalBin\":[]}}' cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu --lib --jobs 4. The default configuration reached Tauri and failed because the GNU sidecar was absent. GNU library-only check; the MSVC package target was not verified.",
+    "See .openbot/reports/P07-T06.md for both Windows GNU checks and the native MSVC acceptance gate.",
     "Alan found and blocked a parallel test-dir collision in 82180f1; e432398 fixed it with an AtomicU64 sequence. Alan re-review PASS and Vera QA PASS are now recorded."
   ],
-  "next_task": "Run the native Windows MSVC build with its sidecar, verify the installer and signature, then smoke test launch, persistence and uninstall.",
-  "blocker": "Windows x86_64-pc-windows-msvc build with its bundled sidecar and installer creation, launch, persistence, uninstall and signature checks still require a suitable Windows host and tooling."
+  "next_task": "On interactive Windows x64, build the MSVC package, inspect signing, and verify installer launch, bundled sidecar startup, restart persistence, and uninstall data retention.",
+  "blocker": "An interactive Windows x64 host with the MSVC and Tauri build tools is required to verify the x86_64-pc-windows-msvc build, bundled sidecar startup, installer creation and launch, restart persistence, uninstall and data retention, and Windows signing status."
 }
