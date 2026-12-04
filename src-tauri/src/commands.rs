@@ -778,14 +778,38 @@ pub async fn delete_affiliate_profile(
     db: State<'_, SqlitePool>,
 ) -> IpcResult<Value> {
     validate_id(&request.id)?;
-    let removed = AffiliateProfileRepository::new(db.inner().clone())
-        .delete(&request.id)
-        .await
-        .map_err(repo_error)?;
+    let removed = delete_affiliate_profile_without_report_credential(&db, &request.id).await?;
     if !removed {
         return Err(AppError::validation("Không tìm thấy hồ sơ affiliate."));
     }
     Ok(json!({"success": true}))
+}
+
+async fn delete_affiliate_profile_without_report_credential(
+    db: &SqlitePool,
+    id: &str,
+) -> IpcResult<bool> {
+    let result = AffiliateProfileRepository::new(db.clone()).delete(id).await;
+    if result.is_err() {
+        // SQLite RESTRICT is atomic with the delete, even if a grant is being reserved.
+        let has_credential = crate::reports::has_report_credential(db, id)
+            .await
+            .map_err(|_| {
+                AppError::new(
+                    "INTERNAL_ERROR",
+                    "Không kiểm tra được quyền báo cáo Shopee.",
+                    true,
+                )
+            })?;
+        if has_credential {
+            return Err(AppError::new(
+                "SHOPEE_REPORT_GRANT_EXISTS",
+                "Hãy thu hồi quyền đọc báo cáo Shopee thành công trước khi xóa hồ sơ.",
+                false,
+            ));
+        }
+    }
+    result.map_err(repo_error)
 }
 
 fn validate_enum(value: &str, options: &[&str], field: &str) -> IpcResult<()> {
@@ -2565,6 +2589,11 @@ fn backup_error(error: crate::backup::BackupError) -> AppError {
         | crate::backup::BackupError::InvalidRetention => {
             AppError::validation("Dữ liệu sao lưu hoặc thời hạn lưu trữ không hợp lệ.")
         }
+        crate::backup::BackupError::ShopeeReportCredentialsPresent => AppError::new(
+            "SHOPEE_REPORT_REVOKE_BEFORE_RESTORE",
+            "Mở Báo cáo, thu hồi quyền đọc tại mục Báo cáo qua API Shopee rồi thử khôi phục lại.",
+            false,
+        ),
         _ => AppError::new(
             "INTERNAL_ERROR",
             "Không thể hoàn tất thao tác sao lưu.",
@@ -2859,6 +2888,28 @@ mod tests {
             tauri::async_runtime::block_on(self.pool.close());
             fs::remove_dir_all(&self.path).expect("remove only the unique IPC test database");
         }
+    }
+
+    #[test]
+    fn report_profile_delete_requires_credential_revocation() {
+        let db = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            sqlx::query("INSERT INTO affiliate_profiles (id,name,affiliate_id,default_sub_id,created_at)
+                         VALUES ('profile','Fixture','9001','default','2026-01-01T00:00:00Z')")
+                .execute(&db.pool).await.unwrap();
+            sqlx::query("INSERT INTO shopee_report_grants VALUES
+                         ('profile','9001','secure-store://fixture','2026-01-01T00:00:00Z',1)")
+                .execute(&db.pool).await.unwrap();
+            let error = delete_affiliate_profile_without_report_credential(&db.pool,"profile")
+                .await.unwrap_err();
+            assert_eq!(error.code,"SHOPEE_REPORT_GRANT_EXISTS");
+            sqlx::query("UPDATE shopee_report_grants SET enabled=0")
+                .execute(&db.pool).await.unwrap();
+            assert_eq!(delete_affiliate_profile_without_report_credential(&db.pool,"profile")
+                .await.unwrap_err().code,"SHOPEE_REPORT_GRANT_EXISTS");
+            sqlx::query("DELETE FROM shopee_report_grants").execute(&db.pool).await.unwrap();
+            assert!(delete_affiliate_profile_without_report_credential(&db.pool,"profile").await.unwrap());
+        });
     }
 
     fn local_activity_range() -> LocalActivitySummaryRequest {

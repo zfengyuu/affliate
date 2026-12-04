@@ -66,6 +66,55 @@ describe("typed Tauri client", () => {
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
+  it("requires Shopee report consent and never accepts credentials or references in responses", async () => {
+    const request = {
+      profile_id: "profile-a",
+      app_id: "123",
+      app_secret: "synthetic-fixture",
+      consent: true,
+    } as const;
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true,
+        credential_ref: "secure-store://fixture",
+      })
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({
+        grant: "ACTIVE",
+        rows: [],
+        has_more: false,
+        app_secret: "synthetic-fixture",
+      });
+    const client = createTauriClient(invoke, () => true);
+    await expect(
+      client.grantShopeeReport({ ...request, consent: false as never }),
+    ).rejects.toThrow();
+    await expect(
+      createTauriClient(invoke, () => false).grantShopeeReport(request),
+    ).rejects.toThrow(TauriClientError);
+    expect(invoke).not.toHaveBeenCalled();
+    await expect(client.grantShopeeReport(request)).rejects.toThrow();
+    await expect(client.grantShopeeReport(request)).resolves.toEqual({
+      success: true,
+    });
+    const from = createIsoUtcTimestamp(new Date("2026-12-01T17:00:00Z"));
+    const to = createIsoUtcTimestamp(new Date("2026-12-02T17:00:00Z"));
+    await expect(
+      client.shopeeReportStatus({ profile_id: "profile-a", page: 0, from, to }),
+    ).rejects.toThrow();
+    await expect(
+      client.syncShopeeReport({
+        profile_id: "profile-a",
+        source: "VALIDATED",
+        validation_id: "1){}",
+        from,
+        to,
+      }),
+    ).rejects.toThrow();
+    expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
   it("rejects invalid history filters and reversed ranges before IPC", async () => {
     const invoke = vi.fn();
     const client = createTauriClient(invoke, () => true);

@@ -327,6 +327,21 @@ const backupArtifact = z.object({
   size_bytes: z.number().int().nonnegative().max(2_147_483_648),
 });
 
+const shopeeReportRange = { profile_id: id, from: isoUtc, to: isoUtc };
+const validationId = z.string().regex(/^[0-9]{1,19}$/u);
+const shopeeApiReportRow = z.strictObject({
+  source: z.enum(["CONVERSION", "VALIDATED"]),
+  affiliate_id: z.string().regex(/^[0-9]{1,20}$/u),
+  conversion_id: validationId,
+  purchase_at: isoUtc,
+  net_commission: z.string().regex(/^-?[0-9]{1,24}(?:\.[0-9]{1,12})?$/u),
+  imported_at: isoUtc,
+  range_from: isoUtc,
+  range_to: isoUtc,
+  validation_id: validationId.nullable(),
+});
+const shopeeGrantResult = z.strictObject({ success: z.literal(true) });
+
 const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
   [TAURI_COMMANDS.GET_APP_STATUS]: z.undefined(),
   [TAURI_COMMANDS.SET_KILL_SWITCH]: z.object({ paused: z.boolean() }),
@@ -488,6 +503,29 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
   [TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY]: z
     .object({ from: isoUtc, to: isoUtc })
     .strict(),
+  [TAURI_COMMANDS.SHOPEE_REPORT_STATUS]: z.strictObject({
+    ...shopeeReportRange,
+    page: z.number().int().min(0).max(100_000),
+  }),
+  [TAURI_COMMANDS.GRANT_SHOPEE_REPORT]: z.strictObject({
+    profile_id: id,
+    app_id: z.string().regex(/^[0-9]{1,32}$/u),
+    app_secret: z
+      .string()
+      .min(1)
+      .max(512)
+      .regex(/^[^\s\p{Cc}]+$/u),
+    consent: z.literal(true),
+  }),
+  [TAURI_COMMANDS.REVOKE_SHOPEE_REPORT]: z.strictObject({ profile_id: id }),
+  [TAURI_COMMANDS.SYNC_SHOPEE_REPORT]: z.discriminatedUnion("source", [
+    z.strictObject({ ...shopeeReportRange, source: z.literal("CONVERSION") }),
+    z.strictObject({
+      ...shopeeReportRange,
+      source: z.literal("VALIDATED"),
+      validation_id: validationId,
+    }),
+  ]),
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: z
     .object({
       kind: z.enum(["ACTIVITY", "HISTORY"]).optional(),
@@ -622,6 +660,19 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
       unknown: z.number().int().nonnegative(),
     })
     .strict(),
+  [TAURI_COMMANDS.SHOPEE_REPORT_STATUS]: z.strictObject({
+    grant: z.enum(["OFF", "ACTIVE", "REVOCATION_REQUIRED"]),
+    rows: z.array(shopeeApiReportRow).max(25),
+    has_more: z.boolean(),
+  }),
+  [TAURI_COMMANDS.GRANT_SHOPEE_REPORT]: shopeeGrantResult,
+  [TAURI_COMMANDS.REVOKE_SHOPEE_REPORT]: shopeeGrantResult,
+  [TAURI_COMMANDS.SYNC_SHOPEE_REPORT]: z
+    .strictObject({
+      received: z.number().int().nonnegative(),
+      changed: z.number().int().nonnegative(),
+    })
+    .nullable(),
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: z.object({
     csv_path: z.string(),
     row_count: z.number().int().nonnegative(),
@@ -812,6 +863,18 @@ export function createTauriClient(
     getLocalActivitySummary: (
       request: Request<typeof TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY>,
     ) => call(TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY, request),
+    shopeeReportStatus: (
+      request: Request<typeof TAURI_COMMANDS.SHOPEE_REPORT_STATUS>,
+    ) => call(TAURI_COMMANDS.SHOPEE_REPORT_STATUS, request),
+    grantShopeeReport: (
+      request: Request<typeof TAURI_COMMANDS.GRANT_SHOPEE_REPORT>,
+    ) => call(TAURI_COMMANDS.GRANT_SHOPEE_REPORT, request),
+    revokeShopeeReport: (
+      request: Request<typeof TAURI_COMMANDS.REVOKE_SHOPEE_REPORT>,
+    ) => call(TAURI_COMMANDS.REVOKE_SHOPEE_REPORT, request),
+    syncShopeeReport: (
+      request: Request<typeof TAURI_COMMANDS.SYNC_SHOPEE_REPORT>,
+    ) => call(TAURI_COMMANDS.SYNC_SHOPEE_REPORT, request),
     exportActivity: (request: Request<typeof TAURI_COMMANDS.EXPORT_ACTIVITY>) =>
       call(TAURI_COMMANDS.EXPORT_ACTIVITY, request),
     purgeData: (request: Request<typeof TAURI_COMMANDS.PURGE_DATA>) =>

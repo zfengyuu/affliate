@@ -35,6 +35,32 @@ import type {
   ConversionPreviewDto,
 } from "./models.ts";
 
+export type ShopeeReportSource = "CONVERSION" | "VALIDATED";
+
+export type ShopeeApiReportRow = {
+  source: ShopeeReportSource;
+  affiliate_id: string;
+  conversion_id: string;
+  purchase_at: IsoUtcTimestamp;
+  net_commission: string;
+  imported_at: IsoUtcTimestamp;
+  range_from: IsoUtcTimestamp;
+  range_to: IsoUtcTimestamp;
+  validation_id: string | null;
+};
+
+export type ShopeeApiReportStatus = {
+  grant: "OFF" | "ACTIVE" | "REVOCATION_REQUIRED";
+  rows: ShopeeApiReportRow[];
+  has_more: boolean;
+};
+
+type ShopeeReportRange = {
+  profile_id: string;
+  from: IsoUtcTimestamp;
+  to: IsoUtcTimestamp;
+};
+
 /**
  * Canonical Tauri IPC Command Names.
  */
@@ -76,6 +102,10 @@ export const TAURI_COMMANDS = {
   CANCEL_JOB: "cancel_job",
   LIST_ACTIVITY: "list_activity",
   GET_LOCAL_ACTIVITY_SUMMARY: "get_local_activity_summary",
+  SHOPEE_REPORT_STATUS: "shopee_report_status",
+  GRANT_SHOPEE_REPORT: "grant_shopee_report",
+  REVOKE_SHOPEE_REPORT: "revoke_shopee_report",
+  SYNC_SHOPEE_REPORT: "sync_shopee_report",
   EXPORT_ACTIVITY: "export_activity",
   PURGE_DATA: "purge_data",
   BACKUP_DATABASE: "backup_database",
@@ -286,6 +316,31 @@ export interface IpcCommandSchema {
       failed: number;
       unknown: number;
     };
+  };
+  [TAURI_COMMANDS.SHOPEE_REPORT_STATUS]: {
+    request: ShopeeReportRange & { page: number };
+    response: ShopeeApiReportStatus;
+  };
+  [TAURI_COMMANDS.GRANT_SHOPEE_REPORT]: {
+    request: {
+      profile_id: string;
+      app_id: string;
+      app_secret: string;
+      consent: true;
+    };
+    response: { success: true };
+  };
+  [TAURI_COMMANDS.REVOKE_SHOPEE_REPORT]: {
+    request: { profile_id: string };
+    response: { success: true };
+  };
+  [TAURI_COMMANDS.SYNC_SHOPEE_REPORT]: {
+    request: ShopeeReportRange &
+      (
+        | { source: "CONVERSION"; validation_id?: never }
+        | { source: "VALIDATED"; validation_id: string }
+      );
+    response: { received: number; changed: number } | null;
   };
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: {
     request: HistoryFilters & {

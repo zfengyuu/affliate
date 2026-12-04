@@ -31,6 +31,8 @@ pub mod pipeline {
 #[cfg(desktop)]
 pub mod queue;
 #[cfg(desktop)]
+mod reports;
+#[cfg(desktop)]
 pub mod rules;
 #[cfg(desktop)]
 pub mod scheduler;
@@ -80,6 +82,8 @@ pub fn run() {
             desktop::tray::show_main_window(app);
         }));
         builder = builder.manage(desktop::DesktopState::default());
+        builder = builder.manage(reports::ReportOperations::default());
+        builder = builder.plugin(tauri_plugin_dialog::init());
         builder = builder.manage(queue::sender::SenderControl::fail_closed());
     }
 
@@ -129,6 +133,10 @@ pub fn run() {
             commands::cancel_job,
             commands::list_activity,
             commands::get_local_activity_summary,
+            reports::shopee_report_status,
+            reports::grant_shopee_report,
+            reports::revoke_shopee_report,
+            reports::sync_shopee_report,
             commands::export_activity,
             commands::purge_data,
             commands::backup_database,

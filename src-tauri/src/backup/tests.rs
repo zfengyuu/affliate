@@ -688,3 +688,149 @@ fn current_backup_restores_manual_broadcast_without_deal_or_route() {
         ));
     });
 }
+
+async fn insert_report_fixture(pool: &SqlitePool) {
+    sqlx::query(
+        "INSERT INTO affiliate_profiles (id,name,affiliate_id,default_sub_id,created_at)
+                 VALUES ('profile','Fixture','9001','default','2026-01-01T00:00:00Z')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO shopee_report_rows VALUES
+                 ('profile','9001','VALIDATED','9223372036854775807',1700000000,'1.123456789012',
+                  '2026-01-01T00:00:00Z',1699999999,1700000001,'19')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[test]
+fn shopee_report_backup_strips_grants_and_retains_provenance() {
+    let source = TestDatabase::new("shopee-report-source");
+    let target = TestDatabase::new("shopee-report-target");
+    tauri::async_runtime::block_on(async {
+        insert_report_fixture(&source.pool).await;
+        let reference = "secure-store://shopee-fixture-ref";
+        sqlx::query(
+            "INSERT INTO shopee_report_grants VALUES ('profile','9001',?,'2026-01-01T00:00:00Z',1)",
+        )
+        .bind(reference)
+        .execute(&source.pool)
+        .await
+        .unwrap();
+        let artifact = create_backup(&source.pool, source.root()).await.unwrap();
+        let path = backup_directory(source.root())
+            .unwrap()
+            .join(backup_file_name(&artifact.id));
+        let bytes = fs::read(path).unwrap();
+        assert!(
+            !bytes
+                .windows(reference.len())
+                .any(|window| window == reference.as_bytes())
+        );
+        assert_eq!(list_backups(source.root()).await.unwrap().len(), 1);
+
+        insert_report_fixture(&target.pool).await;
+        sqlx::query("UPDATE shopee_report_rows SET net_commission='99'")
+            .execute(&target.pool)
+            .await
+            .unwrap();
+        let local_reference = "secure-store://local-fixture";
+        sqlx::query(
+            "INSERT INTO shopee_report_grants VALUES ('profile','9001',?,'2026-01-01T00:00:00Z',1)",
+        )
+        .bind(local_reference)
+        .execute(&target.pool)
+        .await
+        .unwrap();
+        // Active grants and disabled entries awaiting keychain cleanup both block restore.
+        for enabled in [1_i64, 0_i64] {
+            sqlx::query("UPDATE shopee_report_grants SET enabled=?")
+                .bind(enabled)
+                .execute(&target.pool)
+                .await
+                .unwrap();
+            let error = restore_backup(&target.pool, source.root(), &artifact.id)
+                .await
+                .unwrap_err();
+            assert!(matches!(error, BackupError::ShopeeReportCredentialsPresent));
+            let before: String =
+                sqlx::query_scalar("SELECT net_commission FROM shopee_report_rows")
+                    .fetch_one(&target.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(before, "99");
+            let grant: (String, i64) =
+                sqlx::query_as("SELECT credential_ref,enabled FROM shopee_report_grants")
+                    .fetch_one(&target.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(grant, (local_reference.to_owned(), enabled));
+        }
+
+        // Model the database state after successful keychain revocation.
+        sqlx::query("DELETE FROM shopee_report_grants")
+            .execute(&target.pool)
+            .await
+            .unwrap();
+        restore_backup(&target.pool, source.root(), &artifact.id)
+            .await
+            .unwrap();
+        let row: (String,String,String,String,i64,i64) = sqlx::query_as(
+            "SELECT report_source,net_commission,imported_at,validation_id,range_from,range_to FROM shopee_report_rows"
+        ).fetch_one(&target.pool).await.unwrap();
+        assert_eq!(
+            row,
+            (
+                "VALIDATED".into(),
+                "1.123456789012".into(),
+                "2026-01-01T00:00:00Z".into(),
+                "19".into(),
+                1699999999,
+                1700000001
+            )
+        );
+        let grant_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shopee_report_grants")
+            .fetch_one(&target.pool)
+            .await
+            .unwrap();
+        assert_eq!(grant_count, 0);
+    });
+}
+
+#[test]
+fn v8_backup_without_shopee_tables_restores_as_off() {
+    let source = TestDatabase::new("shopee-report-v8");
+    let target = TestDatabase::new("shopee-report-current");
+    tauri::async_runtime::block_on(async {
+        insert_report_fixture(&source.pool).await;
+        insert_report_fixture(&target.pool).await;
+        let artifact = create_backup(&source.pool, source.root()).await.unwrap();
+        let path = backup_directory(source.root())
+            .unwrap()
+            .join(backup_file_name(&artifact.id));
+        let mut legacy =
+            SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
+                .await
+                .unwrap();
+        sqlx::raw_sql("DROP TABLE shopee_report_rows; DROP TABLE shopee_report_grants; DELETE FROM _sqlx_migrations WHERE version=9;")
+            .execute(&mut legacy).await.unwrap();
+        legacy.close().await.unwrap();
+
+        restore_backup(&target.pool, source.root(), &artifact.id)
+            .await
+            .unwrap();
+        let (profiles, rows, grants): (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM affiliate_profiles),
+                    (SELECT COUNT(*) FROM shopee_report_rows),
+                    (SELECT COUNT(*) FROM shopee_report_grants)",
+        )
+        .fetch_one(&target.pool)
+        .await
+        .unwrap();
+        assert_eq!((profiles, rows, grants), (1, 0, 0));
+    });
+}

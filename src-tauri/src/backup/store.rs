@@ -23,7 +23,8 @@ const LEGACY_MIGRATION_VERSION: i64 = 4;
 const QUEUE_MIGRATION_VERSION: i64 = 5;
 const SCHEDULE_MIGRATION_VERSION: i64 = 6;
 const SUB_ID_MIGRATION_VERSION: i64 = 7;
-const CURRENT_MIGRATION_VERSION: i64 = 8;
+const BROADCAST_MIGRATION_VERSION: i64 = 8;
+const CURRENT_MIGRATION_VERSION: i64 = 9;
 const MAX_BACKUP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 const RESTORE_V4_JOBS_SQL: &str = r#"
@@ -55,6 +56,7 @@ pub enum BackupError {
     InvalidBackupId,
     InvalidDatabase,
     InvalidRetention,
+    ShopeeReportCredentialsPresent,
     Export,
     Database(sqlx::Error),
     Io(io::Error),
@@ -66,6 +68,9 @@ impl fmt::Display for BackupError {
             Self::InvalidBackupId => formatter.write_str("backup identifier is invalid"),
             Self::InvalidDatabase => formatter.write_str("backup database failed validation"),
             Self::InvalidRetention => formatter.write_str("retention policy is invalid"),
+            Self::ShopeeReportCredentialsPresent => {
+                formatter.write_str("revoke Shopee report credentials before restoring")
+            }
             Self::Export => formatter.write_str("activity export could not be completed"),
             Self::Database(_) => formatter.write_str("backup database operation failed"),
             Self::Io(_) => formatter.write_str("backup file operation failed"),
@@ -109,7 +114,8 @@ pub async fn create_backup(
     let directory = backup_directory(app_data_dir)?;
     let id = Uuid::new_v4().to_string();
     let path = directory.join(backup_file_name(&id));
-    let path_for_sql = path.to_string_lossy().into_owned();
+    let staging = directory.join(format!(".{id}.pending"));
+    let path_for_sql = staging.to_string_lossy().into_owned();
 
     let result = async {
         // VACUUM INTO is SQLite's online snapshot operation; copying the live .db file would
@@ -118,15 +124,17 @@ pub async fn create_backup(
             .bind(path_for_sql)
             .execute(pool)
             .await?;
-        set_private_file_permissions(&path)?;
-        sanitize_snapshot(&path).await?;
-        validate_backup_database(&path).await?;
-        backup_artifact(&path, &id)
+        set_private_file_permissions(&staging)?;
+        sanitize_snapshot(&staging).await?;
+        validate_backup_database(&staging).await?;
+        let artifact = backup_artifact(&staging, &id)?;
+        fs::rename(&staging, &path)?;
+        Ok(artifact)
     }
     .await;
 
     if result.is_err() {
-        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&staging);
     }
     result
 }
@@ -199,8 +207,15 @@ async fn restore_from_validated_path(
 }
 
 async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, BackupError> {
-    let mut transaction = connection.begin().await?;
+    let mut transaction = connection.begin_with("BEGIN IMMEDIATE").await?;
     let result = async {
+        let has_shopee_credentials: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM shopee_report_grants)")
+                .fetch_one(&mut *transaction)
+                .await?;
+        if has_shopee_credentials {
+            return Err(BackupError::ShopeeReportCredentialsPresent);
+        }
         sqlx::query("PRAGMA defer_foreign_keys = ON")
             .execute(&mut *transaction)
             .await?;
@@ -215,6 +230,7 @@ async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, B
         .await?;
 
         for sql in [
+            "DELETE FROM shopee_report_rows",
             "DELETE FROM jobs",
             "DELETE FROM deals",
             "DELETE FROM source_messages",
@@ -296,12 +312,24 @@ async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, B
             )
             .execute(&mut *transaction)
             .await?;
-        } else if source_migration_version == CURRENT_MIGRATION_VERSION {
+        } else if source_migration_version >= BROADCAST_MIGRATION_VERSION {
             sqlx::query("INSERT INTO jobs SELECT * FROM restore_source.jobs")
                 .execute(&mut *transaction)
                 .await?;
         } else {
             return Err(BackupError::InvalidDatabase);
+        }
+
+        if source_migration_version == CURRENT_MIGRATION_VERSION {
+            sqlx::query(
+                "INSERT INTO shopee_report_rows (
+                    profile_id,affiliate_id,report_source,conversion_id,purchase_time,net_commission,imported_at,range_from,range_to,validation_id
+                 )
+                 SELECT profile_id,affiliate_id,report_source,conversion_id,purchase_time,net_commission,imported_at,range_from,range_to,validation_id
+                 FROM restore_source.shopee_report_rows",
+            )
+            .execute(&mut *transaction)
+            .await?;
         }
 
         let violation = sqlx::query("PRAGMA foreign_key_check")
@@ -333,21 +361,32 @@ async fn sanitize_snapshot(path: &Path) -> Result<(), BackupError> {
         .busy_timeout(Duration::from_secs(5));
     let mut connection = SqliteConnection::connect_with(&options).await?;
     let result = async {
+        // Publish only a sanitized snapshot, and erase values from freed pages before renaming.
+        sqlx::query("PRAGMA secure_delete=ON").execute(&mut connection).await?;
+        let mut transaction = connection.begin().await?;
+        let has_report_grants: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='shopee_report_grants')",
+        ).fetch_one(&mut *transaction).await?;
+        if has_report_grants {
+            sqlx::query("DELETE FROM shopee_report_grants").execute(&mut *transaction).await?;
+        }
         sqlx::query(
             "UPDATE accounts SET status='DISCONNECTED', secret_ref=NULL, last_heartbeat=NULL, last_error=NULL",
         )
-        .execute(&mut connection)
+        .execute(&mut *transaction)
         .await?;
         sqlx::query("DELETE FROM health_store")
-            .execute(&mut connection)
+            .execute(&mut *transaction)
             .await?;
         sqlx::query(
             "DELETE FROM app_settings WHERE lower(key) LIKE '%secret%' OR lower(key) LIKE '%token%' \
              OR lower(key) LIKE '%cookie%' OR lower(key) LIKE '%password%' OR lower(key) LIKE '%credential%' \
              OR lower(key) LIKE '%authorization%' OR lower(key) LIKE '%qr%'",
         )
-        .execute(&mut connection)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
+        sqlx::query("VACUUM").execute(&mut connection).await?;
         Ok::<(), BackupError>(())
     }
     .await;
@@ -393,6 +432,7 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
             && migration_version != QUEUE_MIGRATION_VERSION
             && migration_version != SCHEDULE_MIGRATION_VERSION
             && migration_version != SUB_ID_MIGRATION_VERSION
+            && migration_version != BROADCAST_MIGRATION_VERSION
             && migration_version != CURRENT_MIGRATION_VERSION
         {
             return Err(BackupError::InvalidDatabase);
@@ -441,7 +481,7 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
                 return Err(BackupError::InvalidDatabase);
             }
         }
-        if migration_version == CURRENT_MIGRATION_VERSION {
+        if migration_version >= BROADCAST_MIGRATION_VERSION {
             let broadcast_columns: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM pragma_table_info('jobs') WHERE name IN ('broadcast_id','broadcast_permission_id')",
             )
@@ -449,6 +489,18 @@ async fn validate_backup_database(path: &Path) -> Result<(), BackupError> {
             .await
             .map_err(|_| BackupError::InvalidDatabase)?;
             if broadcast_columns != 2 {
+                return Err(BackupError::InvalidDatabase);
+            }
+        }
+        if migration_version == CURRENT_MIGRATION_VERSION {
+            let report_tables: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table'
+                 AND name IN ('shopee_report_grants','shopee_report_rows')",
+            )
+            .fetch_one(&mut connection)
+            .await
+            .map_err(|_| BackupError::InvalidDatabase)?;
+            if report_tables != 2 {
                 return Err(BackupError::InvalidDatabase);
             }
         }

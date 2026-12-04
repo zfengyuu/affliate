@@ -7,7 +7,12 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createIsoUtcTimestamp,
+  type AffiliateProfile,
+  type ShopeeApiReportStatus,
+} from "@bonbon/contracts";
 
 import { tauriClient } from "@/lib/tauri-client";
 
@@ -27,6 +32,28 @@ function applyRange(from: string, to: string) {
   });
   fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
 }
+
+const profile: AffiliateProfile = {
+  id: "profile-a",
+  name: "Hồ sơ đối soát",
+  marketplace: "SHOPEE",
+  affiliate_id: "9001",
+  default_sub_id: "default",
+  converter_mode: "DRAFT_AN_REDIR",
+  enabled: true,
+  is_default: true,
+  created_at: createIsoUtcTimestamp(new Date("2026-12-01T00:00:00Z")),
+};
+
+beforeEach(() => {
+  vi.spyOn(tauriClient, "listAffiliateProfiles").mockResolvedValue({
+    items: [],
+    total: 0,
+    offset: 0,
+    limit: 200,
+    has_more: false,
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -189,6 +216,136 @@ describe("AnalyticsPage", () => {
       '"doi-soat.csv","2026-12-02","campaign-1","clicks",17',
     );
     expect(exported).not.toContain("outside-range");
+  });
+
+  it("keeps grant, manual sync and revocation desktop-only and separate from the CSV report", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    vi.mocked(tauriClient.listAffiliateProfiles).mockResolvedValue({
+      items: [profile],
+      total: 1,
+      offset: 0,
+      limit: 200,
+      has_more: false,
+    });
+    vi.spyOn(tauriClient, "getLocalActivitySummary").mockResolvedValue({
+      approved: 0,
+      sent: 0,
+      simulated: 0,
+      failed: 0,
+      unknown: 0,
+    });
+    let grant: ShopeeApiReportStatus["grant"] = "OFF";
+    let rows: ShopeeApiReportStatus["rows"] = [];
+    const timestamp = createIsoUtcTimestamp(new Date("2026-12-02T02:00:00Z"));
+    vi.spyOn(tauriClient, "shopeeReportStatus").mockImplementation(
+      async () => ({
+        grant,
+        rows,
+        has_more: false,
+      }),
+    );
+    const save = vi
+      .spyOn(tauriClient, "grantShopeeReport")
+      .mockImplementation(async () => {
+        grant = "ACTIVE";
+        return { success: true };
+      });
+    const revoke = vi
+      .spyOn(tauriClient, "revokeShopeeReport")
+      .mockImplementation(async () => {
+        grant = "OFF";
+        return { success: true };
+      });
+    const sync = vi
+      .spyOn(tauriClient, "syncShopeeReport")
+      .mockImplementation(async () => {
+        rows = [
+          {
+            source: "CONVERSION",
+            affiliate_id: "9001",
+            conversion_id: "9223372036854775807",
+            purchase_at: timestamp,
+            net_commission: "9007199254740993.125000000001",
+            imported_at: timestamp,
+            range_from: createIsoUtcTimestamp(new Date("2026-12-01T17:00:00Z")),
+            range_to: createIsoUtcTimestamp(new Date("2026-12-02T17:00:00Z")),
+            validation_id: null,
+          },
+        ];
+        return { received: 1, changed: 1 };
+      });
+    render(<AnalyticsPage />);
+    applyRange("2026-12-02", "2026-12-02");
+    const api = within(
+      screen.getByRole("region", { name: "Báo cáo qua API Shopee" }),
+    );
+    const grantButton = await api.findByRole<HTMLButtonElement>("button", {
+      name: "Cấp quyền đọc báo cáo",
+    });
+    expect(grantButton.disabled).toBe(true);
+    expect(
+      api.queryByRole("button", { name: "Đồng bộ báo cáo Shopee" }),
+    ).toBeNull();
+    const secret = api.getByLabelText<HTMLInputElement>("Shopee App Secret");
+    expect(secret.type).toBe("password");
+    await user.type(api.getByLabelText("Shopee App ID"), "123");
+    await user.type(secret, "synthetic-fixture");
+    await user.click(api.getByRole("checkbox"));
+    await user.click(grantButton);
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      profile_id: "profile-a",
+      app_id: "123",
+      app_secret: "synthetic-fixture",
+      consent: true,
+    });
+    expect(secret.value).toBe("");
+    const syncButton = await api.findByRole("button", {
+      name: "Đồng bộ báo cáo Shopee",
+    });
+    expect(sync).not.toHaveBeenCalled();
+    await user.click(syncButton);
+    expect(sync).toHaveBeenCalledExactlyOnceWith({
+      profile_id: "profile-a",
+      source: "CONVERSION",
+      from: "2026-12-01T17:00:00.000Z",
+      to: "2026-12-02T17:00:00.000Z",
+    });
+    expect(
+      await api.findByText("9.007.199.254.740.993,125000000001"),
+    ).toBeTruthy();
+    expect(api.getByText(/Nhập lúc/u)).toBeTruthy();
+    expect(api.getByText(/Affiliate ID của hồ sơ 9001/u)).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("region", { name: "Đối soát Shopee" }),
+      ).getAllByText("Chưa có dữ liệu"),
+    ).toHaveLength(3);
+
+    applyRange("2026-01-01", "2026-12-02");
+    expect(api.getByText(/Chọn khoảng tối đa 90 ngày/u)).toBeTruthy();
+    expect(
+      api.queryByRole("button", { name: "Đồng bộ báo cáo Shopee" }),
+    ).toBeNull();
+    await user.click(
+      await api.findByRole("button", { name: "Thu hồi quyền Shopee" }),
+    );
+    expect(revoke).toHaveBeenCalledExactlyOnceWith({ profile_id: "profile-a" });
+    expect(
+      (await api.findByLabelText<HTMLInputElement>("Shopee App Secret")).value,
+    ).toBe("");
+  });
+
+  it("makes no report or profile IPC calls in an ordinary browser", () => {
+    const sync = vi.spyOn(tauriClient, "syncShopeeReport");
+    render(<AnalyticsPage />);
+    const api = within(
+      screen.getByRole("region", { name: "Báo cáo qua API Shopee" }),
+    );
+    expect(api.getByText(/Mở ứng dụng desktop/u)).toBeTruthy();
+    expect(api.queryByLabelText("Shopee App Secret")).toBeNull();
+    expect(tauriClient.listAffiliateProfiles).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
   });
 
   it("has labelled controls and passes the page accessibility smoke check", async () => {

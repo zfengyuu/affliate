@@ -60,19 +60,20 @@ fn migrations_fresh_database_applies_schema_and_sqlite_pragmas() {
         let table_count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN \
              ('accounts', 'affiliate_profiles', 'app_settings', 'group_permissions', \
-             'source_messages', 'routes', 'deals', 'jobs', 'activity_events')",
+             'source_messages', 'routes', 'deals', 'jobs', 'activity_events', \
+             'shopee_report_grants', 'shopee_report_rows')",
         )
         .fetch_one(&pool)
         .await
-        .expect("count tables in initial schema");
-        assert_eq!(table_count, 9);
+        .expect("count core and Shopee report tables");
+        assert_eq!(table_count, 11);
 
         let migration_version: i64 =
             sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations WHERE success = 1")
                 .fetch_one(&pool)
                 .await
                 .expect("read applied SQLx migration version");
-        assert_eq!(migration_version, 8);
+        assert_eq!(migration_version, 9);
 
         let sub_id_columns: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM pragma_table_info('deals') WHERE name = 'sub_id'",
@@ -219,7 +220,7 @@ fn migrations_existing_database_preserves_data_and_applies_schema() {
                 .fetch_one(&pool)
                 .await
                 .expect("count applied migrations");
-        assert_eq!(migration_count, 8);
+        assert_eq!(migration_count, 9);
         pool.close().await;
     });
 }
@@ -229,7 +230,7 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
     let temporary = TemporaryDatabaseDirectory::new();
 
     tauri::async_runtime::block_on(async {
-        for expected_migration_count in [8_i64, 8_i64] {
+        for _ in 0..2 {
             let pool = open_database_at(temporary.path())
                 .await
                 .expect("open database and apply only pending migrations");
@@ -238,7 +239,7 @@ fn migrations_database_can_open_and_close_twice_without_reapplying() {
                     .fetch_one(&pool)
                     .await
                     .expect("count successful migrations");
-            assert_eq!(migration_count, expected_migration_count);
+            assert_eq!(migration_count, 9);
             pool.close().await;
         }
     });

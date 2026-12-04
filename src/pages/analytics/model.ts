@@ -76,19 +76,37 @@ function inRange(day: string, range: DateRange) {
   return day >= range.from && day <= range.to;
 }
 
+export function reportUtcRange(range: DateRange) {
+  // Both controls represent local dates. The next midnight is exclusive.
+  const from = new Date(`${range.from}T00:00:00+07:00`);
+  const end = new Date(`${range.to}T00:00:00+07:00`);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { from: createIsoUtcTimestamp(from), to: createIsoUtcTimestamp(end) };
+}
+
+export function isShopeeApiRange(range: DateRange) {
+  const { from, to } = reportUtcRange(range);
+  const start = Date.parse(from);
+  return start > 0 && Date.parse(to) - start <= 90 * 86_400_000;
+}
+
+export function formatShopeeCommission(amount: string) {
+  const [whole, fraction] = amount.split(".");
+  const sign = whole.startsWith("-") ? "-" : "";
+  const digits = whole
+    .replace(/^-/, "")
+    .replace(/\B(?=(?:[0-9]{3})+(?![0-9]))/gu, ".");
+  return `${sign}${digits}${fraction ? `,${fraction}` : ""}`;
+}
+
 export async function loadLocalMetrics(
   range: DateRange,
   signal: AbortSignal,
 ): Promise<LocalMetrics> {
   signal.throwIfAborted();
-  // Both controls represent local dates. The next midnight is exclusive.
-  const from = new Date(`${range.from}T00:00:00+07:00`);
-  const end = new Date(`${range.to}T00:00:00+07:00`);
-  end.setUTCDate(end.getUTCDate() + 1);
-  const summary = await tauriClient.getLocalActivitySummary({
-    from: createIsoUtcTimestamp(from),
-    to: createIsoUtcTimestamp(end),
-  });
+  const summary = await tauriClient.getLocalActivitySummary(
+    reportUtcRange(range),
+  );
   signal.throwIfAborted();
   return summary;
 }

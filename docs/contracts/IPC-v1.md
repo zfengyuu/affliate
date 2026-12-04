@@ -424,3 +424,18 @@ Sidecar phát `GROUP_UPSERTED`, `GROUP_REMOVED` và `MESSAGE` với ID ổn đ�
 ### Lịch gửi theo route và Broadcast thủ công
 
 Worker kiểm tra thời điểm UTC đã lưu ngay trước khi chuyển yêu cầu gửi. Job theo route áp dụng giờ yên lặng của route theo múi giờ IANA đã lưu. Job theo route chưa đặt lịch dùng múi giờ mặc định `Asia/Ho_Chi_Minh`. Broadcast thủ công áp dụng thời điểm UTC đã lưu, quyền của từng nhóm đích và giới hạn gửi chung. Giờ yên lặng theo route chỉ áp dụng cho job có route.
+
+### Báo cáo Shopee Affiliate
+
+| Lệnh | Yêu cầu | Kết quả |
+| --- | --- | --- |
+| `shopee_report_status` | `profile_id`, `from`, `to`, `page` (bắt đầu từ 0) | `grant` là `OFF`, `ACTIVE` hoặc `REVOCATION_REQUIRED`, tối đa 25 dòng và `has_more` |
+| `grant_shopee_report` | `profile_id`, `app_id`, `app_secret`, `consent: true` | `{ success: true }`. Thông tin xác thực chỉ được ghi vào kho khóa hệ điều hành |
+| `revoke_shopee_report` | `profile_id` | `{ success: true }`. Tắt quyền trước khi xóa mục kho khóa. Có thể thử lại sau lỗi |
+| `sync_shopee_report` | `profile_id`, `from`, `to`, `source` là `CONVERSION` hoặc `VALIDATED`. Cần `validation_id` dạng chuỗi cho `VALIDATED` | `{ received, changed }`, hoặc `null` khi người dùng hủy hộp thoại xác nhận native |
+
+Khoảng `[from,to)` là UTC, độ chính xác đến giây và tối đa 90 ngày. Giao diện quy đổi từ nửa đêm theo `Asia/Ho_Chi_Minh`. Dòng báo cáo gồm `source`, `affiliate_id`, `conversion_id`, `purchase_at`, `net_commission` dưới dạng chuỗi thập phân, `imported_at`, `range_from`, `range_to` và `validation_id` nếu có. Số hoa hồng chuyển đổi và số đã xác thực được hiển thị theo từng nguồn. Báo cáo API và CSV tách riêng và không suy diễn lượt nhấp hoặc đơn hàng từ hai truy vấn này.
+
+Chỉ ứng dụng desktop có quyền gọi lệnh. Người dùng phải xác nhận trong hộp thoại của hệ điều hành mỗi lần đồng bộ. Rust gửi yêu cầu đến HTTPS cố định của Shopee Việt Nam theo [hợp đồng tạo yêu cầu của Explorer](https://open-api.affiliate.shopee.vn/explorer/v2). Mỗi lần áp dụng tối đa 50 trang, 50 bản ghi mỗi trang, ít nhất một giây giữa các yêu cầu, 10 giây và 128 KiB mỗi phản hồi, 90 giây mỗi lượt thu thập. Gặp lỗi hoặc hết hạn con trỏ thì giữ dữ liệu trước đó. Các trang hợp lệ được nhập trong một giao dịch, với khóa hồ sơ, nguồn báo cáo và mã chuyển đổi. Đồng bộ lại cùng dữ liệu không đổi thời điểm nhập.
+
+Bản sao lưu giữ dữ liệu và nguồn của báo cáo, đồng thời loại bỏ mục cấp quyền và tham chiếu kho khóa. Sau khi khôi phục cần cấp lại quyền một cách rõ ràng. Thu hồi mục kho khóa trên máy đích trước khi khôi phục để bảo toàn khả năng xóa thông tin xác thực. Dữ liệu xác thực không xuất hiện trong DTO trạng thái, các bản xuất CSV hay nhật ký ứng dụng.

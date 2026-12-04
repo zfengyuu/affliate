@@ -5,6 +5,8 @@ import { tauriClient } from "@/lib/tauri-client";
 import {
   defaultRange,
   exportAnalytics,
+  formatShopeeCommission,
+  isShopeeApiRange,
   loadLocalMetrics,
   parseShopeeCsv,
   SHOPEE_CSV_HEADER,
@@ -140,4 +142,15 @@ describe("local activity", () => {
       },
     );
   });
+});
+
+it("formats API commissions without converting decimals or large integers to Number", () => {
+  expect(formatShopeeCommission("-9007199254740993.000000000001")).toBe(
+    "-9.007.199.254.740.993,000000000001",
+  );
+  expect(formatShopeeCommission("0")).toBe("0");
+  expect(isShopeeApiRange({ from: "2026-01-01", to: "2026-03-31" })).toBe(true);
+  expect(isShopeeApiRange({ from: "2026-01-01", to: "2026-04-01" })).toBe(
+    false,
+  );
 });
