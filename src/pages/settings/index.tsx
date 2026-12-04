@@ -7,6 +7,8 @@ import {
 } from "react";
 import {
   AffiliateConverterMode,
+  MARKETPLACE_CAPABILITIES,
+  MARKETPLACE_SUPPORT_LABELS,
   createIsoUtcTimestamp,
   type AffiliateProfile,
   type AppStatusDto,
@@ -1103,13 +1105,50 @@ export function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Hồ sơ tiếp thị Shopee</CardTitle>
+          <CardTitle>Hồ sơ tiếp thị</CardTitle>
           <CardDescription>
-            Chỉ lưu Affiliate ID và Sub ID công khai để tạo bản nháp. Ứng dụng
-            không hiển thị, sao chép hoặc xuất thông tin xác thực.
+            Hồ sơ Shopee chỉ lưu Affiliate ID và Sub ID công khai để tạo bản
+            nháp. Ứng dụng không hiển thị, sao chép hoặc xuất thông tin xác
+            thực.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          <div className="space-y-2">
+            <h2 id="marketplace-support-label" className="text-sm font-medium">
+              Sàn tiếp thị
+            </h2>
+            <ul
+              role="list"
+              aria-labelledby="marketplace-support-label"
+              className="grid gap-2 sm:grid-cols-2"
+            >
+              {Object.entries(MARKETPLACE_CAPABILITIES).map(
+                ([id, capability]) => (
+                  <li
+                    key={id}
+                    className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border px-3 py-2"
+                  >
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">
+                        {capability.display_name}
+                      </p>
+                      {capability.draft_affiliate_links && (
+                        <p className="text-xs text-muted-foreground">
+                          Link nháp · Chưa xác minh
+                        </p>
+                      )}
+                    </div>
+                    <Badge
+                      variant={capability.enabled ? "secondary" : "outline"}
+                    >
+                      {MARKETPLACE_SUPPORT_LABELS[capability.status].label_vi}
+                    </Badge>
+                  </li>
+                ),
+              )}
+            </ul>
+          </div>
+
           <form
             className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2"
             onSubmit={(event) => void saveProfile(event)}

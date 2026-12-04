@@ -182,6 +182,32 @@ describe("SettingsPage", () => {
     });
   });
 
+  it("distinguishes Shopee draft support from planned marketplaces", async () => {
+    renderSettings();
+    await screen.findByText("Main profile");
+
+    const marketplaces = within(
+      screen.getByRole("list", { name: "Sàn tiếp thị" }),
+    );
+    const [shopee, ...planned] = marketplaces.getAllByRole("listitem");
+    expect(within(shopee).getByText("Shopee")).toBeTruthy();
+    expect(within(shopee).getByText("Được hỗ trợ")).toBeTruthy();
+    expect(within(shopee).getByText("Link nháp · Chưa xác minh")).toBeTruthy();
+    expect(planned).toHaveLength(3);
+    for (const [index, name] of [
+      "TikTok Shop",
+      "Lazada",
+      "Bách Hóa Xanh",
+    ].entries()) {
+      const row = within(planned[index]);
+      expect(row.getByText(name)).toBeTruthy();
+      expect(row.getByText("Dự kiến")).toBeTruthy();
+      expect(row.queryByRole("button")).toBeNull();
+      expect(row.queryByRole("link")).toBeNull();
+    }
+    expect(marketplaces.queryByText(/hoa hồng/i)).toBeNull();
+  });
+
   it("creates a local backup and adds it to the visible list", async () => {
     const user = userEvent.setup();
     renderSettings();

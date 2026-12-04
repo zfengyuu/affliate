@@ -24,6 +24,9 @@ export * from './sidecar.ts';
 // Affiliate core types
 export * from './affiliate.ts';
 
+// Marketplace capabilities
+export * from './marketplaces.ts';
+
 // Channel adapter types
 export * from './channels.ts';
 
