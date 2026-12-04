@@ -290,6 +290,7 @@ Mọi invoke từ React UI tuân thủ cú pháp `invoke<T>(TAURI_COMMANDS.<NAME
 | `reconcile_job` | `{ id, action: 'CONFIRM_SENT'\|'RETRY_DISPATCH'\|'MARK_FAILED', external_message_id? }` | `Job` | Đối soát thủ công cho job rơi vào trạng thái `UNKNOWN_RESULT`. |
 | `cancel_job` | `{ id: string }` | `Job` | Hủy một job đang chờ gửi (`QUEUED`). |
 | `list_activity` | `PaginationQuery & { severity? }` | `PaginatedResponse<ActivityEvent>` | Lấy danh sách nhật ký kiểm toán hệ thống. |
+| `get_local_activity_summary` | `{ from: IsoUtcTimestamp, to: IsoUtcTimestamp }` | `{ approved, sent, simulated, failed, unknown }` | Đếm các lượt chuyển trạng thái hàng đợi từ một lần đọc SQLite trong khoảng UTC bao gồm `from` và không bao gồm `to`. Duyệt broadcast được tính. Gửi mô phỏng có bộ đếm riêng. |
 | `export_activity` | `{ from, to }` | `{ csv_path, row_count }` | Xuất file CSV nhật ký kiểm toán an toàn (đã redact). |
 | `purge_data` | `{ target: 'EXPIRED'\|'ALL_MESSAGES'\|'ALL_HISTORY', older_than_days? }` | `{ rows_deleted, vacuum_completed }` | Thực hiện xóa dữ liệu tức thì (Instant Purge) và thu dọn đĩa. |
 

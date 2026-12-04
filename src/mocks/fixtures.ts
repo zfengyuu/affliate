@@ -129,6 +129,7 @@ export const mockPageData = {
   "/routes": { kind: "routes", routes: [sampleRoute] },
   "/queue": { kind: "queue", jobs: [sampleJob] },
   "/history": { kind: "history", events: [sampleEvent] },
+  "/analytics": { kind: "analytics" },
   "/settings": {
     kind: "settings",
     theme: "system",

@@ -32,6 +32,40 @@ describe("typed Tauri client", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it("requests the full local activity summary and validates all source counters", async () => {
+    const counts = {
+      approved: 2,
+      sent: 1,
+      simulated: 1,
+      failed: 0,
+      unknown: 0,
+    };
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce(counts)
+      .mockResolvedValueOnce({ ...counts, simulated: -1 });
+    const client = createTauriClient(invoke, () => true);
+    const request = {
+      from: createIsoUtcTimestamp(new Date("2026-12-01T17:00:00Z")),
+      to: createIsoUtcTimestamp(new Date("2026-12-02T17:00:00Z")),
+    };
+    await expect(client.getLocalActivitySummary(request)).resolves.toEqual(
+      counts,
+    );
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY,
+      { request },
+    );
+    await expect(client.getLocalActivitySummary(request)).rejects.toThrow();
+    await expect(
+      client.getLocalActivitySummary({
+        ...request,
+        to: "not a date" as typeof request.to,
+      }),
+    ).rejects.toThrow();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects invalid history filters and reversed ranges before IPC", async () => {
     const invoke = vi.fn();
     const client = createTauriClient(invoke, () => true);

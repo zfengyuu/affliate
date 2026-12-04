@@ -46,6 +46,7 @@ describe("mock-backed placeholder screens", () => {
         item.path !== "/queue" &&
         item.path !== "/dashboard" &&
         item.path !== "/history" &&
+        item.path !== "/analytics" &&
         item.path !== "/onboarding" &&
         item.path !== "/broadcast",
     )) {

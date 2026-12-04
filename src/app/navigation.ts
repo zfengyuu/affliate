@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  ChartNoAxesColumnIncreasing,
   Cable,
   History,
   House,
@@ -79,6 +80,13 @@ export const appPages = [
     icon: History,
   },
   {
+    path: "/analytics",
+    label: "Báo cáo",
+    title: "Báo cáo",
+    description: "Đối soát kết quả gửi cục bộ và số liệu từ báo cáo Shopee.",
+    icon: ChartNoAxesColumnIncreasing,
+  },
+  {
     path: "/settings",
     label: "Cài đặt",
     title: "Cài đặt",
@@ -108,7 +116,14 @@ export const navigationGroups = [
   { label: "Không gian", paths: ["/dashboard"] },
   {
     label: "Vận hành",
-    paths: ["/connections", "/groups", "/routes", "/queue", "/history"],
+    paths: [
+      "/connections",
+      "/groups",
+      "/routes",
+      "/queue",
+      "/history",
+      "/analytics",
+    ],
   },
   {
     label: "Công cụ",

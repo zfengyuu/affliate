@@ -20,6 +20,7 @@ import { DashboardPage } from "@/pages/dashboard";
 import { HistoryPage } from "@/pages/history";
 import { OnboardingPage } from "@/pages/onboarding";
 import { BroadcastPage } from "@/pages/broadcast";
+import { AnalyticsPage } from "@/pages/analytics";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -37,6 +38,8 @@ export const appRoutes: RouteObject[] = [
             <DashboardPage />
           ) : page.path === "/history" ? (
             <HistoryPage />
+          ) : page.path === "/analytics" ? (
+            <AnalyticsPage />
           ) : page.path === "/settings" ? (
             <SettingsPage />
           ) : page.path === "/converter" ? (

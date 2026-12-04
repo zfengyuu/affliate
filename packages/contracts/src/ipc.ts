@@ -75,6 +75,7 @@ export const TAURI_COMMANDS = {
   RECONCILE_JOB: "reconcile_job",
   CANCEL_JOB: "cancel_job",
   LIST_ACTIVITY: "list_activity",
+  GET_LOCAL_ACTIVITY_SUMMARY: "get_local_activity_summary",
   EXPORT_ACTIVITY: "export_activity",
   PURGE_DATA: "purge_data",
   BACKUP_DATABASE: "backup_database",
@@ -275,6 +276,16 @@ export interface IpcCommandSchema {
   [TAURI_COMMANDS.LIST_ACTIVITY]: {
     request: PaginationQuery & { severity?: LogSeverity };
     response: PaginatedResponse<ActivityEvent>;
+  };
+  [TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY]: {
+    request: { from: IsoUtcTimestamp; to: IsoUtcTimestamp };
+    response: {
+      approved: number;
+      sent: number;
+      simulated: number;
+      failed: number;
+      unknown: number;
+    };
   };
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: {
     request: HistoryFilters & {

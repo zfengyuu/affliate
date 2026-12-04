@@ -83,11 +83,26 @@ describe("P01-T04 app shell", () => {
     ).toBeTruthy();
   });
 
-  it("renders and navigates all 11 declared P0/P1 pages from the sidebar", async () => {
+  it("opens the real analytics page from the sidebar in a browser", async () => {
+    vi.stubEnv("DEV", false);
+    try {
+      const user = userEvent.setup();
+      const { router } = renderApp();
+      await user.click(screen.getByRole("link", { name: "Báo cáo" }));
+      expect(await screen.findByTestId("analytics-page")).toBeTruthy();
+      expect(router.state.location.pathname).toBe("/analytics");
+      expect(screen.getByLabelText("Nhập báo cáo Shopee CSV")).toBeTruthy();
+      expect(screen.getByText("Cần ứng dụng desktop")).toBeTruthy();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("renders and navigates all 12 declared pages from the sidebar", async () => {
     const user = userEvent.setup();
     const { router } = renderApp("/onboarding");
 
-    expect(appPages).toHaveLength(11);
+    expect(appPages).toHaveLength(12);
 
     for (const page of appPages) {
       await user.click(screen.getByRole("link", { name: page.label }));

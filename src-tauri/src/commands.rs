@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::{
     channels::{ConnectionSnapshot, ConnectionState},
-    db::audit::{AuditError, AuditStore, HistoryFilters, HistoryQuery},
+    db::audit::{AuditError, AuditQuery, AuditStore, HistoryFilters, HistoryQuery},
     db::repositories::{
         AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
         AffiliateProfileListFilter, AffiliateProfileRepository, ChannelType, GroupListFilter,
@@ -2318,6 +2318,82 @@ pub async fn list_activity(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct LocalActivitySummaryRequest {
+    from: String,
+    to: String,
+}
+
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
+pub struct LocalActivitySummary {
+    approved: i64,
+    sent: i64,
+    simulated: i64,
+    failed: i64,
+    unknown: i64,
+}
+
+async fn read_local_activity_summary(
+    db: &SqlitePool,
+    request: LocalActivitySummaryRequest,
+) -> IpcResult<LocalActivitySummary> {
+    let invalid_range = || AppError::validation("Khoảng giờ UTC của báo cáo không hợp lệ.");
+    // AuditQuery normalizes the bounds to the precision used by AuditStore.
+    let range = AuditQuery::new(None, None, Some(request.from), Some(request.to), None, None)
+        .map_err(|_| invalid_range())?;
+    if range.from >= range.to {
+        return Err(invalid_range());
+    }
+
+    // All counters share the SQLite snapshot of this statement, including during a restore.
+    sqlx::query_as::<_, LocalActivitySummary>(
+        "WITH transitions AS (
+           SELECT cause,
+                  CASE WHEN json_valid(details) THEN json_extract(details, '$.outcome') END AS prior,
+                  CASE WHEN json_valid(details) THEN json_extract(details, '$.status') END AS status
+           FROM activity_events
+           WHERE component = 'QUEUE' AND event_type = 'JOB_STATUS_TRANSITION'
+             AND created_at >= ? AND created_at < ?
+         )
+         SELECT count(*) FILTER (
+                    WHERE prior = 'PENDING_REVIEW'
+                      AND ((status = 'APPROVED' AND cause = 'review_approved')
+                        OR (status = 'QUEUED' AND cause = 'broadcast_approved'))
+                ) AS approved,
+                count(*) FILTER (
+                    WHERE status = 'SENT'
+                      AND ((prior = 'SENDING' AND cause = 'provider_acknowledged')
+                        OR (prior = 'UNKNOWN' AND cause = 'operator_confirmed_sent'))
+                ) AS sent,
+                count(*) FILTER (
+                    WHERE prior = 'QUEUED' AND status = 'SENT' AND cause = 'mock_send_completed'
+                ) AS simulated,
+                count(*) FILTER (
+                    WHERE status = 'FAILED'
+                      AND ((prior = 'SENDING' AND cause = 'provider_confirmed_failure')
+                        OR (prior = 'UNKNOWN' AND cause = 'operator_confirmed_not_sent'))
+                ) AS failed,
+                count(*) FILTER (
+                    WHERE prior = 'SENDING' AND status = 'UNKNOWN'
+                      AND cause IN ('lease_expired', 'send_outcome_unknown')
+                ) AS unknown
+         FROM transitions",
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_one(db)
+    .await
+    .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể tổng hợp nhật ký.", false))
+}
+
+#[tauri::command]
+pub async fn get_local_activity_summary(
+    request: LocalActivitySummaryRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<LocalActivitySummary> {
+    read_local_activity_summary(&db, request).await
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExportActivityRequest {
     kind: Option<String>,
     from: Option<String>,
@@ -2783,6 +2859,153 @@ mod tests {
             tauri::async_runtime::block_on(self.pool.close());
             fs::remove_dir_all(&self.path).expect("remove only the unique IPC test database");
         }
+    }
+
+    fn local_activity_range() -> LocalActivitySummaryRequest {
+        LocalActivitySummaryRequest {
+            from: "2026-12-01T17:00:00Z".to_owned(),
+            to: "2026-12-02T17:00:00+00:00".to_owned(),
+        }
+    }
+
+    #[test]
+    fn local_activity_summary_counts_only_persisted_queue_provenance_in_range() {
+        let db = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let events = [
+                ("PENDING_REVIEW", "QUEUED", "broadcast_approved"),
+                ("PENDING_REVIEW", "APPROVED", "review_approved"),
+                ("APPROVED", "QUEUED", "approved_for_queue"),
+                ("QUEUED", "SENT", "mock_send_completed"),
+                ("SENDING", "SENT", "provider_acknowledged"),
+                ("UNKNOWN", "SENT", "operator_confirmed_sent"),
+                ("SENDING", "FAILED", "provider_confirmed_failure"),
+                ("UNKNOWN", "FAILED", "operator_confirmed_not_sent"),
+                ("SENDING", "UNKNOWN", "lease_expired"),
+                ("SENDING", "UNKNOWN", "send_outcome_unknown"),
+                ("SENDING", "SENT", "unrecognized_source"),
+            ];
+            for (index, (prior, status, cause)) in events.into_iter().enumerate() {
+                sqlx::query(
+                    "INSERT INTO activity_events(id,severity,component,event_type,message,details,created_at,cause)
+                     VALUES(?,'INFO','QUEUE','JOB_STATUS_TRANSITION','Fixture',?, '2026-12-01T17:00:00.000000000Z',?)",
+                )
+                .bind(format!("transition-{index}"))
+                .bind(json!({"outcome": prior, "status": status}).to_string())
+                .bind(cause)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+            }
+            sqlx::query(
+                r#"INSERT INTO activity_events(id,severity,component,event_type,message,details,created_at,cause)
+                   VALUES
+                     ('before','INFO','QUEUE','JOB_STATUS_TRANSITION','Fixture','{"outcome":"SENDING","status":"SENT"}',
+                       '2026-12-01T16:59:59.999999999Z','provider_acknowledged'),
+                     ('last','INFO','QUEUE','JOB_STATUS_TRANSITION','Fixture','{"outcome":"QUEUED","status":"SENT"}',
+                       '2026-12-02T16:59:59.999999999Z','mock_send_completed'),
+                     ('after','INFO','QUEUE','JOB_STATUS_TRANSITION','Fixture','{"outcome":"SENDING","status":"SENT"}',
+                       '2026-12-02T17:00:00.000000000Z','provider_acknowledged'),
+                     ('http','INFO','QUEUE','HTTP_REQUEST','Fixture','{"outcome":"SENDING","status":"SENT","clicks":72}',
+                       '2026-12-01T17:00:00.000000000Z','provider_acknowledged'),
+                     ('broken','INFO','QUEUE','JOB_STATUS_TRANSITION','Fixture','{broken',
+                       '2026-12-01T17:00:00.000000000Z','provider_acknowledged')"#,
+            )
+            .execute(&db.pool)
+            .await
+            .unwrap();
+
+            let summary = read_local_activity_summary(&db.pool, local_activity_range())
+                .await
+                .unwrap();
+            assert_eq!(
+                summary,
+                LocalActivitySummary {
+                    approved: 2,
+                    sent: 2,
+                    simulated: 2,
+                    failed: 2,
+                    unknown: 2
+                },
+            );
+        });
+    }
+
+    #[test]
+    fn local_activity_summary_does_not_mix_same_size_journals_during_replacement() {
+        let db = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let insert_rows =
+                "WITH RECURSIVE fixture(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM fixture WHERE n < 201)
+                 INSERT INTO activity_events(id,severity,component,event_type,message,details,created_at,cause)
+                 SELECT ? || n,'INFO','QUEUE','JOB_STATUS_TRANSITION','Fixture',?,
+                        '2026-12-01T18:00:00.000000000Z',? FROM fixture";
+            sqlx::query(insert_rows)
+                .bind("before-")
+                .bind(json!({"outcome": "PENDING_REVIEW", "status": "APPROVED"}).to_string())
+                .bind("review_approved")
+                .execute(&db.pool)
+                .await
+                .unwrap();
+
+            let mut replacement = db.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            sqlx::query("DELETE FROM activity_events")
+                .execute(&mut *replacement)
+                .await
+                .unwrap();
+            sqlx::query(insert_rows)
+                .bind("after-")
+                .bind(json!({"outcome": "SENDING", "status": "SENT"}).to_string())
+                .bind("provider_acknowledged")
+                .execute(&mut *replacement)
+                .await
+                .unwrap();
+
+            let during = read_local_activity_summary(&db.pool, local_activity_range())
+                .await
+                .unwrap();
+            assert_eq!((during.approved, during.sent), (201, 0));
+            replacement.commit().await.unwrap();
+
+            let after = read_local_activity_summary(&db.pool, local_activity_range())
+                .await
+                .unwrap();
+            assert_eq!((after.approved, after.sent), (0, 201));
+        });
+    }
+
+    #[test]
+    fn local_activity_summary_requires_a_nonempty_utc_range() {
+        let db = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let empty_db = read_local_activity_summary(&db.pool, local_activity_range())
+                .await
+                .unwrap();
+            assert_eq!(
+                empty_db,
+                LocalActivitySummary {
+                    approved: 0,
+                    sent: 0,
+                    simulated: 0,
+                    failed: 0,
+                    unknown: 0
+                },
+            );
+
+            for to in [
+                "2026-12-01T17:00:00.000000000Z",
+                "2026-12-01T16:59:59.999999999Z",
+                "2026-12-01T17:00:00+07:00",
+                "2026-02-30T17:00:00Z",
+            ] {
+                let mut request = local_activity_range();
+                request.to = to.to_owned();
+                let error = read_local_activity_summary(&db.pool, request)
+                    .await
+                    .unwrap_err();
+                assert_eq!(error.code, "VALIDATION_FAILED");
+            }
+        });
     }
 
     async fn seed_mock_account(pool: &SqlitePool, id: &str) {

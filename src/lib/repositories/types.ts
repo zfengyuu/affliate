@@ -34,6 +34,7 @@ export interface PageDataByPath {
   "/routes": { kind: "routes"; routes: RouteRule[] };
   "/queue": { kind: "queue"; jobs: Job[] };
   "/history": { kind: "history"; events: ActivityEvent[] };
+  "/analytics": { kind: "analytics" };
   "/settings": {
     kind: "settings";
     theme: "system";

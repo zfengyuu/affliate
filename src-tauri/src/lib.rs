@@ -128,6 +128,7 @@ pub fn run() {
             commands::reconcile_job,
             commands::cancel_job,
             commands::list_activity,
+            commands::get_local_activity_summary,
             commands::export_activity,
             commands::purge_data,
             commands::backup_database,

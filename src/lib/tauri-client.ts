@@ -485,6 +485,9 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
     ...pagination,
     severity: severity.optional(),
   }),
+  [TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY]: z
+    .object({ from: isoUtc, to: isoUtc })
+    .strict(),
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: z
     .object({
       kind: z.enum(["ACTIVITY", "HISTORY"]).optional(),
@@ -610,6 +613,15 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
   [TAURI_COMMANDS.RECONCILE_JOB]: job,
   [TAURI_COMMANDS.CANCEL_JOB]: job,
   [TAURI_COMMANDS.LIST_ACTIVITY]: pageOf(activity),
+  [TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY]: z
+    .object({
+      approved: z.number().int().nonnegative(),
+      sent: z.number().int().nonnegative(),
+      simulated: z.number().int().nonnegative(),
+      failed: z.number().int().nonnegative(),
+      unknown: z.number().int().nonnegative(),
+    })
+    .strict(),
   [TAURI_COMMANDS.EXPORT_ACTIVITY]: z.object({
     csv_path: z.string(),
     row_count: z.number().int().nonnegative(),
@@ -797,6 +809,9 @@ export function createTauriClient(
       call(TAURI_COMMANDS.CANCEL_JOB, request),
     listActivity: (request: Request<typeof TAURI_COMMANDS.LIST_ACTIVITY>) =>
       call(TAURI_COMMANDS.LIST_ACTIVITY, request),
+    getLocalActivitySummary: (
+      request: Request<typeof TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY>,
+    ) => call(TAURI_COMMANDS.GET_LOCAL_ACTIVITY_SUMMARY, request),
     exportActivity: (request: Request<typeof TAURI_COMMANDS.EXPORT_ACTIVITY>) =>
       call(TAURI_COMMANDS.EXPORT_ACTIVITY, request),
     purgeData: (request: Request<typeof TAURI_COMMANDS.PURGE_DATA>) =>
