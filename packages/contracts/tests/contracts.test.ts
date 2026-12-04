@@ -36,6 +36,10 @@ import {
   type AdapterCommandAck,
   type ChannelAdapterEvent,
 } from "../src/index.ts";
+import {
+  getMarketplaceCapability,
+  MARKETPLACE_SUPPORT_LABELS,
+} from "../src/marketplaces.ts";
 
 test("Schema Version & UTC Timestamp Verification", () => {
   assert.equal(SCHEMA_VERSION, 1, "Schema version must be 1");
@@ -510,4 +514,37 @@ test("Channel adapter command ACK fixture carries command correlation and retry 
     assert.equal(ack.error.retry.disposition, RetryDisposition.AFTER_DELAY);
     assert.equal(ack.error.retry.after_ms, 1500);
   }
+});
+
+test("Marketplace capabilities separate planned providers from available features", () => {
+  for (const [id, display_name] of [
+    ["TIKTOK_SHOP", "TikTok Shop"],
+    ["LAZADA", "Lazada"],
+    ["BHX", "Bách Hóa Xanh"],
+  ]) {
+    assert.deepEqual(getMarketplaceCapability(id), {
+      display_name,
+      status: "PLANNED",
+      enabled: false,
+      draft_affiliate_links: false,
+      read_commissions: false,
+    });
+  }
+  assert.equal(getMarketplaceCapability("UNKNOWN"), undefined);
+  assert.equal(getMarketplaceCapability("constructor"), undefined);
+  assert.equal(getMarketplaceCapability("__proto__"), undefined);
+});
+
+test("Shopee exposes draft links with a supported label and no commission capability", () => {
+  assert.deepEqual(getMarketplaceCapability("SHOPEE"), {
+    display_name: "Shopee",
+    status: "SUPPORTED",
+    enabled: true,
+    draft_affiliate_links: true,
+    read_commissions: false,
+  });
+  assert.deepEqual(MARKETPLACE_SUPPORT_LABELS, {
+    SUPPORTED: { label_vi: "Được hỗ trợ", label_en: "Supported" },
+    PLANNED: { label_vi: "Dự kiến", label_en: "Planned" },
+  });
 });
