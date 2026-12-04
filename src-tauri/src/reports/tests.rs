@@ -68,6 +68,7 @@ impl Credentials for TestCredentials {
 struct TestTransport {
     responses: Mutex<VecDeque<Result<Reply, ReportError>>>,
     queries: Mutex<Vec<String>>,
+    starts: Mutex<Vec<Instant>>,
 }
 
 impl TestTransport {
@@ -75,12 +76,14 @@ impl TestTransport {
         Self {
             responses: Mutex::new(responses.into_iter().collect()),
             queries: Mutex::default(),
+            starts: Mutex::default(),
         }
     }
 }
 
 impl Transport for TestTransport {
     async fn send(&self, body: String, authorization: HeaderValue) -> Result<Reply, ReportError> {
+        self.starts.lock().unwrap().push(Instant::now());
         assert!(authorization.is_sensitive());
         assert!(!body.contains(FIXTURE_SECRET));
         self.queries.lock().unwrap().push(
@@ -563,6 +566,108 @@ async fn changing_profile_between_pages_prevents_another_request_or_partial_comm
             .unwrap();
         assert_eq!(count, 0);
     }
+}
+
+#[tokio::test]
+async fn rate_limit_starts_at_provider_dispatch_even_after_waiting_for_profile_lock() {
+    let db = fixture().await;
+    let secrets = TestCredentials {
+        wait_for_read: Some(Default::default()),
+        ..Default::default()
+    };
+    grant(&db, &secrets, "a", credential_fixture())
+        .await
+        .unwrap();
+    let transport = TestTransport::new([
+        reply(
+            Source::Conversion,
+            vec![node(serde_json::json!(1), FROM, "1")],
+            true,
+            Some("next"),
+        ),
+        reply(
+            Source::Conversion,
+            vec![node(serde_json::json!(2), FROM, "2")],
+            false,
+            None,
+        ),
+    ]);
+    let ops = ReportOperations::default();
+    let lock = ops.lock_profile_changes().await;
+    let (reading_secret, release_read) = secrets.wait_for_read.as_ref().unwrap();
+    let mut limiter = None;
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(7), async {
+        tokio::join!(
+            sync(
+                &db,
+                &secrets,
+                &transport,
+                &ops,
+                "a",
+                selection(Source::Conversion),
+                &mut limiter
+            ),
+            async {
+                reading_secret.notified().await;
+                // Finish the keychain read so only the profile lock delays the request.
+                release_read.notify_one();
+                tokio::time::sleep(Duration::from_millis(1250)).await;
+                assert!(transport.starts.lock().unwrap().is_empty());
+                drop(lock);
+            }
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(result.unwrap().received, 2);
+    let starts = transport.starts.lock().unwrap();
+    assert_eq!(starts.len(), 2);
+    let gap = starts[1].duration_since(starts[0]);
+    assert!(
+        gap >= Duration::from_secs(1),
+        "requests started {gap:?} apart"
+    );
+}
+
+#[tokio::test]
+async fn transport_429_preserves_cooldown_across_profiles() {
+    let db = fixture().await;
+    let secrets = TestCredentials::default();
+    for id in ["a", "b"] {
+        grant(&db, &secrets, id, credential_fixture())
+            .await
+            .unwrap();
+    }
+    let cooldown = Duration::from_secs(9);
+    let transport = TestTransport::new([Err(ReportError::RateLimited(cooldown))]);
+    let ops = ReportOperations::default();
+    let mut limiter = ops.next_request.lock().await;
+    let first = sync(
+        &db,
+        &secrets,
+        &transport,
+        &ops,
+        "a",
+        selection(Source::Conversion),
+        &mut limiter,
+    )
+    .await;
+    assert_eq!(first.err(), Some(ReportError::RateLimited(cooldown)));
+
+    let second = sync(
+        &db,
+        &secrets,
+        &transport,
+        &ops,
+        "b",
+        selection(Source::Conversion),
+        &mut limiter,
+    )
+    .await;
+    assert!(
+        matches!(second, Err(ReportError::RateLimited(remaining)) if remaining <= cooldown && remaining > Duration::from_secs(1))
+    );
+    assert_eq!(transport.starts.lock().unwrap().len(), 1);
 }
 
 #[test]

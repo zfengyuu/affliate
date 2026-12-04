@@ -5,7 +5,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::time::{Instant, sleep_until, timeout};
 
-use super::{ReportError, SyncSelection};
+use super::{AuthorizedTransport, ReportError, SyncSelection};
 
 const ENDPOINT: &str = "https://open-api.affiliate.shopee.vn/graphql";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -257,14 +257,39 @@ fn request_body(selection: &SyncSelection, cursor: Option<&str>) -> String {
     serde_json::json!({ "query": query }).to_string()
 }
 
+async fn request_page(
+    authorized: &AuthorizedTransport<'_, impl Transport>,
+    credential: &Credential<'_>,
+    body: String,
+    previous_request: Option<Instant>,
+    next_request: &mut Option<Instant>,
+) -> Result<(Reply, Instant), ReportError> {
+    timeout(REQUEST_TIMEOUT, async {
+        let _profile = authorized.lock_grant().await?;
+        let timestamp = time::OffsetDateTime::now_utc();
+        let timestamp = timestamp.unix_timestamp() + i64::from(timestamp.nanosecond() != 0);
+        let header = authorization(credential, timestamp, &body)?;
+        let started_at = Instant::now();
+        if previous_request.is_some_and(|previous| started_at - previous >= CURSOR_LIFETIME) {
+            return Err(ReportError::Cursor);
+        }
+        // Lock and SQLite wait must not count toward spacing two actual provider requests.
+        *next_request = Some(started_at + REQUEST_INTERVAL);
+        let reply = authorized.transport.send(body, header).await?;
+        Ok((reply, started_at))
+    })
+    .await
+    .map_err(|_| ReportError::Network)?
+}
+
 pub(super) async fn fetch_all(
-    transport: &impl Transport,
+    authorized: &AuthorizedTransport<'_, impl Transport>,
     credential: &Credential<'_>,
     selection: &SyncSelection,
     next_request: &mut Option<Instant>,
 ) -> Result<Vec<Conversion>, ReportError> {
     let mut cursor = None;
-    let mut cursor_seen_at = None;
+    let mut previous_request = None;
     let mut rows = BTreeMap::new();
     for _ in 0..MAX_PAGES {
         if let Some(deadline) = *next_request {
@@ -275,22 +300,20 @@ pub(super) async fn fetch_all(
             }
             sleep_until(deadline).await;
         }
-        if cursor_seen_at.is_some_and(|time: Instant| time.elapsed() >= CURSOR_LIFETIME) {
-            return Err(ReportError::Cursor);
-        }
-        let body = request_body(selection, cursor.as_deref());
-        let timestamp = time::OffsetDateTime::now_utc();
-        let timestamp = timestamp.unix_timestamp() + i64::from(timestamp.nanosecond() != 0);
-        let header = authorization(credential, timestamp, &body)?;
-        let started_at = Instant::now();
-        *next_request = Some(started_at + REQUEST_INTERVAL);
-        let response = timeout(REQUEST_TIMEOUT, transport.send(body, header))
-            .await
-            .map_err(|_| ReportError::Network)?
-            .and_then(|reply| response_page(reply, selection.source.query_name()));
-        let page = match response {
+        let response = request_page(
+            authorized,
+            credential,
+            request_body(selection, cursor.as_deref()),
+            previous_request,
+            next_request,
+        )
+        .await
+        .and_then(|(reply, started_at)| {
+            response_page(reply, selection.source.query_name()).map(|page| (page, started_at))
+        });
+        let (page, started_at) = match response {
             Err(ReportError::RateLimited(wait)) => {
-                *next_request = Some(Instant::now() + wait);
+                *next_request = Some(Instant::now() + wait.max(REQUEST_INTERVAL));
                 return Err(ReportError::RateLimited(wait));
             }
             result => result?,
@@ -325,7 +348,7 @@ pub(super) async fn fetch_all(
             .ok_or(ReportError::Cursor)?;
         // Cursor tokens may remain stable while the server advances a stateful scroll.
         cursor = Some(next);
-        cursor_seen_at = Some(started_at);
+        previous_request = Some(started_at);
     }
     Err(ReportError::Limit)
 }

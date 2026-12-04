@@ -22,7 +22,7 @@ use crate::{
     security::{SecretService, SecretValue},
 };
 
-use client::{Credential, HttpTransport, Reply, Transport, fetch_all};
+use client::{Credential, HttpTransport, Transport, fetch_all};
 pub(crate) use store::{has_report_credential, has_report_credentials};
 
 const MAX_RANGE_SECONDS: i64 = 90 * 24 * 60 * 60;
@@ -405,19 +405,14 @@ struct AuthorizedTransport<'a, T> {
     transport: &'a T,
 }
 
-impl<T: Transport> Transport for AuthorizedTransport<'_, T> {
-    async fn send(
-        &self,
-        body: String,
-        authorization: reqwest::header::HeaderValue,
-    ) -> Result<Reply, ReportError> {
-        // Keep profile changes on the same side of the request boundary as the grant check.
-        // Only this page holds the lock; throttling and parsing run without it.
-        let _profile = self.ops.lock_profile_changes().await;
+impl<T> AuthorizedTransport<'_, T> {
+    async fn lock_grant(&self) -> Result<MutexGuard<'_, ()>, ReportError> {
+        // The caller holds this through one request. Profile updates can run between pages.
+        let profile = self.ops.lock_profile_changes().await;
         if store::active_grant(self.db, self.id).await? != *self.grant {
             return Err(ReportError::Permission);
         }
-        self.transport.send(body, authorization).await
+        Ok(profile)
     }
 }
 
