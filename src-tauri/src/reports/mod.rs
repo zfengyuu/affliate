@@ -11,7 +11,7 @@ use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 use tokio::{
-    sync::{Mutex, oneshot},
+    sync::{Mutex, MutexGuard, oneshot},
     time::Instant,
 };
 use zeroize::Zeroizing;
@@ -22,8 +22,8 @@ use crate::{
     security::{SecretService, SecretValue},
 };
 
-use client::{Credential, HttpTransport, fetch_all};
-pub(crate) use store::has_report_credential;
+use client::{Credential, HttpTransport, Reply, Transport, fetch_all};
+pub(crate) use store::{has_report_credential, has_report_credentials};
 
 const MAX_RANGE_SECONDS: i64 = 90 * 24 * 60 * 60;
 const PAGE_SIZE: u32 = 25;
@@ -271,6 +271,24 @@ impl Credentials for SecretService {
 pub(crate) struct ReportOperations {
     // One manual operation at a time also gives all profiles a shared request limit.
     next_request: Mutex<Option<Instant>>,
+    profile_changes: Mutex<()>,
+}
+
+impl ReportOperations {
+    pub(crate) async fn lock_profile_changes(&self) -> MutexGuard<'_, ()> {
+        self.profile_changes.lock().await
+    }
+
+    pub(crate) async fn lock_restore(
+        &self,
+        db: &SqlitePool,
+    ) -> Result<MutexGuard<'_, ()>, crate::backup::BackupError> {
+        let guard = self.lock_profile_changes().await;
+        if has_report_credentials(db).await? {
+            return Err(crate::backup::BackupError::ShopeeReportCredentialsPresent);
+        }
+        Ok(guard)
+    }
 }
 
 #[derive(Deserialize)]
@@ -379,10 +397,35 @@ async fn revoke(db: &SqlitePool, secrets: &impl Credentials, id: &str) -> Result
     Ok(())
 }
 
+struct AuthorizedTransport<'a, T> {
+    db: &'a SqlitePool,
+    ops: &'a ReportOperations,
+    id: &'a str,
+    grant: &'a store::Grant,
+    transport: &'a T,
+}
+
+impl<T: Transport> Transport for AuthorizedTransport<'_, T> {
+    async fn send(
+        &self,
+        body: String,
+        authorization: reqwest::header::HeaderValue,
+    ) -> Result<Reply, ReportError> {
+        // Keep profile changes on the same side of the request boundary as the grant check.
+        // Only this page holds the lock; throttling and parsing run without it.
+        let _profile = self.ops.lock_profile_changes().await;
+        if store::active_grant(self.db, self.id).await? != *self.grant {
+            return Err(ReportError::Permission);
+        }
+        self.transport.send(body, authorization).await
+    }
+}
+
 async fn sync(
     db: &SqlitePool,
     secrets: &impl Credentials,
-    transport: &impl client::Transport,
+    transport: &impl Transport,
+    ops: &ReportOperations,
     id: &str,
     selection: SyncSelection,
     next_request: &mut Option<Instant>,
@@ -394,12 +437,20 @@ async fn sync(
         .and_then(|value| value.split_once('\n'))
         .ok_or(ReportError::Credential)?;
     let credential = Credential { app_id, secret };
+    let authorized = AuthorizedTransport {
+        db,
+        ops,
+        id,
+        grant: &grant,
+        transport,
+    };
     let rows = tokio::time::timeout(
         Duration::from_secs(90),
-        fetch_all(transport, &credential, &selection, next_request),
+        fetch_all(&authorized, &credential, &selection, next_request),
     )
     .await
     .map_err(|_| ReportError::Limit)??;
+    let _profile = ops.lock_profile_changes().await;
     let changed = store::persist(db, id, &grant, &selection, &rows).await?;
     Ok(SyncResult {
         received: rows.len(),
@@ -445,6 +496,7 @@ pub async fn grant_shopee_report(
     tauri::async_runtime::spawn(async move {
         let ops = window.state::<ReportOperations>();
         let _guard = ops.next_request.try_lock().map_err(|_| ReportError::Busy)?;
+        let _profile = ops.lock_profile_changes().await;
         grant(&db, &secrets, &request.profile_id, credential).await
     })
     .await
@@ -466,6 +518,7 @@ pub async fn revoke_shopee_report(
     tauri::async_runtime::spawn(async move {
         let ops = window.state::<ReportOperations>();
         let _guard = ops.next_request.try_lock().map_err(|_| ReportError::Busy)?;
+        let _profile = ops.lock_profile_changes().await;
         revoke(&db, &secrets, &request.profile_id).await
     })
     .await
@@ -520,6 +573,7 @@ pub async fn sync_shopee_report(
             &db,
             secrets.inner(),
             &transport,
+            &ops,
             &request.profile_id,
             selection,
             &mut next_request,

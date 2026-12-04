@@ -744,6 +744,7 @@ pub struct UpdateAffiliateProfileRequest {
 pub async fn update_affiliate_profile(
     request: UpdateAffiliateProfileRequest,
     db: State<'_, SqlitePool>,
+    reports: State<'_, crate::reports::ReportOperations>,
 ) -> IpcResult<Value> {
     validate_id(&request.id)?;
     validate_affiliate_profile_fields(
@@ -753,6 +754,7 @@ pub async fn update_affiliate_profile(
         &request.default_sub_id,
         &request.converter_mode,
     )?;
+    let _report_profile = reports.lock_profile_changes().await;
     let profile = AffiliateProfileRepository::new(db.inner().clone())
         .update(
             &request.id,
@@ -2653,7 +2655,9 @@ async fn restore_database_quiesced(
     sidecar: &SidecarHandle,
     inbound: &crate::pipeline::ingest::telegram::Worker,
     sender: &queue::sender::SenderControl,
+    reports: &crate::reports::ReportOperations,
 ) -> IpcResult<u64> {
+    let _report_profile = reports.lock_restore(db).await.map_err(backup_error)?;
     let _lifecycle = TELEGRAM_LIFECYCLE.lock().await;
     // Fence the old listener before waiting for dispatch and permission updates.
     let _events = inbound.exclusive_ingest().await;
@@ -2679,6 +2683,7 @@ pub async fn restore_database(
     app: AppHandle,
     db: State<'_, SqlitePool>,
     sender: State<'_, queue::sender::SenderControl>,
+    reports: State<'_, crate::reports::ReportOperations>,
 ) -> IpcResult<Value> {
     validate_text(&request.backup_id, 36, "backup_id")?;
     let app_data_dir = app.path().app_data_dir().map_err(|_| {
@@ -2696,10 +2701,12 @@ pub async fn restore_database(
         &app.state::<SidecarState>().0,
         &app.state::<crate::pipeline::ingest::telegram::Worker>(),
         &sender,
+        &reports,
     )
     .await?;
     #[cfg(not(target_os = "macos"))]
     let disconnected_accounts = {
+        let _report_profile = reports.lock_restore(&db).await.map_err(backup_error)?;
         let _dispatch = sender.quiesce_dispatch().await.map_err(queue_error)?;
         let _permissions = sender.lock_destination_permissions().await;
         crate::backup::restore_backup(&db, &app_data_dir, &request.backup_id)
@@ -3140,6 +3147,105 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
+    fn restore_with_shopee_credential_preserves_sender_and_sidecar() {
+        use crate::{
+            pipeline::ingest::telegram::Worker,
+            queue::sender::SenderControl,
+            reports::ReportOperations,
+            sidecar::{SidecarConfig, SidecarManager},
+        };
+
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let pool = &database.pool;
+            // Restore would remove this local profile if it accidentally reached the copy.
+            let backup = crate::backup::create_backup(pool, &database.path)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO affiliate_profiles (id,name,affiliate_id,default_sub_id,created_at)
+                 VALUES ('local-profile','Local only','9001','default','2026-01-01T00:00:00Z')",
+            )
+            .execute(pool)
+            .await
+            .unwrap();
+            let reference = "secure-store://local-shopee-fixture";
+            sqlx::query(
+                "INSERT INTO shopee_report_grants VALUES ('local-profile','9001',?,'2026-01-01T00:00:00Z',1)",
+            )
+            .bind(reference)
+            .execute(pool)
+            .await
+            .unwrap();
+
+            let mut config = SidecarConfig::new("node");
+            config.args = vec![
+                "-e".into(),
+                r#"
+                const input = require('node:readline').createInterface({ input: process.stdin });
+                input.on('line', (line) => {
+                    const request = JSON.parse(line);
+                    console.log(JSON.stringify({v:1,requestId:request.id,ok:true,
+                        result:{pid:process.pid}}));
+                });
+            "#
+                .into(),
+            ];
+            config.heartbeat_interval = Duration::from_secs(60);
+            let manager = SidecarManager::spawn(config).unwrap();
+            let sidecar = manager.handle();
+            let sender = SenderControl::fail_closed();
+            let inbound = Worker::start(pool.clone(), sidecar.clone(), sender.clone());
+            let pid = sidecar.heartbeat().unwrap().result.unwrap()["pid"].clone();
+            queue::sender::set_pause_state(pool, &sender, false)
+                .await
+                .unwrap();
+            queue::sender::set_send_gate(pool, &sender, true)
+                .await
+                .unwrap();
+
+            let reports = ReportOperations::default();
+            for enabled in [1_i64, 0_i64] {
+                sqlx::query("UPDATE shopee_report_grants SET enabled=?")
+                    .bind(enabled)
+                    .execute(pool)
+                    .await
+                    .unwrap();
+                let refusal = restore_database_quiesced(
+                    pool,
+                    &database.path,
+                    &backup.id,
+                    &sidecar,
+                    &inbound,
+                    &sender,
+                    &reports,
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(refusal.code, "SHOPEE_REPORT_REVOKE_BEFORE_RESTORE");
+                assert!(sender.can_send());
+                let persisted: String = sqlx::query_scalar(
+                    "SELECT json_value FROM app_settings WHERE key='send_enabled'",
+                )
+                .fetch_one(pool)
+                .await
+                .unwrap();
+                assert_eq!(persisted, "true");
+                assert_eq!(sidecar.heartbeat().unwrap().result.unwrap()["pid"], pid);
+                let local: (String, String, i64) = sqlx::query_as(
+                    "SELECT p.name,g.credential_ref,g.enabled FROM affiliate_profiles p
+                     JOIN shopee_report_grants g ON g.profile_id=p.id WHERE p.id='local-profile'",
+                )
+                .fetch_one(pool)
+                .await
+                .unwrap();
+                assert_eq!(local, ("Local only".into(), reference.into(), enabled));
+            }
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn restore_waits_for_telegram_preflight_and_retires_live_listener() {
         use crate::{
             groups::record_telegram_poll_checkpoint,
@@ -3283,8 +3389,16 @@ mod tests {
                     sender.clone(),
                 );
                 async move {
-                    restore_database_quiesced(&pool, &path, &backup.id, &sidecar, &inbound, &sender)
-                        .await
+                    restore_database_quiesced(
+                        &pool,
+                        &path,
+                        &backup.id,
+                        &sidecar,
+                        &inbound,
+                        &sender,
+                        &crate::reports::ReportOperations::default(),
+                    )
+                    .await
                 }
             });
             assert!(

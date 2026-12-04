@@ -6,6 +6,7 @@ use crate::db::repositories::SecretReference;
 
 use super::{PAGE_SIZE, Range, ReportError, SyncSelection, client::Conversion, now_utc};
 
+#[derive(PartialEq, Eq)]
 pub(super) struct Grant {
     pub reference: SecretReference,
     affiliate_id: String,
@@ -35,6 +36,14 @@ pub(crate) async fn has_report_credential(db: &SqlitePool, id: &str) -> Result<b
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM shopee_report_grants WHERE profile_id = ?)")
         .bind(id)
         .fetch_one(db)
+        .await
+}
+
+pub(crate) async fn has_report_credentials<'c>(
+    executor: impl sqlx::Executor<'c, Database = sqlx::Sqlite>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM shopee_report_grants)")
+        .fetch_one(executor)
         .await
 }
 

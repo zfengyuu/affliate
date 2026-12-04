@@ -209,11 +209,7 @@ async fn restore_from_validated_path(
 async fn restore_transaction(connection: &mut SqliteConnection) -> Result<u64, BackupError> {
     let mut transaction = connection.begin_with("BEGIN IMMEDIATE").await?;
     let result = async {
-        let has_shopee_credentials: bool =
-            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM shopee_report_grants)")
-                .fetch_one(&mut *transaction)
-                .await?;
-        if has_shopee_credentials {
+        if crate::reports::has_report_credentials(&mut *transaction).await? {
             return Err(BackupError::ShopeeReportCredentialsPresent);
         }
         sqlx::query("PRAGMA defer_foreign_keys = ON")

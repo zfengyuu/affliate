@@ -22,6 +22,7 @@ struct TestCredentials {
     fail_store_after_write: AtomicBool,
     fail_revoke: AtomicBool,
     reads: AtomicUsize,
+    wait_for_read: Option<(tokio::sync::Notify, tokio::sync::Notify)>,
 }
 
 impl Credentials for TestCredentials {
@@ -42,6 +43,10 @@ impl Credentials for TestCredentials {
 
     async fn read(&self, reference: SecretReference) -> Result<SecretValue, ReportError> {
         self.reads.fetch_add(1, Ordering::Relaxed);
+        if let Some((started, release)) = &self.wait_for_read {
+            started.notify_one();
+            release.notified().await;
+        }
         self.entries
             .lock()
             .unwrap()
@@ -150,6 +155,7 @@ async fn disabled_grant_fails_before_keychain_or_transport() {
         &db,
         &secrets,
         &transport,
+        &ReportOperations::default(),
         "a",
         selection(Source::Conversion),
         &mut None,
@@ -289,6 +295,7 @@ async fn pages_dedupe_exact_ids_keep_decimals_and_reconcile_by_source() {
         &db,
         &secrets,
         &transport,
+        &ReportOperations::default(),
         "a",
         selection(Source::Conversion),
         &mut None,
@@ -300,6 +307,7 @@ async fn pages_dedupe_exact_ids_keep_decimals_and_reconcile_by_source() {
         &db,
         &secrets,
         &transport,
+        &ReportOperations::default(),
         "a",
         selection(Source::Conversion),
         &mut None,
@@ -311,6 +319,7 @@ async fn pages_dedupe_exact_ids_keep_decimals_and_reconcile_by_source() {
         &db,
         &secrets,
         &transport,
+        &ReportOperations::default(),
         "a",
         selection(Source::Validated),
         &mut None,
@@ -367,6 +376,7 @@ async fn graph_errors_and_conflicting_duplicates_never_store_partial_pages() {
         &db,
         &secrets,
         &transport,
+        &ReportOperations::default(),
         "a",
         selection(Source::Conversion),
         &mut None,
@@ -380,6 +390,7 @@ async fn graph_errors_and_conflicting_duplicates_never_store_partial_pages() {
         &db,
         &secrets,
         &transport,
+        &ReportOperations::default(),
         "a",
         selection(Source::Conversion),
         &mut limiter,
@@ -398,6 +409,7 @@ async fn graph_errors_and_conflicting_duplicates_never_store_partial_pages() {
         &db,
         &secrets,
         &transport,
+        &ReportOperations::default(),
         "a",
         selection(Source::Conversion),
         &mut limiter,
@@ -439,6 +451,118 @@ fn validates_second_resolution_and_preserves_exact_commission() {
         client::decimal("-000.120000000001").unwrap(),
         "-0.120000000001"
     );
+}
+
+#[tokio::test]
+async fn disabling_profile_during_keychain_read_prevents_first_request() {
+    let db = fixture().await;
+    let secrets = TestCredentials {
+        wait_for_read: Some(Default::default()),
+        ..Default::default()
+    };
+    grant(&db, &secrets, "a", credential_fixture())
+        .await
+        .unwrap();
+    let transport = TestTransport::new([]);
+    let ops = ReportOperations::default();
+    let (started, release) = secrets.wait_for_read.as_ref().unwrap();
+    let mut next_request = None;
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(3), async {
+        tokio::join!(
+            sync(
+                &db,
+                &secrets,
+                &transport,
+                &ops,
+                "a",
+                selection(Source::Conversion),
+                &mut next_request
+            ),
+            async {
+                started.notified().await;
+                let _profile = ops.lock_profile_changes().await;
+                sqlx::query("UPDATE affiliate_profiles SET enabled=0 WHERE id='a'")
+                    .execute(&db)
+                    .await
+                    .unwrap();
+                release.notify_one();
+            }
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(result.err(), Some(ReportError::Permission));
+    assert!(transport.queries.lock().unwrap().is_empty());
+}
+
+#[derive(Default)]
+struct PausedFirstPage {
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+    calls: AtomicUsize,
+}
+
+impl Transport for PausedFirstPage {
+    async fn send(&self, _: String, _: HeaderValue) -> Result<Reply, ReportError> {
+        assert_eq!(self.calls.fetch_add(1, Ordering::Relaxed), 0);
+        self.started.notify_one();
+        self.release.notified().await;
+        reply(
+            Source::Conversion,
+            vec![node(serde_json::json!(1), FROM, "1.25")],
+            true,
+            Some("next"),
+        )
+    }
+}
+
+#[tokio::test]
+async fn changing_profile_between_pages_prevents_another_request_or_partial_commit() {
+    for change in [
+        "UPDATE affiliate_profiles SET enabled=0 WHERE id='a'",
+        "UPDATE affiliate_profiles SET affiliate_id='9003' WHERE id='a'",
+    ] {
+        let db = fixture().await;
+        let secrets = TestCredentials::default();
+        grant(&db, &secrets, "a", credential_fixture())
+            .await
+            .unwrap();
+        let transport = PausedFirstPage::default();
+        let ops = ReportOperations::default();
+        let mut next_request = None;
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(4), async {
+            tokio::join!(
+                sync(
+                    &db,
+                    &secrets,
+                    &transport,
+                    &ops,
+                    "a",
+                    selection(Source::Conversion),
+                    &mut next_request
+                ),
+                async {
+                    transport.started.notified().await;
+                    assert!(
+                        ops.profile_changes.try_lock().is_err(),
+                        "the grant is fenced while a page is in flight"
+                    );
+                    transport.release.notify_one();
+                    let _profile = ops.lock_profile_changes().await;
+                    sqlx::query(change).execute(&db).await.unwrap();
+                }
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.err(), Some(ReportError::Permission));
+        assert_eq!(transport.calls.load(Ordering::Relaxed), 1);
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shopee_report_rows")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+    }
 }
 
 #[test]
