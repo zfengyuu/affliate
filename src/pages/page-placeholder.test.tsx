@@ -1,16 +1,30 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import { appPages } from "@/app/navigation";
 import { createTestRouter } from "@/app/router";
 import { ThemeProvider } from "@/components/theme-provider";
+import { PagePlaceholder } from "@/pages/page-placeholder";
 
 function renderPage(path: string) {
   const router = createTestRouter(path);
   return render(
     <ThemeProvider defaultTheme="light">
       <RouterProvider router={router} />
+    </ThemeProvider>,
+  );
+}
+
+function renderPlaceholder(scenario: string) {
+  const page = appPages.find((item) => item.path === "/broadcast");
+  if (!page) throw new Error("Missing broadcast page descriptor.");
+  return render(
+    <ThemeProvider defaultTheme="light">
+      <MemoryRouter initialEntries={["/broadcast?mock=" + scenario]}>
+        <PagePlaceholder page={page} />
+      </MemoryRouter>
     </ThemeProvider>,
   );
 }
@@ -32,7 +46,8 @@ describe("mock-backed placeholder screens", () => {
         item.path !== "/queue" &&
         item.path !== "/dashboard" &&
         item.path !== "/history" &&
-        item.path !== "/onboarding",
+        item.path !== "/onboarding" &&
+        item.path !== "/broadcast",
     )) {
       const { unmount } = renderPage(page.path);
       expect(
@@ -62,13 +77,13 @@ describe("mock-backed placeholder screens", () => {
     ["success", "MẪU · KHÔNG PHẢI DỮ LIỆU THỰC"],
   ])("renders the %s scenario from the route query", async (scenario, text) => {
     vi.stubEnv("DEV", true);
-    renderPage(`/broadcast?mock=${scenario}`);
+    renderPlaceholder(scenario);
     expect(await screen.findByText(text)).toBeTruthy();
   });
 
   it("shows a safe unavailable message when development mocks are disabled", async () => {
     vi.stubEnv("DEV", false);
-    renderPage("/broadcast?mock=success");
+    renderPlaceholder("success");
 
     expect(await screen.findByText("Không thể đọc dữ liệu")).toBeTruthy();
     await waitFor(() => {

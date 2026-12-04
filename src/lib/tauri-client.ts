@@ -1,5 +1,9 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
-import { isValidIsoUtcTimestamp } from "@bonbon/contracts";
+import {
+  isValidIsoUtcTimestamp,
+  MAX_BROADCAST_MESSAGE_LENGTH,
+  MAX_BROADCAST_TARGETS,
+} from "@bonbon/contracts";
 import type { AppError } from "@bonbon/contracts";
 import { z } from "zod";
 import { TAURI_COMMANDS } from "@bonbon/contracts";
@@ -266,6 +270,12 @@ const job = z.object({
   created_at: isoUtc,
   updated_at: isoUtc,
 });
+const broadcastJob = job.omit({ deal_id: true, route_id: true }).extend({
+  broadcast_id: id,
+  broadcast_permission_id: id,
+  scheduled_at: isoUtc,
+  schedule_timezone: z.literal("Asia/Ho_Chi_Minh"),
+});
 const activity = z.object({
   id,
   severity,
@@ -435,6 +445,29 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
     allow_publish: z.literal(true),
   }),
   [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: z.object({ id }),
+  [TAURI_COMMANDS.CREATE_BROADCAST]: z.object({
+    id,
+    message: z.string().min(1).max(MAX_BROADCAST_MESSAGE_LENGTH),
+    scheduled_at: isoUtc,
+    schedule_timezone: z.literal("Asia/Ho_Chi_Minh"),
+    confirmed_targets: z
+      .array(
+        z.object({
+          permission_id: id,
+          channel,
+          account_id: id,
+          group_id: id,
+        }),
+      )
+      .min(1)
+      .max(MAX_BROADCAST_TARGETS),
+  }),
+  [TAURI_COMMANDS.LIST_BROADCAST_JOBS]: z.object(pagination),
+  [TAURI_COMMANDS.APPROVE_BROADCAST_JOB]: z.object({
+    id,
+    allow_publish: z.literal(true),
+  }),
+  [TAURI_COMMANDS.CANCEL_BROADCAST_JOB]: z.object({ id }),
   [TAURI_COMMANDS.LIST_JOBS]: z
     .object({
       ...pagination,
@@ -565,6 +598,13 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
     jobs_queued: z.number().int().positive(),
   }),
   [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: job,
+  [TAURI_COMMANDS.CREATE_BROADCAST]: z
+    .array(broadcastJob)
+    .min(1)
+    .max(MAX_BROADCAST_TARGETS),
+  [TAURI_COMMANDS.LIST_BROADCAST_JOBS]: pageOf(broadcastJob),
+  [TAURI_COMMANDS.APPROVE_BROADCAST_JOB]: broadcastJob,
+  [TAURI_COMMANDS.CANCEL_BROADCAST_JOB]: broadcastJob,
   [TAURI_COMMANDS.LIST_JOBS]: pageOf(historyRecord),
   [TAURI_COMMANDS.GET_JOB]: historyDetail,
   [TAURI_COMMANDS.RECONCILE_JOB]: job,
@@ -732,6 +772,18 @@ export function createTauriClient(
       call(TAURI_COMMANDS.UNDO_SKIP_DEAL, request),
     scheduleDeal: (request: Request<typeof TAURI_COMMANDS.SCHEDULE_DEAL>) =>
       call(TAURI_COMMANDS.SCHEDULE_DEAL, request),
+    createBroadcast: (
+      request: Request<typeof TAURI_COMMANDS.CREATE_BROADCAST>,
+    ) => call(TAURI_COMMANDS.CREATE_BROADCAST, request),
+    listBroadcastJobs: (
+      request: Request<typeof TAURI_COMMANDS.LIST_BROADCAST_JOBS>,
+    ) => call(TAURI_COMMANDS.LIST_BROADCAST_JOBS, request),
+    approveBroadcastJob: (
+      request: Request<typeof TAURI_COMMANDS.APPROVE_BROADCAST_JOB>,
+    ) => call(TAURI_COMMANDS.APPROVE_BROADCAST_JOB, request),
+    cancelBroadcastJob: (
+      request: Request<typeof TAURI_COMMANDS.CANCEL_BROADCAST_JOB>,
+    ) => call(TAURI_COMMANDS.CANCEL_BROADCAST_JOB, request),
     simulateMockSend: (
       request: Request<typeof TAURI_COMMANDS.SIMULATE_MOCK_SEND>,
     ) => call(TAURI_COMMANDS.SIMULATE_MOCK_SEND, request),

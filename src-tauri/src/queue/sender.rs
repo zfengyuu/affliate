@@ -6,27 +6,34 @@
 
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::{Row, SqlitePool};
 use tauri::async_runtime::JoinHandle;
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
-use tokio::sync::{watch, Semaphore};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use tokio::sync::{Semaphore, watch};
 use uuid::Uuid;
 
 use super::{
-    current_time_ms, decode_job, expire_leases, format_timestamp, mark_confirmed_failure,
-    mark_sent, record_job_event_tx, record_job_transition_tx, QueueError, QueueJob, QueueLease,
+    DestinationConsent, QueueError, QueueJob, QueueLease, broadcast_consent, current_time_ms,
+    decode_job, expire_leases, format_timestamp, mark_confirmed_failure, mark_sent, parse_utc,
+    record_job_event_tx, record_job_transition_tx,
 };
-use crate::sidecar::{SidecarError, SidecarHandle};
+use crate::{
+    pipeline::permissions::{TelegramSendPermission, telegram_send_permission},
+    scheduler::DispatchSchedule,
+    sidecar::{SidecarError, SidecarHandle},
+};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+// A delayed Telegram RPC must stop accepting new sends before Rust can time out and release its permission lock.
+const TELEGRAM_DISPATCH_WINDOW_MS: i64 = 10_000;
 const LEASE_TTL_MS: i64 = 60_000;
 const MAX_CANDIDATES: i64 = 64;
 const MIN_PACING_SECONDS: u64 = 10;
@@ -40,6 +47,7 @@ pub struct SenderControl {
     enabled: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     slot: Arc<Semaphore>,
+    destination_permissions: Arc<tokio::sync::Mutex<()>>,
     scan_cursor: Arc<Mutex<Option<CandidateCursor>>>,
 }
 
@@ -62,18 +70,25 @@ impl SenderControl {
             enabled: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(true)),
             slot: Arc::new(Semaphore::new(1)),
+            destination_permissions: Arc::new(tokio::sync::Mutex::new(())),
             scan_cursor: Arc::new(Mutex::new(None)),
         }
     }
 
     pub async fn load_settings(&self, pool: &SqlitePool) -> Result<(), QueueError> {
+        self.load_settings_at(pool, current_time_ms()).await
+    }
+
+    async fn load_settings_at(&self, pool: &SqlitePool, now_ms: i64) -> Result<(), QueueError> {
         self.enabled.store(false, Ordering::Release);
         self.paused.store(true, Ordering::Release);
+        self.reset_scan_cursor();
         let paused = read_bool_setting(pool, SETTING_IS_PAUSED, false).await?;
         // The gate is an explicit per-run arm. A restart can never resume sending merely
         // because the previous process had enabled the persisted setting.
         store_bool_setting(pool, SETTING_SEND_ENABLED, false).await?;
-        self.enabled.store(false, Ordering::Release);
+        // Recover expired in-flight sends even while this run's dispatch gate is off.
+        expire_leases(pool, now_ms).await?;
         self.paused.store(paused, Ordering::Release);
         Ok(())
     }
@@ -92,6 +107,16 @@ impl SenderControl {
         }
     }
 
+    pub(crate) async fn quiesce_dispatch(
+        &self,
+    ) -> Result<tokio::sync::OwnedSemaphorePermit, QueueError> {
+        self.slot
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| QueueError::InvalidInput)
+    }
+
     async fn enter_send_slot(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
         if !self.can_send() {
             return None;
@@ -102,6 +127,11 @@ impl SenderControl {
             return None;
         }
         Some(permit)
+    }
+
+    /// Serialize consent mutations with broadcast and Telegram dispatch.
+    pub(crate) async fn lock_destination_permissions(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.destination_permissions.lock().await
     }
 
     fn scan_cursor(&self) -> Option<CandidateCursor> {
@@ -164,6 +194,12 @@ pub enum ProviderOutcome {
     },
     /// The provider explicitly confirmed that it did not deliver the message (HTTP 429).
     RateLimitedNotDelivered,
+    /// The adapter deferred the job before calling Telegram sendMessage.
+    TelegramPollNotReady,
+    /// Telegram could not confirm that the bot may send to this destination.
+    TelegramMembershipRequired,
+    /// The exact Telegram consent expired or was absent before sending.
+    TelegramConsentRequired,
     /// The account returned a warning, with no reliable delivery disposition.
     AccountWarning,
     /// Timeout, reconnect, or any response that cannot prove delivery or non-delivery.
@@ -171,7 +207,11 @@ pub enum ProviderOutcome {
 }
 
 pub trait ProviderSender: Send + Sync + 'static {
-    fn send(&self, job: &QueueJob) -> ProviderOutcome;
+    fn send(
+        &self,
+        job: &QueueJob,
+        telegram: Option<(TelegramSendPermission, i64)>,
+    ) -> ProviderOutcome;
 }
 
 #[derive(Clone)]
@@ -186,17 +226,26 @@ impl SidecarProviderSender {
 }
 
 impl ProviderSender for SidecarProviderSender {
-    fn send(&self, job: &QueueJob) -> ProviderOutcome {
+    fn send(
+        &self,
+        job: &QueueJob,
+        telegram: Option<(TelegramSendPermission, i64)>,
+    ) -> ProviderOutcome {
+        let mut payload = json!({
+            "group_id": job.destination_group_id,
+            "thread_id": job.destination_group_id,
+            "text": job.payload_text,
+            "idempotency_key": job.id,
+        });
+        if let Some((permission, dispatch_before_ms)) = telegram {
+            payload["consent_expires_at_ms"] = json!(permission.expires_at_ms);
+            payload["dispatch_before_ms"] = json!(dispatch_before_ms);
+        }
         let response = self.sidecar.request(
             "SEND_MESSAGE",
             Some(&job.destination_account_id),
             Some(&job.destination_channel),
-            json!({
-                "group_id": job.destination_group_id,
-                "thread_id": job.destination_group_id,
-                "text": job.payload_text,
-                "idempotency_key": job.id,
-            }),
+            payload,
             Some(SEND_TIMEOUT),
         );
         match response {
@@ -209,6 +258,13 @@ impl ProviderSender for SidecarProviderSender {
                         .and_then(Value::as_str)
                         .map(str::to_owned)
                 });
+                if job.destination_channel == "TELEGRAM"
+                    && !external_message_id
+                        .as_deref()
+                        .is_some_and(|id| id.parse::<u64>().is_ok_and(|value| value > 0))
+                {
+                    return ProviderOutcome::Ambiguous;
+                }
                 ProviderOutcome::Acknowledged {
                     external_message_id,
                 }
@@ -217,6 +273,17 @@ impl ProviderSender for SidecarProviderSender {
                 let code = response.error.map(|error| error.code).unwrap_or_default();
                 match code.as_str() {
                     "PROVIDER_429_NOT_SENT" => ProviderOutcome::RateLimitedNotDelivered,
+                    "NOT_CONNECTED" | "TELEGRAM_POLL_NOT_READY"
+                        if job.destination_channel == "TELEGRAM" =>
+                    {
+                        ProviderOutcome::TelegramPollNotReady
+                    }
+                    "TELEGRAM_CONSENT_REQUIRED" if job.destination_channel == "TELEGRAM" => {
+                        ProviderOutcome::TelegramConsentRequired
+                    }
+                    "TELEGRAM_MEMBERSHIP_REQUIRED" if job.destination_channel == "TELEGRAM" => {
+                        ProviderOutcome::TelegramMembershipRequired
+                    }
                     "ACCOUNT_WARNING" | "ACCOUNT_RESTRICTED" | "AUTH_EXPIRED" => {
                         ProviderOutcome::AccountWarning
                     }
@@ -243,6 +310,7 @@ impl ProviderSender for SidecarProviderSender {
 pub enum SendStep {
     GateClosed,
     NoEligibleJob,
+    Deferred { job_id: String },
     Sent { job_id: String },
     Failed { job_id: String },
     Unknown { job_id: String },
@@ -275,8 +343,13 @@ impl SenderWorker {
                 if *stop_rx.borrow() {
                     break;
                 }
-                if let Err(_error) =
-                    process_next(&pool, &control, provider.clone(), current_time_ms()).await
+                if let Err(_error) = process_next_with_clock(
+                    &pool,
+                    &control,
+                    provider.clone(),
+                    OffsetDateTime::now_utc,
+                )
+                .await
                 {
                     // Do not log provider payloads, credentials, or free-form account errors.
                     log::warn!("queue sender iteration failed; queue remains durable");
@@ -372,15 +445,17 @@ pub async fn cancel_all_queued(
 
 /// Sends at most one eligible job. The semaphore is held from preflight through durable outcome
 /// persistence so a successful pause waits for the active provider result to be recorded.
-pub async fn process_next(
+pub(super) async fn process_next_with_clock(
     pool: &SqlitePool,
     control: &SenderControl,
     provider: Arc<dyn ProviderSender>,
-    now_ms: i64,
+    clock: impl Fn() -> OffsetDateTime + Clone + Send + 'static,
 ) -> Result<SendStep, QueueError> {
     let Some(_slot) = control.enter_send_slot().await else {
         return Ok(SendStep::GateClosed);
     };
+    let instant = clock();
+    let now_ms = unix_millis(instant);
     expire_leases(pool, now_ms).await?;
     if !control.can_send() {
         return Ok(SendStep::GateClosed);
@@ -400,30 +475,121 @@ pub async fn process_next(
         if !account_is_online(pool, &candidate).await? {
             continue;
         }
-        let Some(policy) = route_policy(pool, &candidate).await? else {
+        let Some(schedule) = dispatch_schedule(pool, &candidate).await? else {
             continue;
         };
+        if !schedule.allows_dispatch(instant) {
+            continue;
+        }
+        let policy = destination_rate_limit(pool, &candidate).await?;
         if !within_rate_limit(pool, &candidate, policy, now_ms).await? {
             continue;
         }
-        let Some(lease) = claim_job(pool, &candidate.id, now_ms).await? else {
+        let Some(claim) = claim_job(pool, &candidate.id, &clock).await? else {
             continue;
         };
+        let lease = &claim.lease;
         if !control.can_send() {
-            release_unsent_lease(pool, &lease, now_ms).await?;
+            release_unsent_lease(pool, lease, unix_millis(clock())).await?;
             return Ok(SendStep::GateClosed);
         }
 
         let job_id = lease.job.id.clone();
-        let provider_outcome = match tokio::task::spawn_blocking({
-            let job = lease.job.clone();
+        let (provider_outcome, now_ms) = match tokio::task::spawn_blocking({
             let provider = provider.clone();
-            move || provider.send(&job)
+            let control = control.clone();
+            let claim = claim.clone();
+            let clock = clock.clone();
+            let pool = pool.clone();
+            let runtime = tokio::runtime::Handle::current();
+            move || {
+                let ready_at = clock();
+                if !control.can_send() || !claim.allows_dispatch(ready_at) {
+                    return Ok(None);
+                }
+                let job = &claim.lease.job;
+                let is_broadcast = job.broadcast_id.is_some();
+                let is_telegram = job.destination_channel == "TELEGRAM";
+                // Permission mutations and provider calls are mutually exclusive.
+                // Lock here so a revoke can finish while this task waits to start.
+                let _permissions = (is_broadcast || is_telegram)
+                    .then(|| control.destination_permissions.blocking_lock());
+                let Some((schedule, consent, telegram_permission)) = runtime.block_on(async {
+                    let Some(schedule) = dispatch_schedule(&pool, job).await? else {
+                        return Ok::<_, QueueError>(None);
+                    };
+                    let consent = if is_broadcast {
+                        let Some(consent) = current_broadcast_consent(&pool, &claim.lease).await?
+                        else {
+                            return Ok(None);
+                        };
+                        Some(consent)
+                    } else {
+                        None
+                    };
+                    let telegram_permission = if is_telegram {
+                        telegram_send_permission(
+                            &pool,
+                            &job.destination_account_id,
+                            &job.destination_group_id,
+                        )
+                        .await?
+                    } else {
+                        None
+                    };
+                    Ok(Some((schedule, consent, telegram_permission)))
+                })?
+                else {
+                    return Ok(None);
+                };
+                let dispatch_at = clock();
+                if !control.can_send()
+                    || !claim.allows_dispatch(dispatch_at)
+                    || !schedule.allows_dispatch(dispatch_at)
+                    || consent.is_some_and(|consent| !consent.permits_at(dispatch_at))
+                {
+                    return Ok(None);
+                }
+
+                let dispatch_ms = unix_millis(dispatch_at);
+                let telegram = if is_telegram {
+                    let Some(permission) =
+                        telegram_permission.filter(|permission| permission.permits_at(dispatch_at))
+                    else {
+                        if is_broadcast {
+                            return Ok(None);
+                        }
+                        return Ok(Some((
+                            ProviderOutcome::TelegramConsentRequired,
+                            dispatch_ms,
+                        )));
+                    };
+                    let deadline = schedule.limit_dispatch_window(
+                        dispatch_at,
+                        dispatch_ms.saturating_add(TELEGRAM_DISPATCH_WINDOW_MS),
+                    );
+                    Some((permission, deadline))
+                } else {
+                    None
+                };
+                Ok(Some((provider.send(job, telegram), dispatch_ms)))
+            }
         })
         .await
         {
-            Ok(outcome) => outcome,
-            Err(_) => ProviderOutcome::Ambiguous,
+            Ok(Ok(Some(result))) => result,
+            Ok(Ok(None)) => {
+                release_unsent_lease(pool, lease, unix_millis(clock())).await?;
+                if !control.can_send() {
+                    return Ok(SendStep::GateClosed);
+                }
+                continue;
+            }
+            Ok(Err(error)) => {
+                release_unsent_lease(pool, lease, unix_millis(clock())).await?;
+                return Err(error);
+            }
+            Err(_) => (ProviderOutcome::Ambiguous, unix_millis(clock())),
         };
 
         match provider_outcome {
@@ -440,6 +606,20 @@ pub async fn process_next(
                 .await?;
                 return Ok(SendStep::Sent { job_id });
             }
+            ProviderOutcome::TelegramPollNotReady => {
+                release_unsent_lease(pool, lease, now_ms).await?;
+                // Let a pending membership change acquire the send slot before the next attempt.
+                return Ok(SendStep::Deferred { job_id });
+            }
+            ProviderOutcome::TelegramMembershipRequired
+            | ProviderOutcome::TelegramConsentRequired => {
+                let reason = match provider_outcome {
+                    ProviderOutcome::TelegramConsentRequired => "TELEGRAM_CONSENT_REQUIRED",
+                    _ => "TELEGRAM_MEMBERSHIP_REQUIRED",
+                };
+                mark_confirmed_failure(pool, &lease.job.id, &lease.token, reason, now_ms).await?;
+                return Ok(SendStep::Failed { job_id });
+            }
             ProviderOutcome::RateLimitedNotDelivered => {
                 mark_confirmed_failure(
                     pool,
@@ -449,17 +629,17 @@ pub async fn process_next(
                     now_ms,
                 )
                 .await?;
-                persist_account_warning(pool, control, &lease, "PROVIDER_429").await?;
+                persist_account_warning(pool, control, lease, "PROVIDER_429").await?;
                 return Ok(SendStep::Failed { job_id });
             }
             ProviderOutcome::AccountWarning => {
-                mark_unknown(pool, &lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await?;
-                persist_account_warning(pool, control, &lease, "ACCOUNT_WARNING").await?;
+                mark_unknown(pool, lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await?;
+                persist_account_warning(pool, control, lease, "ACCOUNT_WARNING").await?;
                 return Ok(SendStep::Unknown { job_id });
             }
             ProviderOutcome::Ambiguous => {
-                mark_unknown(pool, &lease, "SEND_OUTCOME_UNKNOWN", now_ms).await?;
-                persist_account_warning(pool, control, &lease, "SEND_OUTCOME_UNKNOWN").await?;
+                mark_unknown(pool, lease, "SEND_OUTCOME_UNKNOWN", now_ms).await?;
+                persist_account_warning(pool, control, lease, "SEND_OUTCOME_UNKNOWN").await?;
                 return Ok(SendStep::Unknown { job_id });
             }
         }
@@ -467,20 +647,38 @@ pub async fn process_next(
     Ok(SendStep::NoEligibleJob)
 }
 
+#[cfg(test)]
+pub(crate) async fn process_next(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    provider: Arc<dyn ProviderSender>,
+    now_ms: i64,
+) -> Result<SendStep, QueueError> {
+    let instant = OffsetDateTime::from_unix_timestamp_nanos(i128::from(now_ms) * 1_000_000)
+        .map_err(|_| QueueError::InvalidInput)?;
+    process_next_with_clock(pool, control, provider, move || instant).await
+}
+
+fn unix_millis(instant: OffsetDateTime) -> i64 {
+    (instant.unix_timestamp_nanos() / 1_000_000) as i64
+}
+
 async fn fetch_candidate_page(
     pool: &SqlitePool,
     cursor: Option<CandidateCursor>,
     now_ms: i64,
 ) -> Result<Vec<sqlx::sqlite::SqliteRow>, QueueError> {
-    let now = format_timestamp(now_ms)?;
+    // SQLite rounds to milliseconds. Include its next millisecond bucket so an exact
+    // due instant is visible even when it rounds up. Rust checks the exact timestamp.
+    let candidate_bound = format_timestamp(now_ms.saturating_add(1))?;
     let rows = if let Some(cursor) = cursor {
         sqlx::query(
             "SELECT * FROM jobs WHERE status='QUEUED' \
-             AND (scheduled_at IS NULL OR scheduled_at <= ?) \
+             AND (scheduled_at IS NULL OR julianday(scheduled_at) <= julianday(?)) \
              AND (created_at > ? OR (created_at = ? AND id > ?)) \
              ORDER BY created_at,id LIMIT ?",
         )
-        .bind(&now)
+        .bind(&candidate_bound)
         .bind(&cursor.created_at)
         .bind(&cursor.created_at)
         .bind(&cursor.id)
@@ -490,9 +688,10 @@ async fn fetch_candidate_page(
     } else {
         sqlx::query(
             "SELECT * FROM jobs WHERE status='QUEUED' \
-             AND (scheduled_at IS NULL OR scheduled_at <= ?) ORDER BY created_at,id LIMIT ?",
+             AND (scheduled_at IS NULL OR julianday(scheduled_at) <= julianday(?)) \
+             ORDER BY created_at,id LIMIT ?",
         )
-        .bind(&now)
+        .bind(&candidate_bound)
         .bind(MAX_CANDIDATES)
         .fetch_all(pool)
         .await?
@@ -500,21 +699,41 @@ async fn fetch_candidate_page(
     Ok(rows)
 }
 
-async fn route_policy(
+async fn dispatch_schedule(
     pool: &SqlitePool,
     job: &QueueJob,
-) -> Result<Option<RateLimitPolicy>, QueueError> {
-    let route_exists: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM routes WHERE id=? AND enabled=1 AND destination_channel=? AND destination_group_id=?",
-    )
-    .bind(&job.route_id)
-    .bind(&job.destination_channel)
-    .bind(&job.destination_group_id)
-    .fetch_optional(pool)
-    .await?;
-    if route_exists.is_none() {
-        return Ok(None);
-    }
+) -> Result<Option<DispatchSchedule>, QueueError> {
+    let (quiet_start, quiet_end): (Option<String>, Option<String>) = match job.route_id.as_deref() {
+        Some(route_id) if job.broadcast_id.is_none() => {
+            let Some(hours) = sqlx::query_as(
+                "SELECT quiet_hours_start, quiet_hours_end FROM routes
+                 WHERE id=? AND enabled=1 AND destination_channel=? AND destination_group_id=?",
+            )
+            .bind(route_id)
+            .bind(&job.destination_channel)
+            .bind(&job.destination_group_id)
+            .fetch_optional(pool)
+            .await?
+            else {
+                return Ok(None);
+            };
+            hours
+        }
+        None if job.broadcast_id.is_some() && job.scheduled_at.is_some() => (None, None),
+        _ => return Ok(None),
+    };
+    Ok(DispatchSchedule::from_stored(
+        job.scheduled_at.as_deref(),
+        job.schedule_timezone.as_deref(),
+        quiet_start.as_deref(),
+        quiet_end.as_deref(),
+    ))
+}
+
+async fn destination_rate_limit(
+    pool: &SqlitePool,
+    job: &QueueJob,
+) -> Result<RateLimitPolicy, QueueError> {
     let row = sqlx::query(
         "SELECT MAX(send_pacing_seconds) AS send_pacing_seconds, \
          MIN(max_posts_per_hour) AS max_posts_per_hour FROM routes \
@@ -524,13 +743,13 @@ async fn route_policy(
     .bind(&job.destination_group_id)
     .fetch_one(pool)
     .await?;
-    Ok(Some(
-        RateLimitPolicy::from_route(
-            row.try_get("send_pacing_seconds")?,
-            row.try_get("max_posts_per_hour")?,
-        )
-        .ok_or(QueueError::InvalidInput)?,
-    ))
+    RateLimitPolicy::from_route(
+        row.try_get::<Option<i64>, _>("send_pacing_seconds")?
+            .unwrap_or(MIN_PACING_SECONDS as i64),
+        row.try_get::<Option<i64>, _>("max_posts_per_hour")?
+            .unwrap_or(i64::from(MAX_POSTS_PER_HOUR)),
+    )
+    .ok_or(QueueError::InvalidInput)
 }
 
 async fn account_is_online(pool: &SqlitePool, job: &QueueJob) -> Result<bool, QueueError> {
@@ -594,52 +813,113 @@ fn additive_jitter_seconds(job_id: &str, maximum: u64) -> u64 {
     hash % maximum.saturating_add(1)
 }
 
-async fn claim_job(
+#[derive(Clone)]
+pub(super) struct DispatchLease {
+    lease: QueueLease,
+    claimed_at: OffsetDateTime,
+    scheduled_for: Option<OffsetDateTime>,
+}
+
+impl DispatchLease {
+    fn allows_dispatch(&self, now: OffsetDateTime) -> bool {
+        now >= self.claimed_at
+            && unix_millis(now) < unix_millis(self.claimed_at).saturating_add(LEASE_TTL_MS)
+            && self.scheduled_for.is_none_or(|due| now >= due)
+    }
+}
+
+pub(super) async fn claim_job(
     pool: &SqlitePool,
     id: &str,
-    now_ms: i64,
-) -> Result<Option<QueueLease>, QueueError> {
+    clock: &impl Fn() -> OffsetDateTime,
+) -> Result<Option<DispatchLease>, QueueError> {
+    // Take the write lock before sampling the time used to grant the lease.
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let claimed_at = clock();
+    let now_ms = unix_millis(claimed_at);
     let lease_until_ms = now_ms
         .checked_add(LEASE_TTL_MS)
         .ok_or(QueueError::InvalidInput)?;
     let now = format_timestamp(now_ms)?;
     let lease_until = format_timestamp(lease_until_ms)?;
     let token = Uuid::new_v4().to_string();
-    let mut transaction = pool.begin().await?;
     let row = sqlx::query(
         "UPDATE jobs SET status='SENDING',lease_until=?,lease_until_ms=?,lease_token=?, \
-         attempts=attempts+1,updated_at=? WHERE id=? AND status='QUEUED' \
-           AND (scheduled_at IS NULL OR scheduled_at <= ?) RETURNING *",
+         attempts=attempts+1,updated_at=? WHERE id=? AND status='QUEUED' RETURNING *",
     )
     .bind(lease_until)
     .bind(lease_until_ms)
     .bind(&token)
     .bind(&now)
     .bind(id)
-    .bind(&now)
     .fetch_optional(&mut *transaction)
     .await?;
-    if let Some(row) = row.as_ref() {
-        let job_id: String = row.try_get("id")?;
-        record_job_transition_tx(
-            &mut transaction,
-            &job_id,
-            "QUEUED",
-            "SENDING",
-            &now,
-            "send_lease_claimed",
-            "lease",
-        )
-        .await?;
+    let Some(job) = row.map(decode_job).transpose()? else {
+        transaction.commit().await?;
+        return Ok(None);
+    };
+    let consent = if job.broadcast_id.is_some() {
+        let Some(consent) = broadcast_consent(&mut transaction, &job).await? else {
+            transaction.rollback().await?;
+            return Ok(None);
+        };
+        Some(consent)
+    } else {
+        None
+    };
+    // SQLite's candidate filter rounds fractional milliseconds. The exact
+    // timestamp from the leased row is authoritative for dispatch.
+    let scheduled_for = match job.scheduled_at.as_deref() {
+        Some(value) => {
+            let Some(due) = parse_utc(value) else {
+                transaction.rollback().await?;
+                return Ok(None);
+            };
+            Some(due)
+        }
+        None => None,
+    };
+    let claim = DispatchLease {
+        lease: QueueLease { job, token },
+        claimed_at,
+        scheduled_for,
+    };
+    let check_at = clock();
+    if !claim.allows_dispatch(check_at) || consent.is_some_and(|grant| !grant.permits_at(check_at))
+    {
+        transaction.rollback().await?;
+        return Ok(None);
     }
+    record_job_transition_tx(
+        &mut transaction,
+        &claim.lease.job.id,
+        "QUEUED",
+        "SENDING",
+        &now,
+        "send_lease_claimed",
+        "lease",
+    )
+    .await?;
     transaction.commit().await?;
-    row.map(|row| {
-        Ok(QueueLease {
-            job: decode_job(row)?,
-            token,
-        })
-    })
-    .transpose()
+    Ok(Some(claim))
+}
+
+async fn current_broadcast_consent(
+    pool: &SqlitePool,
+    lease: &QueueLease,
+) -> Result<Option<DestinationConsent>, QueueError> {
+    let mut conn = pool.acquire().await?;
+    let active: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM jobs WHERE id=? AND status='SENDING' AND lease_token=?)",
+    )
+    .bind(&lease.job.id)
+    .bind(&lease.token)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !active {
+        return Ok(None);
+    }
+    broadcast_consent(&mut conn, &lease.job).await
 }
 
 async fn release_unsent_lease(
@@ -649,7 +929,7 @@ async fn release_unsent_lease(
 ) -> Result<(), QueueError> {
     let now = format_timestamp(now_ms)?;
     let mut transaction = pool.begin().await?;
-    sqlx::query(
+    let result = sqlx::query(
         "UPDATE jobs SET status='QUEUED',lease_until=NULL,lease_until_ms=NULL,lease_token=NULL, \
          attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END,updated_at=? \
          WHERE id=? AND status='SENDING' AND lease_token=?",
@@ -659,11 +939,7 @@ async fn release_unsent_lease(
     .bind(&lease.token)
     .execute(&mut *transaction)
     .await?;
-    let status: Option<String> = sqlx::query_scalar("SELECT status FROM jobs WHERE id=?")
-        .bind(&lease.job.id)
-        .fetch_optional(&mut *transaction)
-        .await?;
-    if status.as_deref() == Some("QUEUED") {
+    if result.rows_affected() == 1 {
         record_job_transition_tx(
             &mut transaction,
             &lease.job.id,
@@ -794,24 +1070,24 @@ mod tests {
         fs,
         path::PathBuf,
         sync::{
-            atomic::{AtomicUsize, Ordering},
             Arc, Mutex,
+            atomic::{AtomicUsize, Ordering},
         },
         time::Duration,
     };
 
-    use sqlx::{query_scalar, SqlitePool};
+    use sqlx::{SqlitePool, query_scalar};
     use uuid::Uuid;
 
     use crate::queue::{
-        approve_pending_job, create_pending_job, enqueue_approved_job, get_job, NewQueueJob,
-        QueueState,
+        NewQueueJob, QueueState, approve_pending_job, create_pending_job, enqueue_approved_job,
+        get_job,
     };
 
     use super::{
+        ProviderOutcome, ProviderSender, RateLimitPolicy, SendStep, SenderControl,
         additive_jitter_seconds, cancel_all_queued, process_next, set_pause_state, set_send_gate,
-        within_rate_limit, ProviderOutcome, ProviderSender, RateLimitPolicy, SendStep,
-        SenderControl,
+        within_rate_limit,
     };
 
     const NOW_MS: i64 = 1_800_000_000_000;
@@ -951,7 +1227,11 @@ mod tests {
     }
 
     impl ProviderSender for FakeSender {
-        fn send(&self, _job: &super::QueueJob) -> ProviderOutcome {
+        fn send(
+            &self,
+            _job: &super::QueueJob,
+            _telegram: Option<(super::TelegramSendPermission, i64)>,
+        ) -> ProviderOutcome {
             self.calls.fetch_add(1, Ordering::AcqRel);
             std::thread::sleep(self.delay);
             self.outcomes
@@ -969,6 +1249,333 @@ mod tests {
         set_send_gate(pool, control, true)
             .await
             .expect("explicitly enable mock sender gate");
+    }
+
+    fn utc_ms(value: &str) -> i64 {
+        value.parse::<jiff::Timestamp>().unwrap().as_millisecond()
+    }
+
+    async fn set_quiet_hours(pool: &SqlitePool, start: &str, end: &str) {
+        sqlx::query("UPDATE routes SET quiet_hours_start=?, quiet_hours_end=? WHERE id='route-a'")
+            .bind(start)
+            .bind(end)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    async fn set_stored_schedule(pool: &SqlitePool, id: &str, at: &str, zone: &str) {
+        sqlx::query("UPDATE jobs SET scheduled_at=?, schedule_timezone=? WHERE id=?")
+            .bind(at)
+            .bind(zone)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    fn acknowledging_sender() -> Arc<FakeSender> {
+        Arc::new(FakeSender::new(
+            [ProviderOutcome::Acknowledged {
+                external_message_id: Some("mock-ack".into()),
+            }],
+            Duration::ZERO,
+        ))
+    }
+
+    #[tokio::test]
+    async fn approved_utc_deadline_and_iana_zone_persist_and_fractional_job_never_sends_early() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let now = utc_ms("2026-12-03T10:30:00Z");
+        seed_destination(pool, "account-a", "group-a", "route-a", 10).await;
+        create_pending_job(
+            pool,
+            &NewQueueJob {
+                id: "job-fractional".into(),
+                deal_id: "deal-sender".into(),
+                route_id: "route-a".into(),
+                destination_channel: "MOCK".into(),
+                destination_account_id: "account-a".into(),
+                destination_group_id: "group-a".into(),
+                payload_text: "offline fixture".into(),
+            },
+            now - 2_000,
+        )
+        .await
+        .unwrap();
+        let schedule = crate::scheduler::validate_schedule(
+            "2026-12-03T10:30:00.500001+00:00",
+            "Asia/Kathmandu",
+            now - 1_000,
+        )
+        .unwrap();
+        crate::queue::approve_deal_jobs(pool, "deal-sender", Some(&schedule), now - 1_000)
+            .await
+            .unwrap();
+        let queued = get_job(pool, "job-fractional").await.unwrap();
+        assert_eq!(
+            queued.scheduled_at.as_deref(),
+            Some("2026-12-03T10:30:00.500001Z")
+        );
+        assert_eq!(queued.schedule_timezone.as_deref(), Some("Asia/Kathmandu"));
+
+        let control = SenderControl::fail_closed();
+        enable_sender(pool, &control).await;
+        let fake = acknowledging_sender();
+        for before_due in [now, now + 500] {
+            assert_eq!(
+                process_next(pool, &control, fake.clone(), before_due)
+                    .await
+                    .unwrap(),
+                SendStep::NoEligibleJob
+            );
+        }
+        assert_eq!(fake.calls(), 0);
+        assert_eq!(get_job(pool, "job-fractional").await.unwrap().attempts, 0);
+        assert_eq!(
+            process_next(pool, &control, fake.clone(), now + 501)
+                .await
+                .unwrap(),
+            SendStep::Sent {
+                job_id: "job-fractional".into()
+            },
+        );
+        assert_eq!(fake.calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn sender_defers_both_dst_folds_and_resumes_at_the_local_quiet_end() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let created = utc_ms("2026-11-01T04:00:00Z");
+        seed_destination(pool, "account-a", "group-a", "route-a", 10).await;
+        seed_job(pool, "job-fold", "account-a", "group-a", "route-a", created).await;
+        set_stored_schedule(pool, "job-fold", "2026-11-01T05:00:00Z", "America/New_York").await;
+        set_quiet_hours(pool, "01:15", "01:45").await;
+        let control = SenderControl::fail_closed();
+        enable_sender(pool, &control).await;
+        let fake = acknowledging_sender();
+        for instant in ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z"] {
+            assert_eq!(
+                process_next(pool, &control, fake.clone(), utc_ms(instant))
+                    .await
+                    .unwrap(),
+                SendStep::NoEligibleJob
+            );
+        }
+        assert_eq!(fake.calls(), 0);
+        let deferred = get_job(pool, "job-fold").await.unwrap();
+        assert_eq!(deferred.status, QueueState::Queued);
+        assert_eq!(deferred.attempts, 0);
+        let end = utc_ms("2026-11-01T06:45:00Z");
+        assert_eq!(
+            process_next(pool, &control, fake.clone(), end)
+                .await
+                .unwrap(),
+            SendStep::Sent {
+                job_id: "job-fold".into()
+            }
+        );
+        assert_eq!(fake.calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn dispatch_clock_recheck_releases_an_unsent_lease_at_the_quiet_boundary() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let boundary = utc_ms("2026-12-03T16:00:00Z");
+        seed_destination(pool, "account-a", "group-a", "route-a", 10).await;
+        seed_job(
+            pool,
+            "job-boundary",
+            "account-a",
+            "group-a",
+            "route-a",
+            boundary - 10_000,
+        )
+        .await;
+        set_quiet_hours(pool, "23:00", "07:00").await;
+        let control = SenderControl::fail_closed();
+        enable_sender(pool, &control).await;
+        let fake = acknowledging_sender();
+
+        let reads = Arc::new(AtomicUsize::new(0));
+        let clock = {
+            let reads = reads.clone();
+            move || {
+                // Cross the boundary after the lease and the blocking task's initial check.
+                let now_ms = if reads.fetch_add(1, Ordering::AcqRel) < 4 {
+                    boundary - 1
+                } else {
+                    boundary
+                };
+                time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(now_ms) * 1_000_000)
+                    .unwrap()
+            }
+        };
+        assert_eq!(
+            super::process_next_with_clock(pool, &control, fake.clone(), clock)
+                .await
+                .unwrap(),
+            SendStep::NoEligibleJob
+        );
+        assert_eq!(reads.load(Ordering::Acquire), 6);
+        assert_eq!(fake.calls(), 0);
+        let deferred = get_job(pool, "job-boundary").await.unwrap();
+        assert_eq!(deferred.status, QueueState::Queued);
+        assert!(deferred.lease_until.is_none());
+        assert_eq!(deferred.attempts, 0);
+        let released_count: i64 = query_scalar(
+            "SELECT COUNT(*) FROM activity_events WHERE event_type='JOB_STATUS_TRANSITION' \
+             AND job_id='job-boundary' AND cause='send_not_started'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(released_count, 1);
+        let end = utc_ms("2026-12-04T00:00:00Z");
+        assert_eq!(
+            process_next(pool, &control, fake.clone(), end)
+                .await
+                .unwrap(),
+            SendStep::Sent {
+                job_id: "job-boundary".into()
+            }
+        );
+        assert_eq!(fake.calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn restart_recovers_only_missed_queued_jobs_after_rearming_and_never_retries_uncertain_sends()
+     {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let before_shutdown = utc_ms("2026-12-03T15:50:00Z");
+        let restart = utc_ms("2026-12-03T18:00:00Z");
+        let quiet_end = utc_ms("2026-12-04T00:00:00Z");
+        seed_destination(pool, "account-a", "group-a", "route-a", 10).await;
+        set_quiet_hours(pool, "23:00", "07:00").await;
+        seed_job(
+            pool,
+            "job-missed",
+            "account-a",
+            "group-a",
+            "route-a",
+            before_shutdown,
+        )
+        .await;
+        set_stored_schedule(
+            pool,
+            "job-missed",
+            "2026-12-03T16:10:00Z",
+            "Asia/Ho_Chi_Minh",
+        )
+        .await;
+        seed_job(
+            pool,
+            "job-future",
+            "account-a",
+            "group-a",
+            "route-a",
+            before_shutdown,
+        )
+        .await;
+        set_stored_schedule(
+            pool,
+            "job-future",
+            "2026-12-04T02:00:00Z",
+            "Asia/Ho_Chi_Minh",
+        )
+        .await;
+        seed_sent(
+            pool,
+            "job-already-sent",
+            "account-a",
+            "group-a",
+            "route-a",
+            before_shutdown - 30_000,
+        )
+        .await;
+        seed_job(
+            pool,
+            "job-inflight",
+            "account-a",
+            "group-a",
+            "route-a",
+            before_shutdown,
+        )
+        .await;
+        let prior_run = SenderControl::fail_closed();
+        enable_sender(pool, &prior_run).await;
+        super::claim_job(pool, "job-inflight", &|| {
+            time::OffsetDateTime::from_unix_timestamp_nanos(
+                i128::from(before_shutdown + 1_000) * 1_000_000,
+            )
+            .unwrap()
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        pool.close().await;
+
+        let reopened = crate::db::open_database_at(&database.path).await.unwrap();
+        let control = SenderControl::fail_closed();
+        control.load_settings_at(&reopened, restart).await.unwrap();
+        let fake = acknowledging_sender();
+        assert_eq!(
+            get_job(&reopened, "job-inflight").await.unwrap().status,
+            QueueState::Unknown
+        );
+        assert_eq!(
+            process_next(&reopened, &control, fake.clone(), restart)
+                .await
+                .unwrap(),
+            SendStep::GateClosed
+        );
+        set_send_gate(&reopened, &control, true).await.unwrap();
+        assert_eq!(
+            process_next(&reopened, &control, fake.clone(), quiet_end - 1)
+                .await
+                .unwrap(),
+            SendStep::NoEligibleJob
+        );
+        assert_eq!(fake.calls(), 0);
+        assert_eq!(
+            process_next(&reopened, &control, fake.clone(), quiet_end)
+                .await
+                .unwrap(),
+            SendStep::Sent {
+                job_id: "job-missed".into()
+            }
+        );
+        reopened.close().await;
+
+        let reopened_again = crate::db::open_database_at(&database.path).await.unwrap();
+        let control = SenderControl::fail_closed();
+        control
+            .load_settings_at(&reopened_again, quiet_end + 60_000)
+            .await
+            .unwrap();
+        set_send_gate(&reopened_again, &control, true)
+            .await
+            .unwrap();
+        assert_eq!(
+            process_next(&reopened_again, &control, fake.clone(), quiet_end + 60_000)
+                .await
+                .unwrap(),
+            SendStep::NoEligibleJob
+        );
+        assert_eq!(fake.calls(), 1);
+        for (id, state) in [
+            ("job-missed", QueueState::Sent),
+            ("job-already-sent", QueueState::Sent),
+            ("job-inflight", QueueState::Unknown),
+            ("job-future", QueueState::Queued),
+        ] {
+            assert_eq!(get_job(&reopened_again, id).await.unwrap().status, state);
+        }
+        reopened_again.close().await;
     }
 
     #[tokio::test]
@@ -1005,6 +1612,127 @@ mod tests {
                 .status,
             QueueState::Queued
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn telegram_route_caps_delayed_dispatch_at_quiet_hours_and_rechecks_revoked_consent() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let control = SenderControl::fail_closed();
+        struct QuietBoundaryProvider {
+            boundary_ms: i64,
+            calls: AtomicUsize,
+        }
+
+        impl ProviderSender for QuietBoundaryProvider {
+            fn send(
+                &self,
+                _job: &super::QueueJob,
+                telegram: Option<(super::TelegramSendPermission, i64)>,
+            ) -> ProviderOutcome {
+                let (grant, dispatch_before_ms) = telegram.unwrap();
+                assert_eq!(grant.expires_at_ms, None);
+                assert_eq!(dispatch_before_ms, self.boundary_ms);
+                self.calls.fetch_add(1, Ordering::AcqRel);
+                // Sidecar regression covers a membership lookup returning at this cutoff.
+                ProviderOutcome::TelegramPollNotReady
+            }
+        }
+
+        let boundary = utc_ms("2026-12-03T16:00:00Z");
+        let fake = Arc::new(QuietBoundaryProvider {
+            boundary_ms: boundary,
+            calls: AtomicUsize::new(0),
+        });
+        let account = "telegram:42";
+        let group = "-101";
+        let route = "route-a";
+        let job = "job-telegram";
+        seed_destination(pool, account, group, route, 10).await;
+        set_quiet_hours(pool, "23:00", "07:00").await;
+        sqlx::query("UPDATE accounts SET channel='TELEGRAM', secret_ref='secure-store://fixture' WHERE id=?")
+            .bind(account)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE routes SET destination_channel='TELEGRAM' WHERE id=?")
+            .bind(route)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO group_permissions(id, channel, account_id, group_id, group_name,
+             role, enabled, authorized_at, notes) VALUES ('perm-telegram','TELEGRAM',?,?,'Fixture',
+             'DESTINATION',1,'2026-01-01T00:00:00Z','Offline grant')",
+        )
+        .bind(account)
+        .bind(group)
+        .execute(pool)
+        .await
+        .unwrap();
+        create_pending_job(
+            pool,
+            &NewQueueJob {
+                id: job.to_owned(),
+                deal_id: "deal-sender".to_owned(),
+                route_id: route.to_owned(),
+                destination_channel: "TELEGRAM".to_owned(),
+                destination_account_id: account.to_owned(),
+                destination_group_id: group.to_owned(),
+                payload_text: "Fixture".to_owned(),
+            },
+            boundary - 2_000,
+        )
+        .await
+        .unwrap();
+        approve_pending_job(pool, job, boundary - 1_000)
+            .await
+            .unwrap();
+        enqueue_approved_job(pool, job, boundary - 500)
+            .await
+            .unwrap();
+        enable_sender(pool, &control).await;
+
+        assert_eq!(
+            process_next(pool, &control, fake.clone(), boundary - 1)
+                .await
+                .unwrap(),
+            SendStep::Deferred {
+                job_id: job.to_owned(),
+            }
+        );
+        let queued = get_job(pool, job).await.unwrap();
+        assert_eq!(queued.status, QueueState::Queued);
+        assert_eq!(queued.attempts, 0);
+        assert_eq!(
+            process_next(pool, &control, fake.clone(), boundary)
+                .await
+                .unwrap(),
+            SendStep::NoEligibleJob,
+        );
+
+        {
+            let _permissions = control.lock_destination_permissions().await;
+            crate::groups::revoke_departed_telegram_group(pool, account, group)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            process_next(pool, &control, fake.clone(), utc_ms("2026-12-04T00:00:00Z"))
+                .await
+                .unwrap(),
+            SendStep::Failed {
+                job_id: job.to_owned(),
+            }
+        );
+        let reason: String = query_scalar("SELECT last_error FROM jobs WHERE id=?")
+            .bind(job)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(reason, "TELEGRAM_CONSENT_REQUIRED");
+        assert_eq!(fake.calls.load(Ordering::Acquire), 1);
     }
 
     #[tokio::test]
@@ -1455,12 +2183,16 @@ mod tests {
             .await
             .unwrap();
         let cap_one = RateLimitPolicy::from_route(5, 1).unwrap();
-        assert!(!within_rate_limit(&database.pool, &job_a, cap_one, NOW_MS)
-            .await
-            .unwrap());
-        assert!(within_rate_limit(&database.pool, &job_b, cap_one, NOW_MS)
-            .await
-            .unwrap());
+        assert!(
+            !within_rate_limit(&database.pool, &job_a, cap_one, NOW_MS)
+                .await
+                .unwrap()
+        );
+        assert!(
+            within_rate_limit(&database.pool, &job_b, cap_one, NOW_MS)
+                .await
+                .unwrap()
+        );
         assert!(
             within_rate_limit(&database.pool, &job_account_b, cap_one, NOW_MS)
                 .await

@@ -4,15 +4,19 @@
 //! disappears while that lease is active, the row becomes UNKNOWN and is never claimed
 //! again until an operator explicitly reconciles it.
 
-use std::{error::Error, fmt};
+use std::{collections::HashSet, error::Error, fmt};
 
-use sqlx::{sqlite::SqliteRow, Row, Sqlite, SqlitePool, Transaction};
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use serde::Deserialize;
+use sqlx::{Row, Sqlite, SqliteConnection, SqlitePool, Transaction, sqlite::SqliteRow};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::db::audit::{AuditError, AuditStore, NewActivityEvent};
+use crate::scheduler::parse_utc;
 
 const MAX_LEASE_TTL_MS: i64 = 15 * 60 * 1_000;
+const MAX_BROADCAST_TARGETS: usize = 20;
+const MAX_BROADCAST_MESSAGE_LENGTH: usize = 4000;
 
 pub mod sender;
 
@@ -66,6 +70,7 @@ pub enum QueueError {
     Conflict,
     InvalidInput,
     InvalidStoredState,
+    UnauthorizedDestination,
     NotFound,
     InvalidTransition { current: QueueState },
     StaleLease,
@@ -78,6 +83,9 @@ impl fmt::Display for QueueError {
             Self::Conflict => formatter.write_str("queue item conflicts with an existing item"),
             Self::InvalidInput => formatter.write_str("queue input is invalid"),
             Self::InvalidStoredState => formatter.write_str("stored queue state is invalid"),
+            Self::UnauthorizedDestination => {
+                formatter.write_str("broadcast destination is not authorized")
+            }
             Self::NotFound => formatter.write_str("queue item was not found"),
             Self::InvalidTransition { current } => {
                 write!(
@@ -121,8 +129,10 @@ impl From<sqlx::Error> for QueueError {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QueueJob {
     pub id: String,
-    pub deal_id: String,
-    pub route_id: String,
+    pub deal_id: Option<String>,
+    pub route_id: Option<String>,
+    pub broadcast_id: Option<String>,
+    pub broadcast_permission_id: Option<String>,
     pub destination_channel: String,
     pub destination_account_id: String,
     pub destination_group_id: String,
@@ -173,10 +183,11 @@ pub(super) async fn record_job_transition_tx(
     cause: &str,
     phase: &str,
 ) -> Result<(), QueueError> {
-    let route_id: Option<String> = sqlx::query_scalar("SELECT route_id FROM jobs WHERE id=?")
-        .bind(job_id)
-        .fetch_optional(&mut **transaction)
-        .await?;
+    let route_id: Option<Option<String>> =
+        sqlx::query_scalar("SELECT route_id FROM jobs WHERE id=?")
+            .bind(job_id)
+            .fetch_optional(&mut **transaction)
+            .await?;
     let route_id = route_id.ok_or(QueueError::NotFound)?;
     let severity = if matches!(to, "FAILED" | "UNKNOWN") {
         "WARN"
@@ -191,7 +202,7 @@ pub(super) async fn record_job_transition_tx(
         message: format!("Job status changed from {from} to {to}"),
         cause: Some(cause.to_owned()),
         phase: Some(phase.to_owned()),
-        route_id: Some(route_id),
+        route_id,
         job_id: Some(job_id.to_owned()),
         correlation_id: Some(job_id.to_owned()),
         trace_id: None,
@@ -217,7 +228,7 @@ pub(super) async fn record_job_event_tx(
     severity: &str,
     created_at: &str,
 ) -> Result<(), QueueError> {
-    let details = sqlx::query_as::<_, (String, String, String, String, Option<String>)>(
+    let details = sqlx::query_as::<_, (Option<String>, String, String, String, Option<String>)>(
         "SELECT route_id,destination_channel,destination_account_id,destination_group_id, \
          external_sent_message_id FROM jobs WHERE id=?",
     )
@@ -250,7 +261,7 @@ pub(super) async fn record_job_event_tx(
         message: message.to_owned(),
         cause: Some(cause.to_owned()),
         phase: Some(phase.to_owned()),
-        route_id: Some(route_id),
+        route_id,
         job_id: Some(job_id.to_owned()),
         correlation_id: Some(job_id.to_owned()),
         trace_id: None,
@@ -264,6 +275,321 @@ pub(super) async fn record_job_event_tx(
             AuditError::Database(error) => QueueError::from(error),
             AuditError::InvalidInput(_) => QueueError::InvalidInput,
         })
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BroadcastTarget {
+    pub permission_id: String,
+    pub channel: String,
+    pub account_id: String,
+    pub group_id: String,
+}
+
+impl BroadcastTarget {
+    fn matches(&self, job: &QueueJob) -> bool {
+        job.broadcast_permission_id.as_deref() == Some(self.permission_id.as_str())
+            && job.destination_channel == self.channel
+            && job.destination_account_id == self.account_id
+            && job.destination_group_id == self.group_id
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum BroadcastAction {
+    Approve,
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DestinationConsent {
+    authorized_at: OffsetDateTime,
+    pub(crate) expires_at: Option<OffsetDateTime>,
+}
+
+impl DestinationConsent {
+    pub(crate) fn from_row(row: &SqliteRow) -> Result<Option<Self>, sqlx::Error> {
+        let role: &str = row.try_get("role")?;
+        let authorized_at: Option<&str> = row.try_get("authorized_at")?;
+        let notes: Option<&str> = row.try_get("notes")?;
+        let expires_at: Option<&str> = row.try_get("expires_at")?;
+        if !matches!(role, "DESTINATION" | "BIDIRECTIONAL")
+            || notes.is_none_or(|reason| reason.trim().is_empty())
+        {
+            return Ok(None);
+        }
+        let Some(authorized_at) = authorized_at.and_then(parse_utc) else {
+            return Ok(None);
+        };
+        let expires_at = match expires_at {
+            Some(value) => {
+                let Some(expiry) = parse_utc(value) else {
+                    return Ok(None);
+                };
+                Some(expiry)
+            }
+            None if role == "DESTINATION" => None,
+            None => return Ok(None),
+        };
+        Ok(Some(Self {
+            authorized_at,
+            expires_at,
+        }))
+    }
+
+    pub(crate) fn permits_at(self, instant: OffsetDateTime) -> bool {
+        self.authorized_at <= instant && self.expires_at.is_none_or(|expiry| instant < expiry)
+    }
+}
+
+async fn destination_consent(
+    conn: &mut SqliteConnection,
+    permission_id: &str,
+    channel: &str,
+    account_id: &str,
+    group_id: &str,
+) -> Result<Option<DestinationConsent>, QueueError> {
+    let row = sqlx::query(
+        "SELECT gp.role, gp.authorized_at, gp.expires_at, gp.notes \
+         FROM group_permissions gp JOIN accounts a \
+         ON a.id=gp.account_id AND a.channel=gp.channel \
+         WHERE gp.id=? AND gp.channel=? AND gp.account_id=? AND gp.group_id=? \
+           AND gp.enabled=1 AND gp.role IN ('DESTINATION','BIDIRECTIONAL')",
+    )
+    .bind(permission_id)
+    .bind(channel)
+    .bind(account_id)
+    .bind(group_id)
+    .fetch_optional(conn)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    Ok(DestinationConsent::from_row(&row)?)
+}
+
+pub(super) async fn broadcast_consent(
+    conn: &mut SqliteConnection,
+    job: &QueueJob,
+) -> Result<Option<DestinationConsent>, QueueError> {
+    let Some(permission_id) = job.broadcast_permission_id.as_deref() else {
+        return Ok(None);
+    };
+    destination_consent(
+        conn,
+        permission_id,
+        &job.destination_channel,
+        &job.destination_account_id,
+        &job.destination_group_id,
+    )
+    .await
+}
+
+/// Writes exactly the explicitly confirmed targets as one pending-review batch.
+/// Repeating the same identifier and snapshot returns the existing rows.
+pub async fn create_broadcast_jobs(
+    pool: &SqlitePool,
+    broadcast_id: &str,
+    message: &str,
+    scheduled_at: &str,
+    schedule_timezone: &str,
+    targets: &[BroadcastTarget],
+    now_ms: i64,
+) -> Result<Vec<QueueJob>, QueueError> {
+    validate_id(broadcast_id)?;
+    if message.trim().is_empty()
+        || message.encode_utf16().count() > MAX_BROADCAST_MESSAGE_LENGTH
+        || targets.is_empty()
+        || targets.len() > MAX_BROADCAST_TARGETS
+    {
+        return Err(QueueError::InvalidInput);
+    }
+    let mut destinations = HashSet::new();
+    for target in targets {
+        validate_id(&target.permission_id)?;
+        validate_id(&target.channel)?;
+        validate_id(&target.account_id)?;
+        validate_id(&target.group_id)?;
+        if !destinations.insert((&target.channel, &target.group_id)) {
+            return Err(QueueError::InvalidInput);
+        }
+    }
+
+    let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let existing = sqlx::query("SELECT * FROM jobs WHERE broadcast_id=? ORDER BY id")
+        .bind(broadcast_id)
+        .fetch_all(&mut *transaction)
+        .await?
+        .into_iter()
+        .map(decode_job)
+        .collect::<Result<Vec<_>, _>>()?;
+
+    if !existing.is_empty() {
+        // A retry can arrive after the intended delivery time. Normalize the
+        // submitted timestamp without changing the stored or approved batch.
+        let schedule = crate::scheduler::validate_schedule(scheduled_at, schedule_timezone, 0)?;
+        if existing.len() == targets.len()
+            && existing.iter().all(|job| {
+                job.payload_text == message
+                    && job.scheduled_at.as_deref() == Some(schedule.scheduled_at.as_str())
+                    && job.schedule_timezone.as_deref() == Some(schedule_timezone)
+                    && targets.iter().any(|target| target.matches(job))
+            })
+        {
+            transaction.commit().await?;
+            return Ok(existing);
+        }
+        return Err(QueueError::Conflict);
+    }
+
+    let schedule = crate::scheduler::validate_schedule(scheduled_at, schedule_timezone, now_ms)?;
+    let scheduled_for = parse_utc(&schedule.scheduled_at).ok_or(QueueError::InvalidInput)?;
+    let mut jobs = Vec::with_capacity(targets.len());
+    for target in targets {
+        if !destination_consent(
+            &mut transaction,
+            &target.permission_id,
+            &target.channel,
+            &target.account_id,
+            &target.group_id,
+        )
+        .await?
+        .is_some_and(|consent| consent.permits_at(scheduled_for))
+        {
+            return Err(QueueError::UnauthorizedDestination);
+        }
+        let id = Uuid::new_v4().to_string();
+        let row = sqlx::query(
+            "INSERT INTO jobs (id,broadcast_id,broadcast_permission_id,destination_channel, \
+             destination_account_id,destination_group_id,status,payload_text,created_at,updated_at, \
+             scheduled_at,schedule_timezone) VALUES (?,?,?,?,?,?,'PENDING_REVIEW',?,?,?,?,?) RETURNING *",
+        )
+        .bind(&id)
+        .bind(broadcast_id)
+        .bind(&target.permission_id)
+        .bind(&target.channel)
+        .bind(&target.account_id)
+        .bind(&target.group_id)
+        .bind(message)
+        .bind(&now)
+        .bind(&now)
+        .bind(&schedule.scheduled_at)
+        .bind(&schedule.schedule_timezone)
+        .fetch_one(&mut *transaction)
+        .await?;
+        record_job_transition_tx(
+            &mut transaction,
+            &id,
+            "CREATED",
+            "PENDING_REVIEW",
+            &now,
+            "broadcast_confirmed",
+            "review",
+        )
+        .await?;
+        jobs.push(decode_job(row)?);
+    }
+    transaction.commit().await?;
+    Ok(jobs)
+}
+
+pub async fn list_broadcast_jobs(
+    pool: &SqlitePool,
+    limit: u32,
+    offset: u64,
+) -> Result<(Vec<QueueJob>, i64), QueueError> {
+    let mut transaction = pool.begin().await?;
+    let total = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE broadcast_id IS NOT NULL")
+        .fetch_one(&mut *transaction)
+        .await?;
+    let jobs = sqlx::query(
+        "SELECT * FROM jobs WHERE broadcast_id IS NOT NULL \
+         ORDER BY CASE WHEN status IN ('PENDING_REVIEW','QUEUED','SENDING') THEN 0 ELSE 1 END, \
+         created_at DESC,id DESC LIMIT ? OFFSET ?",
+    )
+    .bind(i64::from(limit))
+    .bind(offset as i64)
+    .fetch_all(&mut *transaction)
+    .await?
+    .into_iter()
+    .map(decode_job)
+    .collect::<Result<Vec<_>, _>>()?;
+    transaction.commit().await?;
+    Ok((jobs, total))
+}
+
+/// Approves or cancels one exact broadcast job. An already leased job cannot be cancelled.
+pub async fn update_broadcast_job(
+    pool: &SqlitePool,
+    id: &str,
+    action: BroadcastAction,
+    now_ms: i64,
+) -> Result<QueueJob, QueueError> {
+    validate_id(id)?;
+    let now = format_timestamp(now_ms)?;
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let row = sqlx::query("SELECT * FROM jobs WHERE id=? AND broadcast_id IS NOT NULL")
+        .bind(id)
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or(QueueError::NotFound)?;
+    let current = decode_job(row)?;
+    let (next, cause) = match action {
+        BroadcastAction::Approve if current.status == QueueState::PendingReview => {
+            let scheduled_at = current
+                .scheduled_at
+                .as_deref()
+                .ok_or(QueueError::InvalidStoredState)?;
+            let timezone = current
+                .schedule_timezone
+                .as_deref()
+                .ok_or(QueueError::InvalidStoredState)?;
+            let schedule = crate::scheduler::validate_schedule(scheduled_at, timezone, now_ms)?;
+            let scheduled_for =
+                parse_utc(&schedule.scheduled_at).ok_or(QueueError::InvalidStoredState)?;
+            if !broadcast_consent(&mut transaction, &current)
+                .await?
+                .is_some_and(|consent| consent.permits_at(scheduled_for))
+            {
+                return Err(QueueError::UnauthorizedDestination);
+            }
+            (QueueState::Queued, "broadcast_approved")
+        }
+        BroadcastAction::Cancel
+            if matches!(
+                current.status,
+                QueueState::PendingReview | QueueState::Queued
+            ) =>
+        {
+            (QueueState::Cancelled, "user_cancelled")
+        }
+        _ => {
+            return Err(QueueError::InvalidTransition {
+                current: current.status,
+            });
+        }
+    };
+    let row =
+        sqlx::query("UPDATE jobs SET status=?, updated_at=? WHERE id=? AND status=? RETURNING *")
+            .bind(next.as_str())
+            .bind(&now)
+            .bind(id)
+            .bind(current.status.as_str())
+            .fetch_optional(&mut *transaction)
+            .await?
+            .ok_or(QueueError::Conflict)?;
+    record_job_transition_tx(
+        &mut transaction,
+        id,
+        current.status.as_str(),
+        next.as_str(),
+        &now,
+        cause,
+        "review",
+    )
+    .await?;
+    let updated = decode_job(row)?;
+    transaction.commit().await?;
+    Ok(updated)
 }
 
 /// Inserts a review item durably. The primary key is caller supplied so retries can reuse the
@@ -589,7 +915,7 @@ pub async fn simulate_mock_send(
     }
     let result = sqlx::query(
         "UPDATE jobs SET status = 'SENT', sent_at = ?, updated_at = ? \
-         WHERE id = ? AND destination_channel = 'MOCK' AND status = 'QUEUED' \
+         WHERE id = ? AND broadcast_id IS NULL AND destination_channel = 'MOCK' AND status = 'QUEUED' \
            AND (scheduled_at IS NULL OR scheduled_at <= ?)",
     )
     .bind(&now)
@@ -654,7 +980,7 @@ pub async fn claim_next(
     let row = sqlx::query(
         "UPDATE jobs SET status = 'SENDING', lease_until = ?, lease_until_ms = ?, lease_token = ?, \
          attempts = attempts + 1, updated_at = ? \
-         WHERE id = (SELECT id FROM jobs WHERE status = 'QUEUED' \
+         WHERE id = (SELECT id FROM jobs WHERE status = 'QUEUED' AND broadcast_id IS NULL \
              AND (scheduled_at IS NULL OR scheduled_at <= ?) ORDER BY created_at, id LIMIT 1) \
          AND status = 'QUEUED' RETURNING *",
     )
@@ -755,7 +1081,9 @@ pub async fn retry_confirmed_failure(
 /// is eligible for claim/retry until a human records a definitive result.
 pub async fn expire_leases(pool: &SqlitePool, now_ms: i64) -> Result<u64, QueueError> {
     let now = format_timestamp(now_ms)?;
-    let mut transaction = pool.begin().await?;
+    // Reserve the write lock before reading so a concurrent cancellation cannot
+    // invalidate the snapshot when this transaction tries to update it.
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
     let expired_ids = sqlx::query_scalar::<_, String>(
         "SELECT id FROM jobs WHERE status='SENDING' AND lease_until_ms <= ? ORDER BY id",
     )
@@ -962,7 +1290,7 @@ async fn transition(
     let now = format_timestamp(now_ms)?;
     let mut transaction = pool.begin().await?;
     let result =
-        sqlx::query("UPDATE jobs SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+        sqlx::query("UPDATE jobs SET status = ?, updated_at = ? WHERE id = ? AND status = ? AND broadcast_id IS NULL")
             .bind(next.as_str())
             .bind(&now)
             .bind(id)
@@ -1019,6 +1347,8 @@ fn decode_job(row: SqliteRow) -> Result<QueueJob, QueueError> {
         id: row.try_get("id")?,
         deal_id: row.try_get("deal_id")?,
         route_id: row.try_get("route_id")?,
+        broadcast_id: row.try_get("broadcast_id")?,
+        broadcast_permission_id: row.try_get("broadcast_permission_id")?,
         destination_channel: row.try_get("destination_channel")?,
         destination_account_id: row.try_get("destination_account_id")?,
         destination_group_id: row.try_get("destination_group_id")?,

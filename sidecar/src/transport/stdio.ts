@@ -2,6 +2,7 @@ import {
   DEFAULT_MAX_FRAME_BYTES,
   DEFAULT_MAX_PENDING,
   IpcProtocolError,
+  RpcFailure,
   encodeResponse,
   parseRequestFrame,
   type RpcRequest,
@@ -118,7 +119,7 @@ export async function serveStdioTransport(options: StdioTransportOptions): Promi
         active += 1;
         void Promise.resolve()
           .then(() => {
-            if (request.op === 'HEALTH') return { status: 'ok', timestamp: new Date().toISOString() };
+            if (request.op === 'HEALTH' && !request.accountId) return { status: 'ok', timestamp: new Date().toISOString() };
             return options.handleRequest(request);
           })
           .then(async (result) => {
@@ -133,6 +134,10 @@ export async function serveStdioTransport(options: StdioTransportOptions): Promi
             }
             if (error instanceof IpcProtocolError && error.code === 'FRAME_TOO_LARGE') {
               await writeResponse(safeErrorResponse(request.id, 'RESPONSE_TOO_LARGE', 'Response exceeded the IPC frame limit.'));
+              return;
+            }
+            if (error instanceof RpcFailure && /^[A-Z0-9_:-]{1,64}$/.test(error.code)) {
+              await writeResponse(safeErrorResponse(request.id, error.code, 'Sidecar connector operation failed.', error.retryable));
               return;
             }
             await writeResponse(safeErrorResponse(request.id, 'INTERNAL_ERROR', 'Sidecar request failed.'));

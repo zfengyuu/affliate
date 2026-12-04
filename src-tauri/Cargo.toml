@@ -21,6 +21,7 @@ tauri-build = { version = "2.7.4", features = [] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
+jiff = { version = "=0.2.46", default-features = false, features = ["std", "tzdb-bundle-always"] }
 tauri = { version = "2.12.5", features = ["tray-icon"] }
 tauri-plugin-log = "2"
 sqlx = { version = "0.8.6", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite"] }

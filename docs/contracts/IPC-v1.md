@@ -409,3 +409,17 @@ Mã nguồn triển khai ở các phase tiếp theo phải nhập khẩu và tu�
 2. **Phase P02 (Local Database & Security):** Rust Core ánh xạ đúng các trường của `SourceMessage`, `Deal`, `Job` vào các câu lệnh SQL migration và `sqlx` query models; trạng thái `UNKNOWN_RESULT` phải được xử lý chính xác theo máy trạng thái công việc.
 3. **Phase P03 (Shopee Engine):** Parser xuất dữ liệu chuẩn `ParsedShopeeUrl`, bộ tạo link xuất `GeneratedAffiliateLink` kèm nhãn `AttributionStatus = UNVERIFIED`.
 4. **Phase P04 (Channel Adapters & Sidecar):** Tiến trình Node.js Sidecar nhận lệnh `RpcRequest` và phát `ConnectorEvent` đúng cấu trúc, vượt qua bài kiểm tra `assertNoSecrets()`.
+
+### 6.5 Telegram trên macOS
+
+Luồng Telegram dùng chính sách Zero-Secret của JSONL. Một socket kế thừa riêng cấp thông tin xác thực từ Rust cho đúng tiến trình con, theo `requestId` và `accountId`. Socket này không mở cổng mạng và không có lệnh từ WebView.
+
+Sidecar phát `GROUP_UPSERTED`, `GROUP_REMOVED` và `MESSAGE` với ID ổn định. Rust lưu thay đổi nhóm hoặc hoàn tất kiểm tra quyền và xử lý tin nhắn trước khi gửi `ACK_TELEGRAM_EVENT` cho cùng thế hệ tiến trình. Sidecar chỉ tăng offset Telegram khi đã nhận xác nhận hoặc đã bỏ qua cập nhật không hỗ trợ. Nếu mất xác nhận, lần xử lý tiếp theo dùng cùng ID tin nhắn. Sidecar bỏ offset sau một poll rỗng đã xác nhận lô cũ. Offset còn lại hết hạn trước khi Telegram có thể cấp ID thấp hơn sau một tuần không có cập nhật.
+
+`TELEGRAM_POLL_CHECKPOINT` dùng `CHECK` để Rust xác minh mốc polling của đúng tài khoản trước khi xử lý cập nhật, và `RECORD` để lưu mốc sau khi xử lý xong. Rust xác nhận từng bước sau khi hoàn tất thay đổi. Mốc nằm trong dữ liệu sức khỏe cục bộ nên không được khôi phục từ bản sao lưu. Lệnh khôi phục khóa xử lý sự kiện và gửi, đồng thời dừng thế hệ sidecar cũ. Thế hệ mới phải qua `CHECK` trước khi xử lý cập nhật. Mốc thiếu hoặc đã cũ từ 23 giờ buộc cấp lại quyền nhóm.
+
+`SEND_MESSAGE` chỉ gọi Telegram sau khi listener đã xử lý hết cập nhật đang chờ, Rust kiểm tra quyền của đúng tài khoản và nhóm, và Telegram xác minh bot hiện có quyền gửi trong nhóm. Nếu listener chưa bắt kịp hoặc gặp lỗi, yêu cầu được hoãn trước khi gọi `sendMessage`. Hàng đợi giữ công việc để kiểm tra quyền lại trong lượt sau. Đối với Telegram, Rust chuyển `consent_expires_at_ms` của đúng quyền qua IPC. Giá trị `null` dành cho quyền điểm đến không có hạn. `dispatch_before_ms` ngăn sidecar bắt đầu gửi khi IPC đã chờ gần hết thời gian Rust giữ khóa quyền hoặc route đã vào giờ yên lặng. Sidecar kiểm tra lại hạn của quyền hai chiều ngay trước `sendMessage` và trả `TELEGRAM_CONSENT_REQUIRED` nếu quyền đã hết hạn hoặc thiếu. Khi xác nhận gửi thành công, `SEND_MESSAGE` trả về Telegram `message_id`. Lỗi 429 xác nhận lần gửi chưa giao. Timeout hoặc mất kết nối sau yêu cầu chuyển sang đối soát, không tự gửi lại.
+
+### Lịch gửi theo route và Broadcast thủ công
+
+Worker kiểm tra thời điểm UTC đã lưu ngay trước khi chuyển yêu cầu gửi. Job theo route áp dụng giờ yên lặng của route theo múi giờ IANA đã lưu. Job theo route chưa đặt lịch dùng múi giờ mặc định `Asia/Ho_Chi_Minh`. Broadcast thủ công áp dụng thời điểm UTC đã lưu, quyền của từng nhóm đích và giới hạn gửi chung. Giờ yên lặng theo route chỉ áp dụng cho job có route.

@@ -253,3 +253,15 @@ Mọi tác vụ xuất bản tin nhắn đều tuân thủ vòng đời trạng 
   - Cần duy trì các lớp chuyển đổi kiểu dữ liệu (DTO contracts) đồng bộ giữa TypeScript (Zod) và Rust (Serde).
   - Không có Sandbox cấp HĐH ở MVP: Nếu Sidecar bị tấn công RCE hoàn toàn, việc bảo vệ hệ thống tệp phụ thuộc vào quyền hạn của tài khoản người dùng trên HĐH.
   - Cần thao tác đối soát thủ công từ người dùng khi xảy ra sự cố mạng ở trạng thái `UNKNOWN_RESULT`.
+
+### Telegram Bot API trên macOS
+
+Telegram sử dụng grammY trong Node sidecar và Keychain do Rust quản lý. Kênh cấp thông tin xác thực là socket macOS riêng của tiến trình con. Định dạng JSONL vẫn chỉ mang dữ liệu đã chuẩn hóa và định danh tương quan. Web chạy trong trình duyệt hiển thị dữ liệu mô phỏng. Windows được hoãn.
+
+Bot nhận cập nhật bằng long polling sau khi người dùng bật lắng nghe. Nhóm xuất hiện qua cập nhật thành viên hoặc tin nhắn bot được phép nhận. Ứng dụng lưu nhóm mới ở trạng thái chưa cấp quyền. Việc nhận tin tuân theo quyền nguồn của từng nhóm và xử lý giao dịch trước khi xác nhận cập nhật. Hàng đợi kiểm tra quyền gửi của đúng tài khoản và nhóm ngay trước khi gửi. Khi nhận cập nhật bot rời nhóm, ứng dụng thu hồi quyền đã lưu cho nhóm đó trước khi cho gửi tiếp. Kết nối tài khoản chưa mở quyền gửi. Sau khi bật lắng nghe hoặc khôi phục polling, sidecar đợi xử lý xong các cập nhật đang chờ và kiểm tra trạng thái thành viên hiện tại của bot trước mỗi lần gửi.
+
+Telegram chỉ giữ cập nhật tối đa 24 giờ. Rust lưu mốc polling theo tài khoản sau khi các cập nhật đang chờ đã được xử lý. Nếu chưa có mốc hợp lệ hoặc mốc đã cũ từ 23 giờ, Rust thu hồi quyền nhóm cũ trước khi xử lý cập nhật và mở lại gửi. Người vận hành phải cấp quyền lại cho từng nhóm. Với quyền hai chiều, sidecar kiểm tra lại hạn quyền sau khi xác minh thành viên, ngay trước lệnh gửi.
+
+Trên macOS, khôi phục bản sao lưu đợi lượt gửi và sự kiện Telegram đang xử lý hoàn tất, rồi thay tiến trình kết nối trước khi nạp dữ liệu. Bản sao lưu không mang mốc polling đang hoạt động. Sau khi khôi phục, người vận hành cần kết nối lại Telegram, cấp lại quyền cho nhóm và bật lại gửi.
+
+Cho lần triển khai này, tin gửi hướng tới nhóm hoặc supergroup ở vị trí mặc định. Nguồn tin hỗ trợ văn bản bot nhận được theo quyền và chế độ riêng tư của Telegram. Sau khi cấu hình webhook cho bot, phải dùng một bot khác hoặc bỏ webhook theo quyết định của người quản trị trước khi ứng dụng có thể polling.

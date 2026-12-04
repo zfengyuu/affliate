@@ -74,6 +74,15 @@ describe("P01-T04 app shell", () => {
     });
   });
 
+  it("renders the broadcast composer at its declared route", async () => {
+    const { router } = renderApp("/broadcast");
+    expect(await screen.findByTestId("broadcast-page")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/broadcast");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Gửi theo nhóm" }),
+    ).toBeTruthy();
+  });
+
   it("renders and navigates all 11 declared P0/P1 pages from the sidebar", async () => {
     const user = userEvent.setup();
     const { router } = renderApp("/onboarding");

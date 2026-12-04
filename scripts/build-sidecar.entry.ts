@@ -2,6 +2,11 @@ import { Zalo, ZaloApiError } from "zca-js";
 import { WebSocket } from "ws";
 import QRCode from "qrcode";
 import { createRpcDispatcher } from "../sidecar/src/transport/dispatcher.js";
+import {
+  createTelegramTransport,
+  openTelegramCredentialPipe,
+} from "../sidecar/src/adapters/telegram/telegram-transport.js";
+import { encodeEvent } from "../sidecar/src/transport/protocol.js";
 import { runStdioTransport } from "../sidecar/src/transport/stdio.js";
 import { processMessageContent } from "../packages/affiliate-core/src/message-processor.ts";
 import { resolveShopeeShortLink } from "../packages/affiliate-core/src/resolver.ts";
@@ -76,8 +81,33 @@ async function main() {
 
   try {
     if (args.includes("--ipc-jsonl")) {
+      const telegram = createTelegramTransport(
+        (event) =>
+          new Promise<void>((resolve, reject) => {
+            const kind =
+              event.event_type === "MESSAGE_RECEIVED"
+                ? "MESSAGE"
+                : event.event_type;
+            const frame = encodeEvent({
+              v: 1,
+              eventId: event.event_id,
+              accountId: event.account_id,
+              channel: event.channel,
+              kind,
+              occurredAt: event.occurred_at,
+              payload: event.payload,
+            });
+            process.stdout.write(frame, (error) =>
+              error ? reject(error) : resolve(),
+            );
+          }),
+        args.includes("--telegram-credential-pipe")
+          ? openTelegramCredentialPipe()
+          : undefined,
+      );
       const dispatcher = createRpcDispatcher({
-        resolve: () => undefined,
+        resolve: telegram.resolve,
+        onChannelEvent: telegram.onEvent,
         processContent: (content) =>
           processMessageContent(content, {
             resolveShortLink: resolveShopeeShortLink,
@@ -87,7 +117,13 @@ async function main() {
             input as Parameters<typeof convertAffiliateLink>[0],
           ),
       });
-      await runStdioTransport(dispatcher);
+      try {
+        await runStdioTransport((request) =>
+          telegram.dispatch(request, dispatcher),
+        );
+      } finally {
+        await telegram.close();
+      }
       return;
     }
 
@@ -98,7 +134,11 @@ async function main() {
     console.error(
       JSON.stringify({
         status: "error",
-        error: err instanceof Error ? err.message : String(err),
+        error: args.includes("--ipc-jsonl")
+          ? "Sidecar transport failed."
+          : err instanceof Error
+            ? err.message
+            : String(err),
         timestamp: new Date().toISOString(),
       }),
     );

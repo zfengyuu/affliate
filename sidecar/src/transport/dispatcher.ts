@@ -151,6 +151,14 @@ export function createRpcDispatcher(
           text: requiredString(request.payload, "text"),
           idempotency_key: requiredString(request.payload, "idempotency_key"),
         };
+        if (request.channel === "TELEGRAM") {
+          const expiry = request.payload.consent_expires_at_ms;
+          if (expiry === null || typeof expiry === "number")
+            input.consent_expires_at_ms = expiry;
+          const dispatchBefore = request.payload.dispatch_before_ms;
+          if (typeof dispatchBefore === "number")
+            input.dispatch_before_ms = dispatchBefore;
+        }
         return adapter.send(input);
       }
       case "HEALTH":

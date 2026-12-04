@@ -1,4 +1,8 @@
-import { ErrorCode, type IsoUtcTimestamp } from "@bonbon/contracts";
+import {
+  ErrorCode,
+  type ChannelAccount,
+  type IsoUtcTimestamp,
+} from "@bonbon/contracts";
 
 import { mockPageData } from "@/mocks/fixtures";
 import type {
@@ -10,6 +14,15 @@ import type {
 import type { RepositoryScenario } from "@/lib/repositories/scenario";
 
 const sampleTime = "2026-01-01T00:00:00.000Z" as IsoUtcTimestamp;
+
+export const telegramConnectionExample: ChannelAccount = {
+  id: "mock-telegram",
+  channel: "TELEGRAM",
+  display_name: "Bot Telegram mẫu",
+  status: "DISCONNECTED",
+  is_test_account: true,
+  created_at: sampleTime,
+};
 
 export function createMockRepositories(
   scenario: RepositoryScenario,

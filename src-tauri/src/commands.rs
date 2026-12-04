@@ -26,9 +26,9 @@ use crate::{
     db::audit::{AuditError, AuditStore, HistoryFilters, HistoryQuery},
     db::repositories::{
         AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
-        AffiliateProfileListFilter, AffiliateProfileRepository, GroupListFilter, GroupRepository,
-        GroupRole, NewAffiliateProfile, PageRequest, RepositoryError, UpdateAccount,
-        UpdateAffiliateProfile, UpdateGroupPermission, UtcTimestamp,
+        AffiliateProfileListFilter, AffiliateProfileRepository, ChannelType, GroupListFilter,
+        GroupRepository, GroupRole, NewAffiliateProfile, PageRequest, RepositoryError,
+        UpdateAccount, UpdateAffiliateProfile, UpdateGroupPermission, UtcTimestamp,
     },
     queue::{self, ManualResolution, QueueError},
     security::SecretService,
@@ -103,6 +103,9 @@ fn queue_error(error: QueueError) -> AppError {
             AppError::validation("ID công việc đã tồn tại hoặc dữ liệu liên kết không hợp lệ.")
         }
         QueueError::InvalidInput => AppError::validation("Dữ liệu công việc không hợp lệ."),
+        QueueError::UnauthorizedDestination => {
+            AppError::validation("Nhóm đích thiếu quyền gửi tại thời điểm đã hẹn.")
+        }
         QueueError::NotFound => AppError::validation("Không tìm thấy công việc."),
         QueueError::InvalidTransition { .. } | QueueError::StaleLease => {
             AppError::validation("Công việc đã đổi trạng thái hoặc không còn lease hợp lệ.")
@@ -980,11 +983,12 @@ async fn load_connection_account(
     Ok(account)
 }
 
-fn account_status_for_connection(state: ConnectionState) -> AccountStatus {
+fn account_status_for_connection(state: ConnectionState, channel: ChannelType) -> AccountStatus {
     match state {
         ConnectionState::Disconnected | ConnectionState::Stopped => AccountStatus::Disconnected,
         ConnectionState::Connecting | ConnectionState::Reconnecting => AccountStatus::Connecting,
         ConnectionState::QrWait => AccountStatus::QrRequired,
+        ConnectionState::Connected if channel == ChannelType::Telegram => AccountStatus::Connecting,
         ConnectionState::Connected | ConnectionState::Listening => AccountStatus::Online,
         ConnectionState::Degraded => AccountStatus::Degraded,
     }
@@ -1012,7 +1016,7 @@ async fn persist_connection_snapshot(
             UpdateAccount {
                 external_account_id: account.external_account_id.clone(),
                 display_name: account.display_name.clone(),
-                status: account_status_for_connection(snapshot.state),
+                status: account_status_for_connection(snapshot.state, account.channel),
                 is_test_account: account.is_test_account,
                 secret_ref: account.secret_ref.clone(),
                 last_heartbeat: account.last_heartbeat.clone(),
@@ -1023,6 +1027,73 @@ async fn persist_connection_snapshot(
         .map_err(repo_error)?
         .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+static TELEGRAM_LIFECYCLE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn connect_requested_account(
+    db: &SqlitePool,
+    sidecar: &SidecarState,
+    secrets: &SecretService,
+    request: &LoginRequest,
+    operation: &'static str,
+) -> IpcResult<ConnectionSnapshot> {
+    validate_login_request(request)?;
+    #[cfg(target_os = "macos")]
+    let _serial = if request.channel == "TELEGRAM" {
+        Some(TELEGRAM_LIFECYCLE.lock().await)
+    } else {
+        None
+    };
+    let account = load_connection_account(db, request).await?;
+    let snapshot = if account.channel == ChannelType::Telegram {
+        #[cfg(target_os = "macos")]
+        {
+            let setup_required = || {
+                AppError::new(
+                    "TELEGRAM_SETUP_REQUIRED",
+                    "Hãy cấu hình thông tin xác thực bot Telegram trong Terminal trước khi kết nối.",
+                    false,
+                )
+            };
+            let reference = account.secret_ref.clone().ok_or_else(setup_required)?;
+            let bot_id = account
+                .external_account_id
+                .clone()
+                .ok_or_else(setup_required)?;
+            let value = secrets.read(reference).await.map_err(|error| match error {
+                crate::security::SecretStoreError::NotFound => setup_required(),
+                _ => AppError::new(
+                    "SECRET_STORE_LOCKED",
+                    "Không thể đọc thông tin xác thực từ Keychain.",
+                    false,
+                ),
+            })?;
+            let handle = sidecar.0.clone();
+            let account_id = account.id.clone();
+            let response = tauri::async_runtime::spawn_blocking(move || {
+                handle.request_telegram(operation, &account_id, &bot_id, value)
+            })
+            .await
+            .map_err(|_| AppError::unavailable("Tiến trình kết nối không phản hồi."))?
+            .map_err(|_| {
+                AppError::unavailable("Không thể kết nối an toàn với tiến trình Telegram.")
+            })?;
+            decode_lifecycle_response(response)?
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = secrets;
+            return Err(AppError::unavailable(
+                "Kết nối Telegram chỉ khả dụng trên macOS.",
+            ));
+        }
+    } else {
+        lifecycle_request(sidecar, operation, &request.account_id, &request.channel).await?
+    };
+    persist_connection_snapshot(db, &account, &snapshot).await?;
+    Ok(snapshot)
 }
 
 async fn lifecycle_request(
@@ -1047,6 +1118,12 @@ async fn lifecycle_request(
     .map_err(|_| AppError::unavailable("Tiến trình kết nối không phản hồi. Hãy thử lại."))?
     .map_err(|_| AppError::unavailable("Không thể liên hệ tiến trình kết nối. Hãy thử lại."))?;
 
+    decode_lifecycle_response(response)
+}
+
+fn decode_lifecycle_response(
+    response: crate::sidecar::SidecarResponse,
+) -> IpcResult<ConnectionSnapshot> {
     if !response.ok {
         let code = response.error.as_ref().map(|error| error.code.as_str());
         let (safe_code, message, retryable) = match code {
@@ -1090,13 +1167,9 @@ pub async fn start_login(
     request: LoginRequest,
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
+    secrets: State<'_, SecretService>,
 ) -> IpcResult<ConnectionSnapshot> {
-    validate_login_request(&request)?;
-    let account = load_connection_account(&db, &request).await?;
-    let snapshot =
-        lifecycle_request(&sidecar, "CONNECT", &request.account_id, &request.channel).await?;
-    persist_connection_snapshot(&db, &account, &snapshot).await?;
-    Ok(snapshot)
+    connect_requested_account(&db, &sidecar, &secrets, &request, "CONNECT").await
 }
 
 #[tauri::command]
@@ -1106,6 +1179,12 @@ pub async fn start_listening(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
+    #[cfg(target_os = "macos")]
+    let _serial = if request.channel == "TELEGRAM" {
+        Some(TELEGRAM_LIFECYCLE.lock().await)
+    } else {
+        None
+    };
     let account = load_connection_account(&db, &request).await?;
     let snapshot = lifecycle_request(
         &sidecar,
@@ -1123,13 +1202,9 @@ pub async fn reconnect_account(
     request: LoginRequest,
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
+    secrets: State<'_, SecretService>,
 ) -> IpcResult<ConnectionSnapshot> {
-    validate_login_request(&request)?;
-    let account = load_connection_account(&db, &request).await?;
-    let snapshot =
-        lifecycle_request(&sidecar, "RECONNECT", &request.account_id, &request.channel).await?;
-    persist_connection_snapshot(&db, &account, &snapshot).await?;
-    Ok(snapshot)
+    connect_requested_account(&db, &sidecar, &secrets, &request, "RECONNECT").await
 }
 
 #[tauri::command]
@@ -1139,6 +1214,12 @@ pub async fn disconnect_account(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
+    #[cfg(target_os = "macos")]
+    let _serial = if request.channel == "TELEGRAM" {
+        Some(TELEGRAM_LIFECYCLE.lock().await)
+    } else {
+        None
+    };
     let account = load_connection_account(&db, &request).await?;
     let snapshot = lifecycle_request(
         &sidecar,
@@ -1158,14 +1239,24 @@ pub async fn get_connection_state(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
-    let _account = load_connection_account(&db, &request).await?;
-    lifecycle_request(
+    #[cfg(target_os = "macos")]
+    let _serial = if request.channel == "TELEGRAM" {
+        Some(TELEGRAM_LIFECYCLE.lock().await)
+    } else {
+        None
+    };
+    let account = load_connection_account(&db, &request).await?;
+    let snapshot = lifecycle_request(
         &sidecar,
         "GET_CONNECTION_STATE",
         &request.account_id,
         &request.channel,
     )
-    .await
+    .await?;
+    if account.channel == ChannelType::Telegram {
+        persist_connection_snapshot(&db, &account, &snapshot).await?;
+    }
+    Ok(snapshot)
 }
 
 #[derive(Deserialize)]
@@ -1190,6 +1281,8 @@ pub async fn logout_account(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
     validate_id(&request.account_id)?;
+    #[cfg(target_os = "macos")]
+    let _serial = TELEGRAM_LIFECYCLE.lock().await;
     let repo = AccountRepository::new((*db).clone());
     let Some(account) = repo.get(&request.account_id).await.map_err(repo_error)? else {
         return Err(AppError::validation("Không tìm thấy tài khoản."));
@@ -1236,8 +1329,27 @@ pub async fn logout_account(
 }
 
 #[tauri::command]
-pub async fn sync_groups(request: AccountIdRequest) -> IpcResult<Vec<Value>> {
+pub async fn sync_groups(
+    request: AccountIdRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Vec<Value>> {
     validate_id(&request.account_id)?;
+    let account = AccountRepository::new((*db).clone())
+        .get(&request.account_id)
+        .await
+        .map_err(repo_error)?;
+    if account.is_some_and(|account| account.channel == ChannelType::Telegram) {
+        // Discovery is push-based. The inbound worker persists membership changes,
+        // so refresh reads that canonical set instead of treating a cache as consent.
+        return list_groups(
+            ListGroupsRequest {
+                account_id: Some(request.account_id),
+                role: None,
+            },
+            db,
+        )
+        .await;
+    }
     Err(AppError::unavailable(
         "Đồng bộ nhóm chưa khả dụng vì connector chưa được triển khai.",
     ))
@@ -1308,12 +1420,14 @@ pub struct SetGroupPermissionRequest {
 pub async fn set_group_permission(
     request: SetGroupPermissionRequest,
     db: State<'_, SqlitePool>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<Value> {
-    set_group_permission_inner(&db, request).await
+    set_group_permission_inner(&db, &sender, request).await
 }
 
-async fn set_group_permission_inner(
+pub(crate) async fn set_group_permission_inner(
     db: &SqlitePool,
+    sender: &queue::sender::SenderControl,
     request: SetGroupPermissionRequest,
 ) -> IpcResult<Value> {
     validate_id(&request.account_id)?;
@@ -1327,6 +1441,7 @@ async fn set_group_permission_inner(
         validate_text(notes, 2_000, "notes")?;
     }
     let role = parse_group_role(&request.role)?;
+    let _permissions = sender.lock_destination_permissions().await;
     let expires_at = if matches!(role, GroupRole::Source | GroupRole::Bidirectional) {
         let Some(value) = request.expires_at.as_deref() else {
             return Err(AppError::validation(
@@ -1960,6 +2075,131 @@ pub async fn get_job(request: IdRequest, db: State<'_, SqlitePool>) -> IpcResult
         .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc công việc.", false))
 }
 
+fn broadcast_job_json(job: queue::QueueJob) -> Value {
+    json!({
+        "id": job.id,
+        "broadcast_id": job.broadcast_id,
+        "broadcast_permission_id": job.broadcast_permission_id,
+        "destination_channel": job.destination_channel,
+        "destination_account_id": job.destination_account_id,
+        "destination_group_id": job.destination_group_id,
+        "status": job.status.as_str(),
+        "payload_text": crate::security::redact_log_message(&job.payload_text),
+        "scheduled_at": job.scheduled_at,
+        "schedule_timezone": job.schedule_timezone,
+        "lease_until": job.lease_until,
+        "attempts": job.attempts,
+        "sent_at": job.sent_at,
+        "created_at": job.created_at,
+        "updated_at": job.updated_at,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateBroadcastRequest {
+    id: String,
+    message: String,
+    scheduled_at: String,
+    schedule_timezone: String,
+    confirmed_targets: Vec<queue::BroadcastTarget>,
+}
+
+#[tauri::command]
+pub async fn create_broadcast(
+    request: CreateBroadcastRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Vec<Value>> {
+    validate_id(&request.id)?;
+    for target in &request.confirmed_targets {
+        validate_id(&target.permission_id)?;
+        validate_id(&target.account_id)?;
+        validate_id(&target.group_id)?;
+    }
+    queue::create_broadcast_jobs(
+        &db,
+        &request.id,
+        &request.message,
+        &request.scheduled_at,
+        &request.schedule_timezone,
+        &request.confirmed_targets,
+        queue::current_time_ms(),
+    )
+    .await
+    .map(|jobs| jobs.into_iter().map(broadcast_job_json).collect())
+    .map_err(queue_error)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListBroadcastJobsRequest {
+    limit: Option<u32>,
+    offset: Option<u64>,
+}
+
+#[tauri::command]
+pub async fn list_broadcast_jobs(
+    request: ListBroadcastJobsRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    let page = page(request.limit, request.offset)?;
+    let (jobs, total) = queue::list_broadcast_jobs(&db, page.limit(), page.offset())
+        .await
+        .map_err(queue_error)?;
+    let items = jobs.into_iter().map(broadcast_job_json).collect::<Vec<_>>();
+    Ok(json!({
+        "total": total,
+        "limit": page.limit(),
+        "offset": page.offset(),
+        "has_more": page.offset() + (items.len() as u64) < total as u64,
+        "items": items,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApproveBroadcastJobRequest {
+    id: String,
+    allow_publish: bool,
+}
+
+#[tauri::command]
+pub async fn approve_broadcast_job(
+    request: ApproveBroadcastJobRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    if !request.allow_publish {
+        return Err(AppError::validation("Cần xác nhận gửi cho nhóm này."));
+    }
+    queue::update_broadcast_job(
+        &db,
+        &request.id,
+        queue::BroadcastAction::Approve,
+        queue::current_time_ms(),
+    )
+    .await
+    .map(broadcast_job_json)
+    .map_err(queue_error)
+}
+
+#[tauri::command]
+pub async fn cancel_broadcast_job(
+    request: IdRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_id(&request.id)?;
+    queue::update_broadcast_job(
+        &db,
+        &request.id,
+        queue::BroadcastAction::Cancel,
+        queue::current_time_ms(),
+    )
+    .await
+    .map(broadcast_job_json)
+    .map_err(queue_error)
+}
+
 #[tauri::command]
 pub async fn simulate_mock_send(request: IdRequest, db: State<'_, SqlitePool>) -> IpcResult<Value> {
     validate_id(&request.id)?;
@@ -2000,6 +2240,16 @@ pub async fn reconcile_job(
     }
     if let Some(id) = request.external_message_id.as_deref() {
         validate_text(id, 512, "external_message_id")?;
+    }
+    if queue::get_job(&db, &request.id)
+        .await
+        .map_err(queue_error)?
+        .broadcast_id
+        .is_some()
+    {
+        return Err(AppError::validation(
+            "Không tìm thấy công việc đang được xử lý trong hàng đợi giao dịch.",
+        ));
     }
     let resolution = if request.action == "CONFIRM_SENT" {
         ManualResolution::ConfirmedSent {
@@ -2290,11 +2540,40 @@ pub struct RestoreDatabaseRequest {
     backup_id: String,
 }
 
+#[cfg(target_os = "macos")]
+async fn restore_database_quiesced(
+    db: &SqlitePool,
+    app_data_dir: &Path,
+    backup_id: &str,
+    sidecar: &SidecarHandle,
+    inbound: &crate::pipeline::ingest::telegram::Worker,
+    sender: &queue::sender::SenderControl,
+) -> IpcResult<u64> {
+    let _lifecycle = TELEGRAM_LIFECYCLE.lock().await;
+    // Fence the old listener before waiting for dispatch and permission updates.
+    let _events = inbound.exclusive_ingest().await;
+    let _dispatch = sender.quiesce_dispatch().await.map_err(queue_error)?;
+    let _permissions = sender.lock_destination_permissions().await;
+    let handle = sidecar.clone();
+    tauri::async_runtime::spawn_blocking(move || handle.retire_for_restore())
+        .await
+        .map_err(|_| AppError::unavailable("Không thể dừng tiến trình kết nối để khôi phục."))?
+        .map_err(|_| AppError::unavailable("Không thể dừng tiến trình kết nối để khôi phục."))?;
+    let restored = crate::backup::restore_backup(db, app_data_dir, backup_id).await;
+    // A restore can replace queued work and settings. Require sending to be armed again.
+    // If the restore signals an error after committing, reloading still leaves the gate closed.
+    if sender.load_settings(db).await.is_err() {
+        log::warn!("sender settings could not be loaded after restore; sending remains disabled");
+    }
+    restored.map_err(backup_error)
+}
+
 #[tauri::command]
 pub async fn restore_database(
     request: RestoreDatabaseRequest,
     app: AppHandle,
     db: State<'_, SqlitePool>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<Value> {
     validate_text(&request.backup_id, 36, "backup_id")?;
     let app_data_dir = app.path().app_data_dir().map_err(|_| {
@@ -2304,10 +2583,24 @@ pub async fn restore_database(
             false,
         )
     })?;
-    let disconnected_accounts =
+    #[cfg(target_os = "macos")]
+    let disconnected_accounts = restore_database_quiesced(
+        &db,
+        &app_data_dir,
+        &request.backup_id,
+        &app.state::<SidecarState>().0,
+        &app.state::<crate::pipeline::ingest::telegram::Worker>(),
+        &sender,
+    )
+    .await?;
+    #[cfg(not(target_os = "macos"))]
+    let disconnected_accounts = {
+        let _dispatch = sender.quiesce_dispatch().await.map_err(queue_error)?;
+        let _permissions = sender.lock_destination_permissions().await;
         crate::backup::restore_backup(&db, &app_data_dir, &request.backup_id)
             .await
-            .map_err(backup_error)?;
+            .map_err(backup_error)?
+    };
     Ok(json!({"restored":true,"accounts_disconnected":disconnected_accounts}))
 }
 
@@ -2569,6 +2862,253 @@ mod tests {
         .execute(pool)
         .await
         .expect("insert pending review job fixture");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn restore_waits_for_telegram_preflight_and_retires_live_listener() {
+        use crate::{
+            groups::record_telegram_poll_checkpoint,
+            pipeline::{ingest::telegram::Worker, permissions::check_source_permission},
+            queue::{
+                QueueJob, QueueState,
+                sender::{ProviderOutcome, ProviderSender, SenderControl},
+            },
+            sidecar::{SidecarConfig, SidecarManager},
+        };
+        use std::sync::{Mutex, mpsc};
+        use tokio::{sync::Notify, time::timeout};
+
+        struct WaitingPreflight {
+            started: Arc<Notify>,
+            release: Mutex<mpsc::Receiver<()>>,
+        }
+        impl ProviderSender for WaitingPreflight {
+            fn send(
+                &self,
+                job: &QueueJob,
+                grant: Option<(crate::pipeline::permissions::TelegramSendPermission, i64)>,
+            ) -> ProviderOutcome {
+                assert_eq!(job.destination_account_id, "telegram:42");
+                assert!(grant.unwrap().0.expires_at_ms.is_some());
+                self.started.notify_one();
+                self.release
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+                ProviderOutcome::TelegramPollNotReady
+            }
+        }
+
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let pool = &database.pool;
+            let now_ms = queue::current_time_ms();
+            let account = "telegram:42";
+            let job = "job-restore-live";
+            sqlx::query(
+                "INSERT INTO accounts(id,channel,display_name,status,secret_ref,created_at)
+                VALUES(?,'TELEGRAM','Fixture','ONLINE','secure-store://fixture',datetime('now'))",
+            )
+            .bind(account)
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query("INSERT INTO group_permissions(id,channel,account_id,group_id,group_name,role,enabled,authorized_at,expires_at,notes)
+                VALUES('grant','TELEGRAM',?,'-101','Fixture','BIDIRECTIONAL',1,
+                    '2026-01-01T00:00:00Z',strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 day'),'Offline grant')")
+                .bind(account).execute(pool).await.unwrap();
+            seed_reviewable_deal(pool, "restore-live").await;
+            sqlx::query("UPDATE routes SET destination_channel='TELEGRAM',destination_group_id='-101' WHERE id='route-restore-live'")
+                .execute(pool).await.unwrap();
+            sqlx::query("UPDATE jobs SET destination_channel='TELEGRAM',destination_account_id=?,destination_group_id='-101',status='QUEUED' WHERE id=?")
+                .bind(account).bind(job).execute(pool).await.unwrap();
+            record_telegram_poll_checkpoint(pool, account, now_ms)
+                .await
+                .unwrap();
+            let backup = crate::backup::create_backup(pool, &database.path)
+                .await
+                .unwrap();
+
+            // Emits one observed group on subscribe and another on demand from the old child.
+            let mut config = SidecarConfig::new("node");
+            config.args = vec!["-e".into(), r#"
+                const input = require('node:readline').createInterface({ input: process.stdin });
+                input.on('line', (line) => {
+                    const request = JSON.parse(line);
+                    const scope = {v:1,accountId:'telegram:42',channel:'TELEGRAM'};
+                    if (request.op === 'START_LISTENING' && request.payload.fresh) {
+                        console.log(JSON.stringify({...scope,eventId:'fixture:check',kind:'TELEGRAM_POLL_CHECKPOINT',
+                            payload:{phase:'CHECK',started_at_ms:Date.now()}}));
+                    } else {
+                        const group = { START_LISTENING: '-102', LIST_GROUPS: '-103' }[request.op];
+                        if (group) console.log(JSON.stringify({...scope,eventId:`fixture:${group}`,
+                            kind:'GROUP_UPSERTED',payload:{group_id:group,name:'Fixture',is_direct:false}}));
+                    }
+                    console.log(JSON.stringify({v:1,requestId:request.id,ok:true,
+                        result:{pid:process.pid,acknowledged:true}}));
+                });
+            "#.into()];
+            config.heartbeat_interval = Duration::from_secs(60);
+            let manager = SidecarManager::spawn(config).unwrap();
+            let sidecar = manager.handle();
+            let sender = SenderControl::fail_closed();
+            let inbound = Worker::start(pool.clone(), sidecar.clone(), sender.clone());
+            let response = sidecar
+                .request(
+                    "START_LISTENING",
+                    Some(account),
+                    Some("TELEGRAM"),
+                    json!({}),
+                    None,
+                )
+                .unwrap();
+            let old_pid = response.result.unwrap()["pid"].clone();
+            timeout(Duration::from_secs(3), async {
+                while sqlx::query_scalar::<_, i64>(
+                    "SELECT COUNT(*) FROM group_permissions WHERE group_id='-102'",
+                )
+                .fetch_one(pool)
+                .await
+                .unwrap()
+                    == 0
+                {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            queue::sender::set_pause_state(pool, &sender, false)
+                .await
+                .unwrap();
+            queue::sender::set_send_gate(pool, &sender, true)
+                .await
+                .unwrap();
+            let started = Arc::new(Notify::new());
+            let (resume, release) = mpsc::channel();
+            let send = tauri::async_runtime::spawn({
+                let pool = pool.clone();
+                let sender = sender.clone();
+                let fake = Arc::new(WaitingPreflight {
+                    started: started.clone(),
+                    release: Mutex::new(release),
+                });
+                async move { queue::sender::process_next(&pool, &sender, fake, now_ms).await }
+            });
+            timeout(Duration::from_secs(3), started.notified())
+                .await
+                .unwrap();
+
+            let restore = tauri::async_runtime::spawn({
+                let (pool, path, sidecar, inbound, sender) = (
+                    pool.clone(),
+                    database.path.clone(),
+                    sidecar.clone(),
+                    inbound.clone(),
+                    sender.clone(),
+                );
+                async move {
+                    restore_database_quiesced(&pool, &path, &backup.id, &sidecar, &inbound, &sender)
+                        .await
+                }
+            });
+            assert!(
+                timeout(Duration::from_millis(200), async {
+                    loop {
+                        let result =
+                            timeout(Duration::from_millis(25), inbound.exclusive_ingest()).await;
+                        if result.is_err() {
+                            break;
+                        }
+                        tokio::task::yield_now().await;
+                    }
+                })
+                .await
+                .is_ok(),
+                "restore should fence inbound events before waiting for send"
+            );
+            assert_eq!(
+                queue::get_job(pool, job).await.unwrap().status,
+                QueueState::Sending
+            );
+            let response = sidecar
+                .request(
+                    "LIST_GROUPS",
+                    Some(account),
+                    Some("TELEGRAM"),
+                    json!({}),
+                    None,
+                )
+                .unwrap();
+            assert_eq!(response.result.unwrap()["pid"], old_pid);
+            resume.send(()).unwrap();
+            assert_eq!(
+                send.await.unwrap().unwrap(),
+                queue::sender::SendStep::Deferred {
+                    job_id: job.to_owned()
+                }
+            );
+            assert_eq!(restore.await.unwrap().unwrap(), 1);
+            assert!(!sender.can_send());
+
+            let new_pid = timeout(Duration::from_secs(3), async {
+                loop {
+                    if let Ok(result) = sidecar.heartbeat() {
+                        break result.result.unwrap()["pid"].clone();
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            assert_ne!(new_pid, old_pid);
+            assert!(
+                !check_source_permission(pool, account, ChannelType::Telegram, "-101")
+                    .await
+                    .unwrap()
+                    .allowed
+            );
+            sidecar
+                .request(
+                    "START_LISTENING",
+                    Some(account),
+                    Some("TELEGRAM"),
+                    json!({"fresh":true}),
+                    None,
+                )
+                .unwrap();
+            timeout(Duration::from_secs(3), async {
+                while sqlx::query_scalar::<_, String>(
+                    "SELECT role FROM group_permissions WHERE id='grant'",
+                )
+                .fetch_one(pool)
+                .await
+                .unwrap()
+                    != "UNAUTHORIZED"
+                {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            inbound.stop().await.unwrap();
+            manager.stop().unwrap();
+            let late_groups: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM group_permissions WHERE group_id IN ('-102','-103')",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(late_groups, 0);
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM health_store")
+                    .fetch_one(pool)
+                    .await
+                    .unwrap(),
+                0
+            );
+        });
     }
 
     async fn seed_affiliate_profile(
@@ -2842,19 +3382,27 @@ mod tests {
     #[test]
     fn persisted_account_status_maps_connection_and_qr_states() {
         assert_eq!(
-            account_status_for_connection(ConnectionState::Connected),
+            account_status_for_connection(ConnectionState::Connected, ChannelType::Telegram),
+            AccountStatus::Connecting
+        );
+        assert_eq!(
+            account_status_for_connection(ConnectionState::Listening, ChannelType::Telegram),
             AccountStatus::Online
         );
         assert_eq!(
-            account_status_for_connection(ConnectionState::Listening),
+            account_status_for_connection(ConnectionState::Connected, ChannelType::Mock),
             AccountStatus::Online
         );
         assert_eq!(
-            account_status_for_connection(ConnectionState::QrWait),
+            account_status_for_connection(ConnectionState::Listening, ChannelType::Mock),
+            AccountStatus::Online
+        );
+        assert_eq!(
+            account_status_for_connection(ConnectionState::QrWait, ChannelType::Mock),
             AccountStatus::QrRequired
         );
         assert_eq!(
-            account_status_for_connection(ConnectionState::Degraded),
+            account_status_for_connection(ConnectionState::Degraded, ChannelType::Mock),
             AccountStatus::Degraded
         );
     }
@@ -3088,8 +3636,10 @@ mod tests {
                     .expect("create same provider group ID under separate accounts");
             }
 
+            let sender = queue::sender::SenderControl::fail_closed();
             let missing_expiry = set_group_permission_inner(
                 &database.pool,
+                &sender,
                 SetGroupPermissionRequest {
                     account_id: "account-b".to_owned(),
                     group_id: "shared-group-id".to_owned(),
@@ -3105,6 +3655,7 @@ mod tests {
 
             let response = set_group_permission_inner(
                 &database.pool,
+                &sender,
                 SetGroupPermissionRequest {
                     account_id: "account-b".to_owned(),
                     group_id: "shared-group-id".to_owned(),

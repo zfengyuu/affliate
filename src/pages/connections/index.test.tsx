@@ -88,7 +88,13 @@ describe("ConnectionsPage", () => {
     expect(
       screen.queryByRole("checkbox", { name: /Tôi xác nhận tài khoản/ }),
     ).toBeNull();
+    expect(screen.getByText("Bot Telegram mẫu")).toBeTruthy();
+    expect(screen.getByText(/Dữ liệu mô phỏng/)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Bắt đầu kết nối" }),
+    ).toBeNull();
     expect(connectionApi.listAccounts).not.toHaveBeenCalled();
+    expect(connectionApi.startLogin).not.toHaveBeenCalled();
   });
 
   it("requires a keyboard-accessible permission acknowledgement before connecting", async () => {

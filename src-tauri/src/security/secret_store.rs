@@ -168,6 +168,12 @@ impl SecretService {
     fn with_test_store(store: Arc<dyn CredentialStore>) -> Self {
         Self { store }
     }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn telegram_test_store() -> (Self, Arc<tests::MemoryStore>) {
+        let store = Arc::new(tests::MemoryStore::default());
+        (Self::with_test_store(store.clone()), store)
+    }
 }
 
 #[cfg(test)]
@@ -190,9 +196,16 @@ mod tests {
     };
 
     #[derive(Default)]
-    struct MemoryStore {
+    pub(in crate::security) struct MemoryStore {
         entries: Mutex<HashMap<String, Zeroizing<Vec<u8>>>>,
         operation_threads: Mutex<Vec<ThreadId>>,
+    }
+
+    #[cfg(target_os = "macos")]
+    impl MemoryStore {
+        pub(in crate::security) fn entry_count(&self) -> usize {
+            self.entries.lock().expect("test store lock").len()
+        }
     }
 
     impl CredentialStore for MemoryStore {

@@ -28,6 +28,10 @@ export interface SendInput extends AdapterCommandInput {
   text: string;
   /** Stable across retries of this logical send. */
   idempotency_key: string;
+  /** Telegram requires an explicit grant. Null denotes destination consent without a deadline. */
+  consent_expires_at_ms?: number | null;
+  /** Telegram must start sending while Rust still holds its permission lock. */
+  dispatch_before_ms?: number;
 }
 
 export interface ConnectionResult {

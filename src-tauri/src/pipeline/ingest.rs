@@ -1637,3 +1637,257 @@ mod tests {
         });
     }
 }
+
+#[cfg(target_os = "macos")]
+pub(crate) mod telegram {
+    use std::{sync::Arc, time::Duration};
+
+    use serde::Deserialize;
+    use sqlx::SqlitePool;
+    use tokio::sync::{Mutex, watch};
+
+    use super::{DedupePolicy, IncomingMessage, MessageContent, ingest_with_sidecar_then_ack};
+    use crate::{
+        db::repositories::{ChannelType, DiscoveredGroup, GroupRepository},
+        groups::{
+            check_telegram_poll_continuity, record_telegram_poll_checkpoint,
+            revoke_departed_telegram_group,
+        },
+        queue::{current_time_ms, sender::SenderControl},
+        sidecar::{SidecarError, SidecarHandle},
+    };
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Event {
+        event_id: String,
+        account_id: String,
+        channel: String,
+        #[serde(flatten)]
+        kind: Kind,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(tag = "kind", content = "payload", rename_all = "SCREAMING_SNAKE_CASE")]
+    enum Kind {
+        GroupUpserted {
+            group_id: String,
+            name: String,
+            is_direct: bool,
+        },
+        GroupRemoved {
+            group_id: String,
+        },
+        TelegramPollCheckpoint {
+            phase: CheckpointPhase,
+            started_at_ms: i64,
+        },
+        Message {
+            group_id: String,
+            message_id: String,
+            sender_id: String,
+            text: String,
+            sent_at: String,
+            is_from_self: bool,
+        },
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+    enum CheckpointPhase {
+        Check,
+        Record,
+    }
+
+    fn group_id_is_valid(group_id: &str) -> bool {
+        let Some(number) = group_id.strip_prefix('-') else {
+            return false;
+        };
+        !number.starts_with('0') && number.len() <= 16 && number.parse::<u64>().is_ok()
+    }
+
+    async fn handle_event(
+        pool: &SqlitePool,
+        sender: &SenderControl,
+        handle: &SidecarHandle,
+        generation: u64,
+        event: Event,
+    ) -> Result<(), ()> {
+        let Event {
+            event_id,
+            account_id,
+            channel,
+            kind,
+        } = event;
+        if channel != "TELEGRAM"
+            || !handle.is_current_generation(generation)
+            || !account_id.starts_with("telegram:")
+            || event_id.len() > 256
+        {
+            return Err(());
+        }
+        let scope = account_id.clone();
+        let ipc = handle.clone();
+        let acknowledge = move || async move {
+            tauri::async_runtime::spawn_blocking(move || {
+                ipc.acknowledge_telegram_event(generation, &scope, &event_id)
+            })
+            .await
+            .map_err(|_| "Telegram event acknowledgement failed.".to_owned())?
+            .map_err(|_| "Telegram event acknowledgement failed.".to_owned())
+        };
+        match kind {
+            Kind::TelegramPollCheckpoint {
+                phase,
+                started_at_ms,
+            } => {
+                {
+                    let _permissions = sender.lock_destination_permissions().await;
+                    let now_ms = current_time_ms();
+                    let fresh = now_ms
+                        .checked_sub(started_at_ms)
+                        .is_some_and(|age| (0..45_000).contains(&age));
+                    if !handle.is_current_generation(generation) || !fresh {
+                        return Err(());
+                    }
+                    match phase {
+                        CheckpointPhase::Check => {
+                            check_telegram_poll_continuity(pool, &account_id, now_ms).await
+                        }
+                        CheckpointPhase::Record => {
+                            record_telegram_poll_checkpoint(pool, &account_id, started_at_ms).await
+                        }
+                    }
+                    .map_err(|_| ())?;
+                }
+                acknowledge().await.map_err(|_| ())
+            }
+            Kind::GroupUpserted {
+                group_id,
+                name,
+                is_direct,
+            } => {
+                if !group_id_is_valid(&group_id) || is_direct {
+                    return Err(());
+                }
+                let group = DiscoveredGroup {
+                    group_id,
+                    group_name: crate::security::redact_log_message(name.trim()),
+                };
+                GroupRepository::new(pool.clone())
+                    .sync_discovered(&account_id, ChannelType::Telegram, &[group])
+                    .await
+                    .map_err(|_| ())?;
+                acknowledge().await.map_err(|_| ())
+            }
+            Kind::GroupRemoved { group_id } => {
+                if !group_id_is_valid(&group_id) {
+                    return Err(());
+                }
+                {
+                    let _permissions = sender.lock_destination_permissions().await;
+                    revoke_departed_telegram_group(pool, &account_id, &group_id)
+                        .await
+                        .map_err(|_| ())?;
+                }
+                acknowledge().await.map_err(|_| ())
+            }
+            Kind::Message {
+                group_id,
+                message_id,
+                sender_id,
+                text,
+                sent_at,
+                is_from_self,
+            } => {
+                if !group_id_is_valid(&group_id)
+                    || !message_id.parse::<u64>().is_ok_and(|id| id > 0)
+                    || !sender_id.parse::<u64>().is_ok_and(|id| id > 0)
+                {
+                    return Err(());
+                }
+                let event = IncomingMessage {
+                    account_id,
+                    group_id,
+                    external_message_id: message_id,
+                    sender_id,
+                    sender_name: None,
+                    sender_is_self: is_from_self,
+                    sender_is_bot: false,
+                    channel: ChannelType::Telegram,
+                    received_at: sent_at,
+                    content: MessageContent::Text {
+                        text: crate::security::redact_log_message(&text),
+                    },
+                };
+                let policy = DedupePolicy::new(Duration::from_secs(60))
+                    .expect("valid Telegram dedupe policy");
+                ingest_with_sidecar_then_ack(pool, event, policy, handle, acknowledge)
+                    .await
+                    .map(|_| ())
+                    .map_err(|_| ())
+            }
+        }
+    }
+
+    #[derive(Clone)]
+    pub(crate) struct Worker {
+        stop: watch::Sender<bool>,
+        task: Arc<Mutex<Option<tauri::async_runtime::JoinHandle<()>>>>,
+        ingest: Arc<Mutex<()>>,
+    }
+
+    impl Worker {
+        pub(crate) fn start(
+            pool: SqlitePool,
+            handle: SidecarHandle,
+            sender: SenderControl,
+        ) -> Self {
+            let (stop, stopped) = watch::channel(false);
+            let ingest = Arc::new(Mutex::new(()));
+            let event_slot = ingest.clone();
+            let task = tauri::async_runtime::spawn(async move {
+                while !*stopped.borrow() {
+                    let ipc = handle.clone();
+                    let result = tauri::async_runtime::spawn_blocking(move || {
+                        ipc.recv_scoped_event(Duration::from_millis(250))
+                    })
+                    .await;
+                    match result {
+                        Ok(Ok((generation, raw))) => {
+                            let _slot = event_slot.lock().await;
+                            if *stopped.borrow() {
+                                break;
+                            }
+                            if let Ok(event) = serde_json::from_value(raw) {
+                                // Replays after a failed ingest or ACK retain their provider ID.
+                                let _ =
+                                    handle_event(&pool, &sender, &handle, generation, event).await;
+                            }
+                        }
+                        Ok(Err(SidecarError::Timeout)) => (),
+                        _ => break,
+                    }
+                }
+            });
+            Self {
+                stop,
+                task: Arc::new(Mutex::new(Some(task))),
+                ingest,
+            }
+        }
+
+        pub(crate) async fn exclusive_ingest(&self) -> tokio::sync::MutexGuard<'_, ()> {
+            self.ingest.lock().await
+        }
+
+        pub(crate) async fn stop(&self) -> Result<(), String> {
+            let _ = self.stop.send(true);
+            if let Some(task) = self.task.lock().await.take() {
+                task.await
+                    .map_err(|_| "Telegram inbound worker did not stop.".to_owned())?;
+            }
+            Ok(())
+        }
+    }
+}

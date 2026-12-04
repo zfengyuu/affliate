@@ -218,9 +218,9 @@ fn restore_reopens_with_relationships_and_forces_accounts_disconnected() {
 }
 
 #[test]
-fn v6_backup_restores_into_v7_with_unconverted_sub_id_unavailable() {
+fn v6_backup_restores_into_current_database_with_unconverted_sub_id_unavailable() {
     let source = TestDatabase::new("v6-source");
-    let target = TestDatabase::new("v7-target");
+    let target = TestDatabase::new("current-target");
     tauri::async_runtime::block_on(async {
         insert_account(&source.pool, "acct-v6", None).await;
         insert_route(&source.pool, "route-v6").await;
@@ -245,7 +245,7 @@ fn v6_backup_restores_into_v7_with_unconverted_sub_id_unavailable() {
             .execute(&mut v6_backup)
             .await
             .expect("remove v7-only sub_id column");
-        sqlx::query("DELETE FROM _sqlx_migrations WHERE version=7")
+        sqlx::query("DELETE FROM _sqlx_migrations WHERE version>=7")
             .execute(&mut v6_backup)
             .await
             .expect("mark fixture as a v6 backup");
@@ -259,7 +259,7 @@ fn v6_backup_restores_into_v7_with_unconverted_sub_id_unavailable() {
 
         restore_backup(&target.pool, source.root(), &artifact.id)
             .await
-            .expect("restore v6-compatible backup into v7 database");
+            .expect("restore v6-compatible backup into current database");
         let (sub_id, affiliate_url): (Option<String>, Option<String>) =
             sqlx::query_as("SELECT sub_id,affiliate_url FROM deals WHERE id='deal-v6'")
                 .fetch_one(&target.pool)
@@ -618,5 +618,73 @@ fn scheduled_retention_defaults_off_and_runs_only_when_due() {
                 .unwrap()
                 .is_some()
         );
+    });
+}
+
+#[test]
+fn current_backup_restores_manual_broadcast_without_deal_or_route() {
+    let source = TestDatabase::new("broadcast-source");
+    let target = TestDatabase::new("broadcast-target");
+    tauri::async_runtime::block_on(async {
+        insert_account(&source.pool, "broadcast-mock", None).await;
+        sqlx::query(
+            "INSERT INTO group_permissions(id,channel,account_id,group_id,group_name,role,enabled,authorized_at,notes) \
+             VALUES ('confirmed-permission','MOCK','broadcast-mock','confirmed-group','Confirmed group','DESTINATION',1,'2026-01-01T00:00:00Z','Offline grant'), \
+                    ('legacy-permission','MOCK','broadcast-mock','legacy-group','Legacy group','DESTINATION',1,NULL,NULL)",
+        )
+        .execute(&source.pool)
+        .await
+        .unwrap();
+        let jobs = crate::queue::create_broadcast_jobs(
+            &source.pool,
+            "broadcast-batch",
+            "Offline backup fixture",
+            "2099-05-01T12:00:00Z",
+            crate::scheduler::DEFAULT_SCHEDULE_TIMEZONE,
+            &[crate::queue::BroadcastTarget {
+                permission_id: "confirmed-permission".to_owned(),
+                channel: "MOCK".to_owned(),
+                account_id: "broadcast-mock".to_owned(),
+                group_id: "confirmed-group".to_owned(),
+            }],
+            1_900_000_000_000,
+        )
+        .await
+        .unwrap();
+        let artifact = create_backup(&source.pool, source.root()).await.unwrap();
+        restore_backup(&target.pool, source.root(), &artifact.id)
+            .await
+            .unwrap();
+        let restored = crate::queue::get_job(&target.pool, &jobs[0].id)
+            .await
+            .unwrap();
+        assert_eq!(restored, jobs[0]);
+        assert!(restored.deal_id.is_none() && restored.route_id.is_none());
+
+        let legacy_grant: (Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT authorized_at, notes FROM group_permissions WHERE id='legacy-permission'",
+        )
+        .fetch_one(&target.pool)
+        .await
+        .unwrap();
+        assert_eq!(legacy_grant, (None, None));
+        assert!(matches!(
+            crate::queue::create_broadcast_jobs(
+                &target.pool,
+                "legacy-broadcast",
+                "Offline backup fixture",
+                "2099-05-01T12:00:00Z",
+                crate::scheduler::DEFAULT_SCHEDULE_TIMEZONE,
+                &[crate::queue::BroadcastTarget {
+                    permission_id: "legacy-permission".to_owned(),
+                    channel: "MOCK".to_owned(),
+                    account_id: "broadcast-mock".to_owned(),
+                    group_id: "legacy-group".to_owned(),
+                }],
+                1_900_000_000_000,
+            )
+            .await,
+            Err(crate::queue::QueueError::UnauthorizedDestination),
+        ));
     });
 }

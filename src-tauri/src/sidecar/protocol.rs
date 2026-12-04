@@ -67,6 +67,7 @@ impl RpcRequest {
                 | "RECONNECT"
                 | "LIST_GROUPS"
                 | "SEND_MESSAGE"
+                | "ACK_TELEGRAM_EVENT"
                 | "HEALTH"
                 | "GET_EPHEMERAL_QR"
                 | "PROCESS_CONTENT"
@@ -96,6 +97,9 @@ impl RpcRequest {
                     return Err(ProtocolError::InvalidEnvelope);
                 }
             }
+        }
+        if contains_secret_field(&self.payload) {
+            return Err(ProtocolError::SecretField);
         }
         let mut bytes = serde_json::to_vec(self).map_err(|_| ProtocolError::MalformedJson)?;
         if bytes.len() + 1 > max_frame_bytes {

@@ -20,6 +20,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(target_os = "macos")]
+use std::os::{
+    fd::AsRawFd,
+    unix::{net::UnixStream, process::CommandExt},
+};
+
+#[cfg(target_os = "macos")]
+use crate::security::SecretValue;
+
 use protocol::{DEFAULT_MAX_FRAME_BYTES, RpcRequest, RpcResponse, SidecarMessage, decode_message};
 use serde_json::Value;
 
@@ -75,6 +84,8 @@ pub struct SidecarConfig {
     pub heartbeat_interval: Duration,
     pub restart_delay: Duration,
     pub stop_timeout: Duration,
+    #[cfg(target_os = "macos")]
+    pub(crate) telegram_credentials: bool,
 }
 
 impl SidecarConfig {
@@ -90,6 +101,8 @@ impl SidecarConfig {
             heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL,
             restart_delay: DEFAULT_RESTART_DELAY,
             stop_timeout: DEFAULT_STOP_TIMEOUT,
+            #[cfg(target_os = "macos")]
+            telegram_credentials: false,
         }
     }
 }
@@ -106,6 +119,8 @@ enum WriterCommand {
 struct Session {
     generation: u64,
     writer: SyncSender<WriterCommand>,
+    #[cfg(target_os = "macos")]
+    telegram_pipe: Option<Mutex<UnixStream>>,
     pending: Mutex<HashMap<String, PendingCall>>,
     expired: Mutex<HashSet<String>>,
     max_pending: usize,
@@ -115,8 +130,8 @@ struct Session {
 
 struct Shared {
     current: Mutex<Option<Arc<Session>>>,
-    events_tx: SyncSender<Value>,
-    events_rx: Mutex<Receiver<Value>>,
+    events_tx: SyncSender<(u64, Value)>,
+    events_rx: Mutex<Receiver<(u64, Value)>>,
     stopping: AtomicBool,
     last_heartbeat: Mutex<Option<Instant>>,
     config: SidecarConfig,
@@ -237,17 +252,138 @@ impl SidecarHandle {
         payload: Value,
         timeout: Option<Duration>,
     ) -> Result<RpcResponse, SidecarError> {
+        let session = self.current_session()?;
+        let request = RpcRequest::new(operation, account_id, channel, payload);
+        self.request_in_session(&session, request, timeout)
+    }
+
+    fn current_session(&self) -> Result<Arc<Session>, SidecarError> {
         if self.shared.stopping.load(Ordering::Acquire) {
             return Err(SidecarError::Stopped);
         }
-        let session = self
-            .shared
+        self.shared
             .current
             .lock()
             .map_err(|_| SidecarError::Unavailable)?
             .clone()
-            .ok_or(SidecarError::Unavailable)?;
-        let request = RpcRequest::new(operation, account_id, channel, payload);
+            .ok_or(SidecarError::Unavailable)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn request_telegram(
+        &self,
+        operation: &str,
+        account_id: &str,
+        bot_id: &str,
+        value: SecretValue,
+    ) -> Result<RpcResponse, SidecarError> {
+        let session = self.current_session()?;
+        let request = RpcRequest::new(
+            operation,
+            Some(account_id),
+            Some("TELEGRAM"),
+            serde_json::json!({}),
+        );
+        {
+            let mut pipe = session
+                .telegram_pipe
+                .as_ref()
+                .ok_or(SidecarError::Unavailable)?
+                .lock()
+                .map_err(|_| SidecarError::Unavailable)?;
+            if write_telegram_credential(&mut *pipe, &request.id, account_id, bot_id, &value)
+                .is_err()
+            {
+                let _ = session.fatal.try_send(SidecarError::Unavailable);
+                return Err(SidecarError::Unavailable);
+            }
+        }
+        drop(value);
+        self.request_in_session(&session, request, Some(Duration::from_secs(20)))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn is_current_generation(&self, generation: u64) -> bool {
+        self.current_session()
+            .is_ok_and(|session| session.generation == generation)
+    }
+
+    /// Retire the child's credentials and queued event generation before replacing app data.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn retire_for_restore(&self) -> Result<(), SidecarError> {
+        if self.shared.stopping.load(Ordering::Acquire) {
+            return Err(SidecarError::Stopped);
+        }
+        let current = self
+            .shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?
+            .clone();
+        // The supervisor clears the current slot only after reaping the child.
+        let Some(session) = current else {
+            return Ok(());
+        };
+        let _ = session.fatal.try_send(SidecarError::Unavailable);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            {
+                let current = self
+                    .shared
+                    .current
+                    .lock()
+                    .map_err(|_| SidecarError::Unavailable)?;
+                if current
+                    .as_ref()
+                    .is_none_or(|active| active.generation != session.generation)
+                {
+                    return Ok(());
+                }
+            }
+            if Instant::now() >= deadline {
+                return Err(SidecarError::Timeout);
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn acknowledge_telegram_event(
+        &self,
+        generation: u64,
+        account_id: &str,
+        event_id: &str,
+    ) -> Result<(), SidecarError> {
+        let session = self.current_session()?;
+        if session.generation != generation {
+            return Err(SidecarError::Unavailable);
+        }
+        let request = RpcRequest::new(
+            "ACK_TELEGRAM_EVENT",
+            Some(account_id),
+            Some("TELEGRAM"),
+            serde_json::json!({ "event_id": event_id }),
+        );
+        let response = self.request_in_session(&session, request, Some(Duration::from_secs(3)))?;
+        if response.ok
+            && response
+                .result
+                .as_ref()
+                .and_then(|v| v.get("acknowledged"))
+                .and_then(Value::as_bool)
+                == Some(true)
+        {
+            return Ok(());
+        }
+        Err(SidecarError::Unavailable)
+    }
+
+    fn request_in_session(
+        &self,
+        session: &Session,
+        request: RpcRequest,
+        timeout: Option<Duration>,
+    ) -> Result<RpcResponse, SidecarError> {
         let frame = request
             .encode(session.max_frame_bytes)
             .map_err(SidecarError::Protocol)?;
@@ -258,7 +394,7 @@ impl SidecarHandle {
                 .pending
                 .lock()
                 .map_err(|_| SidecarError::Unavailable)?;
-            let pending_limit = if operation == "HEALTH" {
+            let pending_limit = if request.op == "HEALTH" {
                 session.max_pending
             } else {
                 session.max_pending - 1 // Reserve one queue slot for a liveness probe.
@@ -339,6 +475,13 @@ impl SidecarHandle {
     }
 
     pub fn recv_event(&self, timeout: Duration) -> Result<Value, SidecarError> {
+        self.recv_scoped_event(timeout).map(|(_, event)| event)
+    }
+
+    pub(crate) fn recv_scoped_event(
+        &self,
+        timeout: Duration,
+    ) -> Result<(u64, Value), SidecarError> {
         let receiver = self
             .shared
             .events_rx
@@ -365,9 +508,20 @@ fn launch_child(shared: &Arc<Shared>) -> Result<Runtime, SidecarError> {
     for (key, value) in &shared.config.environment {
         command.env(key, value);
     }
+    #[cfg(target_os = "macos")]
+    let telegram_pipes = if shared.config.telegram_credentials {
+        Some(configure_telegram_pipe(&mut command)?)
+    } else {
+        None
+    };
     let mut child = command
         .spawn()
         .map_err(|error| SidecarError::Io(error.to_string()))?;
+    #[cfg(target_os = "macos")]
+    let telegram_pipe = telegram_pipes.map(|(parent, child_end)| {
+        drop(child_end);
+        Mutex::new(parent)
+    });
     let stdin = child.stdin.take().ok_or(SidecarError::Unavailable)?;
     let stdout = child.stdout.take().ok_or(SidecarError::Unavailable)?;
     if let Some(stderr) = child.stderr.take() {
@@ -387,6 +541,8 @@ fn launch_child(shared: &Arc<Shared>) -> Result<Runtime, SidecarError> {
     let session = Arc::new(Session {
         generation,
         writer: writer_tx,
+        #[cfg(target_os = "macos")]
+        telegram_pipe,
         pending: Mutex::new(HashMap::new()),
         expired: Mutex::new(HashSet::new()),
         max_pending: shared.config.max_pending,
@@ -475,7 +631,7 @@ fn heartbeat_loop(shared: Arc<Shared>) {
 fn reader_loop(
     stdout: impl Read,
     session: Arc<Session>,
-    events: SyncSender<Value>,
+    events: SyncSender<(u64, Value)>,
     fatal: SyncSender<SidecarError>,
     max_frame_bytes: usize,
 ) {
@@ -516,7 +672,7 @@ fn reader_loop(
                 }
             }
             Ok(SidecarMessage::Event(event)) => {
-                if events.send(event).is_err() {
+                if events.send((session.generation, event)).is_err() {
                     let _ = fatal.try_send(SidecarError::Unavailable);
                     return;
                 }
@@ -645,3 +801,114 @@ fn fail_pending(session: &Arc<Session>, error: SidecarError) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(target_os = "macos")]
+const TELEGRAM_CREDENTIAL_FD: i32 = 42;
+
+#[cfg(target_os = "macos")]
+fn configure_telegram_pipe(
+    command: &mut Command,
+) -> Result<(UnixStream, UnixStream), SidecarError> {
+    unsafe extern "C" {
+        fn dup2(old_fd: i32, new_fd: i32) -> i32;
+        fn fcntl(fd: i32, command: i32, ...) -> i32;
+    }
+    const F_SETFD: i32 = 2;
+
+    let (parent, child) = UnixStream::pair().map_err(|_| SidecarError::Unavailable)?;
+    parent
+        .set_write_timeout(Some(Duration::from_secs(1)))
+        .map_err(|_| SidecarError::Unavailable)?;
+    let child_fd = child.as_raw_fd();
+    command.arg("--telegram-credential-pipe").env_clear();
+    // Both endpoints are close-on-exec by default. In the child alone, expose the
+    // receive endpoint at the one agreed descriptor. The caller retains ownership
+    // through spawn; the closure calls only async-signal-safe POSIX operations.
+    unsafe {
+        command.pre_exec(move || {
+            if child_fd == TELEGRAM_CREDENTIAL_FD {
+                if fcntl(child_fd, F_SETFD, 0_i32) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+            } else if dup2(child_fd, TELEGRAM_CREDENTIAL_FD) == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    Ok((parent, child))
+}
+
+#[cfg(target_os = "macos")]
+fn write_telegram_credential(
+    output: &mut impl Write,
+    request_id: &str,
+    account_id: &str,
+    bot_id: &str,
+    value: &SecretValue,
+) -> io::Result<()> {
+    let parts = [
+        request_id.as_bytes(),
+        account_id.as_bytes(),
+        bot_id.as_bytes(),
+        value.expose_bytes(),
+    ];
+    if parts.iter().any(|part| part.is_empty())
+        || parts.iter().map(|part| part.len()).sum::<usize>() > 504
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid Telegram credential frame",
+        ));
+    }
+    for part in parts {
+        output.write_all(&(part.len() as u16).to_be_bytes())?;
+    }
+    for part in parts {
+        output.write_all(part)?;
+    }
+    output.flush()
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn telegram_private_descriptor_matches_request_for_fake_child() {
+    use serde_json::json;
+    let mut config = SidecarConfig::new("/usr/bin/perl");
+    config.telegram_credentials = true;
+    config.args.extend([
+        OsString::from("-e"),
+        OsString::from(
+            r#"
+            use strict;
+            use JSON::PP qw(decode_json encode_json);
+            open my $pipe, "<&=42" or exit 3;
+            read($pipe, my $header, 8) == 8 or exit 4;
+            my ($requestId, $account, $bot, $value);
+            my @size = unpack("n4", $header);
+            for my $part (\$requestId, \$account, \$bot, \$value) {
+                my $wanted = shift @size;
+                read($pipe, $$part, $wanted) == $wanted or exit 5;
+            }
+            my $raw = <STDIN>;
+            my $request = decode_json($raw);
+            $request->{id} eq $requestId && $request->{accountId} eq $account
+                && $request->{channel} eq "TELEGRAM" && $bot eq "42"
+                && $value eq "42:" . ("A" x 40) && index($raw, $value) == -1
+                && !grep { index($_, $value) >= 0 } (@ARGV, values %ENV) or exit 6;
+            print encode_json({v => 1, requestId => $requestId, ok => JSON::PP::true,
+                               result => {state => "CONNECTED"}}), "\n";
+        "#,
+        ),
+        OsString::from("--"),
+    ]);
+    let manager = SidecarManager::spawn(config).unwrap();
+    let handle = manager.handle();
+    let mut value = b"42:".to_vec();
+    value.extend([b'A'; 40]);
+    let response = handle
+        .request_telegram("CONNECT", "telegram:42", "42", SecretValue::new(value))
+        .unwrap();
+    assert_eq!(response.result, Some(json!({"state":"CONNECTED"})));
+    manager.stop().unwrap();
+}

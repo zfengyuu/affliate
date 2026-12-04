@@ -10,6 +10,7 @@ export const RPC_OPERATIONS = [
   "RECONNECT",
   "LIST_GROUPS",
   "SEND_MESSAGE",
+  "ACK_TELEGRAM_EVENT",
   "HEALTH",
   "GET_EPHEMERAL_QR",
   "PROCESS_CONTENT",
@@ -67,7 +68,7 @@ const secretFieldNames = new Set(
     "authorization",
     "accesstoken",
     "apitoken",
-    "botoken",
+    "bottoken",
     "cookie",
     "cookies",
     "password",
@@ -244,6 +245,27 @@ export function encodeResponse(
       "FRAME_TOO_LARGE",
       "IPC response exceeds the configured byte limit.",
     );
+  }
+  return line;
+}
+
+/** Failures whose code and retry state are safe to expose as a transport ACK. */
+export class RpcFailure extends Error {
+  readonly code: string;
+  readonly retryable: boolean;
+
+  constructor(code: string, retryable = false) {
+    super("Sidecar connector operation failed.");
+    this.code = code;
+    this.retryable = retryable;
+  }
+}
+
+export function encodeEvent(event: object, maxFrameBytes = DEFAULT_MAX_FRAME_BYTES): string {
+  assertNoSecretFields(event);
+  const line = JSON.stringify(event) + "\n";
+  if (new TextEncoder().encode(line).byteLength > maxFrameBytes) {
+    throw new IpcProtocolError("FRAME_TOO_LARGE", "Event exceeded the IPC frame limit.");
   }
   return line;
 }

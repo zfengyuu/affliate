@@ -473,3 +473,590 @@ async fn simultaneous_workers_claim_and_record_each_mock_send_once() {
         .expect("count jobs with persisted mock acknowledgements");
     assert_eq!(sent_count, job_count as i64);
 }
+
+const BROADCAST_NOW: i64 = 1_900_000_000_000;
+const BROADCAST_DUE: i64 = BROADCAST_NOW + 60_000;
+
+async fn broadcast_account(pool: &SqlitePool) {
+    sqlx::query(
+        "INSERT INTO accounts(id,channel,external_account_id,display_name,status,is_test_account,created_at) \
+         VALUES ('broadcast-mock','MOCK','offline-broadcast','Mock broadcast','ONLINE',1,'2026-01-01T00:00:00Z')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn broadcast_permission(
+    pool: &SqlitePool,
+    group_id: &str,
+    role: &str,
+    enabled: bool,
+) -> super::BroadcastTarget {
+    let target = super::BroadcastTarget {
+        permission_id: format!("permission-{group_id}"),
+        channel: "MOCK".to_owned(),
+        account_id: "broadcast-mock".to_owned(),
+        group_id: group_id.to_owned(),
+    };
+    sqlx::query(
+        "INSERT INTO group_permissions(id,channel,account_id,group_id,group_name,role,enabled,authorized_at,expires_at,notes) \
+         VALUES (?,'MOCK','broadcast-mock',?,?,?,?,'2026-01-01T00:00:00Z',?,'Offline grant')",
+    )
+    .bind(&target.permission_id)
+    .bind(group_id)
+    .bind(group_id)
+    .bind(role)
+    .bind(enabled)
+    .bind((role == "BIDIRECTIONAL").then_some("2099-01-01T00:00:00Z"))
+    .execute(pool)
+    .await
+    .unwrap();
+    target
+}
+
+async fn create_broadcast(
+    pool: &SqlitePool,
+    batch: &str,
+    targets: &[super::BroadcastTarget],
+) -> Result<Vec<super::QueueJob>, QueueError> {
+    super::create_broadcast_jobs(
+        pool,
+        batch,
+        "Offline mock message https://example.invalid/item",
+        &super::format_timestamp(BROADCAST_DUE).unwrap(),
+        crate::scheduler::DEFAULT_SCHEDULE_TIMEZONE,
+        targets,
+        BROADCAST_NOW,
+    )
+    .await
+}
+
+#[test]
+fn broadcast_only_creates_confirmed_destinations_and_rejects_invalid_batches_atomically() {
+    tauri::async_runtime::block_on(async {
+        let mut db = TestDatabase::new().await;
+        broadcast_account(&db.pool).await;
+        let a = broadcast_permission(&db.pool, "group-a", "DESTINATION", true).await;
+        let _unselected = broadcast_permission(&db.pool, "unselected", "DESTINATION", true).await;
+        let b = broadcast_permission(&db.pool, "group-b", "BIDIRECTIONAL", true).await;
+        let source = broadcast_permission(&db.pool, "source-only", "SOURCE", true).await;
+        let disabled = broadcast_permission(&db.pool, "disabled", "DESTINATION", false).await;
+        let expired = broadcast_permission(&db.pool, "expired", "BIDIRECTIONAL", true).await;
+        let no_grant = broadcast_permission(&db.pool, "no-grant", "DESTINATION", true).await;
+        let no_reason = broadcast_permission(&db.pool, "no-reason", "DESTINATION", true).await;
+        let no_expiry = broadcast_permission(&db.pool, "no-expiry", "BIDIRECTIONAL", true).await;
+        for (column, permission_id) in [
+            ("authorized_at", &no_grant.permission_id),
+            ("notes", &no_reason.permission_id),
+            ("expires_at", &no_expiry.permission_id),
+        ] {
+            sqlx::query(&format!(
+                "UPDATE group_permissions SET {column}=NULL WHERE id=?"
+            ))
+            .bind(permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query("UPDATE group_permissions SET expires_at=? WHERE id=?")
+            .bind(super::format_timestamp(BROADCAST_DUE - 1_000).unwrap())
+            .bind(&expired.permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+
+        let targets = [a.clone(), b.clone()];
+        let created = create_broadcast(&db.pool, "batch-ok", &targets)
+            .await
+            .unwrap();
+        assert_eq!(created.len(), 2);
+        assert!(created.iter().all(|job| {
+            job.status == QueueState::PendingReview
+                && job.deal_id.is_none()
+                && job.route_id.is_none()
+        }));
+        let repeated = create_broadcast(&db.pool, "batch-ok", &targets)
+            .await
+            .unwrap();
+        assert_eq!(
+            created.iter().map(|job| &job.id).collect::<HashSet<_>>(),
+            repeated.iter().map(|job| &job.id).collect::<HashSet<_>>(),
+        );
+        assert!(matches!(
+            create_broadcast(&db.pool, "batch-ok", std::slice::from_ref(&a)).await,
+            Err(QueueError::Conflict),
+        ));
+        assert!(matches!(
+            create_broadcast(&db.pool, "duplicate", &[a.clone(), a.clone()]).await,
+            Err(QueueError::InvalidInput),
+        ));
+        let wrong_permission = super::BroadcastTarget {
+            permission_id: a.permission_id.clone(),
+            ..b
+        };
+        assert!(matches!(
+            create_broadcast(&db.pool, "wrong-permission", &[wrong_permission]).await,
+            Err(QueueError::UnauthorizedDestination),
+        ));
+        for denied in [source, disabled, expired, no_grant, no_reason, no_expiry] {
+            assert!(matches!(
+                create_broadcast(&db.pool, "batch-invalid", &[a.clone(), denied]).await,
+                Err(QueueError::UnauthorizedDestination),
+            ));
+        }
+        db.restart().await;
+        let (jobs, total) = super::list_broadcast_jobs(&db.pool, 20, 0).await.unwrap();
+        assert_eq!(total, 2);
+        assert_eq!(
+            jobs.iter()
+                .map(|job| job.destination_group_id.as_str())
+                .collect::<HashSet<_>>(),
+            HashSet::from(["group-a", "group-b"]),
+        );
+    });
+}
+
+#[derive(Default)]
+struct BroadcastMockProvider(std::sync::atomic::AtomicUsize);
+
+impl super::sender::ProviderSender for BroadcastMockProvider {
+    fn send(
+        &self,
+        job: &super::QueueJob,
+        telegram: Option<(crate::pipeline::permissions::TelegramSendPermission, i64)>,
+    ) -> super::sender::ProviderOutcome {
+        assert!(telegram.is_none());
+        assert_eq!(job.destination_channel, "MOCK");
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        super::sender::ProviderOutcome::Acknowledged {
+            external_message_id: None,
+        }
+    }
+}
+
+async fn enabled_broadcast_sender(pool: &SqlitePool) -> super::sender::SenderControl {
+    let control = super::sender::SenderControl::fail_closed();
+    super::sender::set_pause_state(pool, &control, false)
+        .await
+        .unwrap();
+    super::sender::set_send_gate(pool, &control, true)
+        .await
+        .unwrap();
+    control
+}
+
+#[test]
+fn broadcast_cancel_and_dispatch_lease_have_one_winner() {
+    use super::{BroadcastAction, sender};
+    use std::sync::{Arc, atomic::Ordering};
+
+    tauri::async_runtime::block_on(async {
+        let db = TestDatabase::new().await;
+        broadcast_account(&db.pool).await;
+        let target = broadcast_permission(&db.pool, "race", "DESTINATION", true).await;
+        let job = create_broadcast(&db.pool, "batch-race", &[target])
+            .await
+            .unwrap()
+            .remove(0);
+        super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Approve, BROADCAST_NOW)
+            .await
+            .unwrap();
+        let control = enabled_broadcast_sender(&db.pool).await;
+        let provider = Arc::new(BroadcastMockProvider::default());
+        assert!(matches!(
+            sender::process_next(&db.pool, &control, provider.clone(), BROADCAST_DUE - 1_000)
+                .await
+                .unwrap(),
+            sender::SendStep::NoEligibleJob,
+        ));
+        let (cancel, dispatch) = tokio::join!(
+            super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Cancel, BROADCAST_DUE),
+            sender::process_next(&db.pool, &control, provider.clone(), BROADCAST_DUE),
+        );
+        let final_job = get_job(&db.pool, &job.id).await.unwrap();
+        if cancel.is_ok() {
+            assert_eq!(final_job.status, QueueState::Cancelled);
+            assert!(matches!(dispatch.unwrap(), sender::SendStep::NoEligibleJob));
+            assert_eq!(provider.0.load(Ordering::Relaxed), 0);
+        } else {
+            assert!(matches!(cancel, Err(QueueError::InvalidTransition { .. })));
+            assert_eq!(final_job.status, QueueState::Sent);
+            assert!(matches!(dispatch.unwrap(), sender::SendStep::Sent { .. }));
+            assert_eq!(provider.0.load(Ordering::Relaxed), 1);
+        }
+    });
+}
+
+#[test]
+fn broadcast_rechecks_permission_on_approval_and_dispatch() {
+    use super::{BroadcastAction, sender};
+    use std::sync::{Arc, atomic::Ordering};
+
+    tauri::async_runtime::block_on(async {
+        let db = TestDatabase::new().await;
+        broadcast_account(&db.pool).await;
+        let target = broadcast_permission(&db.pool, "revoked", "DESTINATION", true).await;
+        let job = create_broadcast(&db.pool, "batch-revoke", std::slice::from_ref(&target))
+            .await
+            .unwrap()
+            .remove(0);
+        sqlx::query("UPDATE group_permissions SET notes=? WHERE id=?")
+            .bind(" \n\t ")
+            .bind(&target.permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert!(matches!(
+            super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Approve, BROADCAST_NOW)
+                .await,
+            Err(QueueError::UnauthorizedDestination),
+        ));
+        sqlx::query("UPDATE group_permissions SET notes='Offline grant' WHERE id=?")
+            .bind(&target.permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Approve, BROADCAST_NOW)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE group_permissions SET authorized_at=NULL WHERE id=?")
+            .bind(&target.permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let control = enabled_broadcast_sender(&db.pool).await;
+        let provider = Arc::new(BroadcastMockProvider::default());
+        let step = sender::process_next(&db.pool, &control, provider.clone(), BROADCAST_DUE)
+            .await
+            .unwrap();
+        assert!(matches!(step, sender::SendStep::NoEligibleJob));
+        assert_eq!(provider.0.load(Ordering::Relaxed), 0);
+        let saved = get_job(&db.pool, &job.id).await.unwrap();
+        assert_eq!(saved.status, QueueState::Queued);
+        assert_eq!(saved.attempts, 0);
+        assert_eq!(
+            super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Cancel, BROADCAST_DUE)
+                .await
+                .unwrap()
+                .status,
+            QueueState::Cancelled,
+        );
+    });
+}
+
+#[test]
+fn broadcast_expiry_is_checked_after_waiting_for_the_write_lock() {
+    use super::{BroadcastAction, format_timestamp, sender};
+    use std::{
+        cell::Cell,
+        future::{Future, poll_fn},
+        task::Poll,
+    };
+
+    tauri::async_runtime::block_on(async {
+        let db = TestDatabase::new().await;
+        broadcast_account(&db.pool).await;
+        let target = broadcast_permission(&db.pool, "lease-expiry", "BIDIRECTIONAL", true).await;
+        let expiry = BROADCAST_DUE + 1_000;
+        sqlx::query("UPDATE group_permissions SET expires_at=? WHERE id=?")
+            .bind(format_timestamp(expiry).unwrap())
+            .bind(&target.permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let job = create_broadcast(&db.pool, "lease-expiry", &[target])
+            .await
+            .unwrap()
+            .remove(0);
+        super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Approve, BROADCAST_NOW)
+            .await
+            .unwrap();
+
+        let lock = db.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let now_ms = Cell::new(BROADCAST_DUE);
+        let samples = Cell::new(0);
+        let clock = || {
+            samples.set(samples.get() + 1);
+            time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(now_ms.get()) * 1_000_000)
+                .unwrap()
+        };
+        let claim = sender::claim_job(&db.pool, &job.id, &clock);
+        tokio::pin!(claim);
+        poll_fn(|context| {
+            assert!(claim.as_mut().poll(context).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        assert_eq!(samples.get(), 0);
+        now_ms.set(expiry);
+        lock.commit().await.unwrap();
+
+        assert!(claim.await.unwrap().is_none());
+        assert!(samples.get() > 0);
+        let queued = get_job(&db.pool, &job.id).await.unwrap();
+        assert_eq!(queued.status, QueueState::Queued);
+        assert_eq!(queued.attempts, 0);
+    });
+}
+
+#[test]
+fn broadcast_expiry_at_dispatch_releases_the_unsent_lease() {
+    use super::{BroadcastAction, format_timestamp, sender};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    tauri::async_runtime::block_on(async {
+        let db = TestDatabase::new().await;
+        broadcast_account(&db.pool).await;
+        let target = broadcast_permission(&db.pool, "dispatch-expiry", "BIDIRECTIONAL", true).await;
+        let expiry = BROADCAST_DUE + 1_000;
+        sqlx::query("UPDATE group_permissions SET expires_at=? WHERE id=?")
+            .bind(format_timestamp(expiry).unwrap())
+            .bind(&target.permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let job = create_broadcast(&db.pool, "dispatch-expiry", &[target])
+            .await
+            .unwrap()
+            .remove(0);
+        super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Approve, BROADCAST_NOW)
+            .await
+            .unwrap();
+        let control = enabled_broadcast_sender(&db.pool).await;
+        let provider = Arc::new(BroadcastMockProvider::default());
+        let samples = Arc::new(AtomicUsize::new(0));
+        let clock = move || {
+            // The iteration and both lease checks see a valid grant. The
+            // blocking dispatch task starts at the exact expiry boundary.
+            let now_ms = if samples.fetch_add(1, Ordering::Relaxed) < 3 {
+                BROADCAST_DUE
+            } else {
+                expiry
+            };
+            time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(now_ms) * 1_000_000).unwrap()
+        };
+        let step = sender::process_next_with_clock(&db.pool, &control, provider.clone(), clock)
+            .await
+            .unwrap();
+        assert!(matches!(step, sender::SendStep::NoEligibleJob));
+        assert_eq!(provider.0.load(Ordering::Relaxed), 0);
+        let queued = get_job(&db.pool, &job.id).await.unwrap();
+        assert_eq!(queued.status, QueueState::Queued);
+        assert_eq!(queued.attempts, 0);
+    });
+}
+
+#[test]
+fn broadcast_revocation_after_lease_prevents_provider_dispatch() {
+    use super::{BroadcastAction, sender};
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+
+    tauri::async_runtime::block_on(async {
+        let db = TestDatabase::new().await;
+        broadcast_account(&db.pool).await;
+        let target =
+            broadcast_permission(&db.pool, "revoked-after-lease", "DESTINATION", true).await;
+        let job = create_broadcast(&db.pool, "revoke-race", std::slice::from_ref(&target))
+            .await
+            .unwrap()
+            .remove(0);
+        super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Approve, BROADCAST_NOW)
+            .await
+            .unwrap();
+        let control = enabled_broadcast_sender(&db.pool).await;
+        let provider = Arc::new(BroadcastMockProvider::default());
+        let (ready, before_dispatch) = oneshot::channel();
+        let (resume, revoked) = oneshot::channel();
+        let dispatch_barrier = Arc::new(Mutex::new(Some((ready, revoked))));
+        let samples = Arc::new(AtomicUsize::new(0));
+        let clock = move || {
+            // The first three reads are the iteration and the two lease checks.
+            if samples.fetch_add(1, Ordering::Relaxed) == 3 {
+                let (ready, revoked) = dispatch_barrier.lock().unwrap().take().unwrap();
+                ready.send(()).unwrap();
+                revoked.blocking_recv().unwrap();
+            }
+            time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(BROADCAST_DUE) * 1_000_000)
+                .unwrap()
+        };
+        let send = {
+            let pool = db.pool.clone();
+            let control = control.clone();
+            let provider = provider.clone();
+            tokio::spawn(async move {
+                sender::process_next_with_clock(&pool, &control, provider, clock).await
+            })
+        };
+        tokio::time::timeout(Duration::from_secs(5), before_dispatch)
+            .await
+            .expect("sender must reach dispatch")
+            .unwrap();
+        assert_eq!(
+            get_job(&db.pool, &job.id).await.unwrap().status,
+            QueueState::Sending
+        );
+
+        let request = serde_json::from_value(serde_json::json!({
+            "account_id": target.account_id,
+            "group_id": target.group_id,
+            "role": "UNAUTHORIZED",
+            "enabled": false
+        }))
+        .unwrap();
+        let permission = tokio::time::timeout(
+            Duration::from_secs(5),
+            crate::commands::set_group_permission_inner(&db.pool, &control, request),
+        )
+        .await
+        .expect("revocation may finish while the worker waits to dispatch")
+        .unwrap();
+        assert_eq!(permission["role"], "UNAUTHORIZED");
+        assert_eq!(permission["enabled"], false);
+        resume.send(()).unwrap();
+
+        let step = send.await.unwrap().unwrap();
+        assert_eq!(
+            provider.0.load(Ordering::Relaxed),
+            0,
+            "provider called after revocation"
+        );
+        assert_eq!(step, sender::SendStep::NoEligibleJob);
+        let queued = get_job(&db.pool, &job.id).await.unwrap();
+        assert_eq!(queued.status, QueueState::Queued);
+        assert_eq!(queued.attempts, 0);
+        assert!(queued.lease_until.is_none());
+    });
+}
+
+#[test]
+fn telegram_broadcast_dispatch_uses_due_time_and_shared_rate_limit_without_a_route() {
+    use super::{BroadcastAction, sender};
+    use crate::pipeline::permissions::TelegramSendPermission;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
+
+    #[derive(Default)]
+    struct TelegramFixture(AtomicUsize);
+
+    impl sender::ProviderSender for TelegramFixture {
+        fn send(
+            &self,
+            job: &super::QueueJob,
+            telegram: Option<(TelegramSendPermission, i64)>,
+        ) -> sender::ProviderOutcome {
+            assert!(job.route_id.is_none());
+            assert_eq!(job.destination_channel, "TELEGRAM");
+            let (grant, _) = telegram.expect("route-less Telegram dispatch still needs consent");
+            assert!(grant.expires_at_ms.is_some());
+            self.0.fetch_add(1, Ordering::Relaxed);
+            sender::ProviderOutcome::Acknowledged {
+                external_message_id: Some("42".into()),
+            }
+        }
+    }
+
+    tauri::async_runtime::block_on(async {
+        let db = TestDatabase::new().await;
+        broadcast_account(&db.pool).await;
+        let mut target = broadcast_permission(&db.pool, "-101", "BIDIRECTIONAL", true).await;
+        sqlx::query(
+            "UPDATE accounts SET channel='TELEGRAM',secret_ref='secure-store://fixture' WHERE id=?",
+        )
+        .bind(&target.account_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE group_permissions SET channel='TELEGRAM' WHERE id=?")
+            .bind(&target.permission_id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        target.channel = "TELEGRAM".to_owned();
+        // A route for the same destination is quiet at the chosen instant.
+        // Its rate settings still apply to the broadcasts, which have no route.
+        let due = super::parse_utc("2031-02-03T16:00:00.0006Z").unwrap();
+        let due_ms = (due.unix_timestamp_nanos() / 1_000_000) as i64;
+        sqlx::query(
+            "UPDATE routes SET enabled=1,destination_channel='TELEGRAM',destination_group_id=?,
+             quiet_hours_start='23:00',quiet_hours_end='07:00',send_pacing_seconds=10
+             WHERE id='route-fixture'",
+        )
+        .bind(&target.group_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let scheduled_at = due.format(&Rfc3339).unwrap();
+        for id in ["batch-pace-a", "batch-pace-b", "batch-malformed"] {
+            let job = super::create_broadcast_jobs(
+                &db.pool,
+                id,
+                "Offline pacing test",
+                &scheduled_at,
+                crate::scheduler::DEFAULT_SCHEDULE_TIMEZONE,
+                std::slice::from_ref(&target),
+                BROADCAST_NOW,
+            )
+            .await
+            .unwrap()
+            .remove(0);
+            super::update_broadcast_job(&db.pool, &job.id, BroadcastAction::Approve, BROADCAST_NOW)
+                .await
+                .unwrap();
+        }
+
+        sqlx::query(
+            "UPDATE jobs SET schedule_timezone='Invalid/Zone' WHERE broadcast_id='batch-malformed'",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+        let control = enabled_broadcast_sender(&db.pool).await;
+        let provider = Arc::new(TelegramFixture::default());
+        let step_at = |at: OffsetDateTime| {
+            sender::process_next_with_clock(&db.pool, &control, provider.clone(), move || at)
+        };
+        let before_due = step_at(due - Duration::nanoseconds(1)).await.unwrap();
+        assert!(matches!(before_due, sender::SendStep::NoEligibleJob));
+
+        let first = step_at(due).await.unwrap();
+        let sender::SendStep::Sent { job_id } = first else {
+            panic!("first due, authorized job should send through the mock provider");
+        };
+        assert!(matches!(
+            super::update_broadcast_job(&db.pool, &job_id, BroadcastAction::Cancel, due_ms).await,
+            Err(QueueError::InvalidTransition {
+                current: QueueState::Sent
+            }),
+        ));
+        let paced = step_at(due).await.unwrap();
+        assert!(matches!(paced, sender::SendStep::NoEligibleJob));
+        let later = step_at(due + Duration::seconds(15)).await.unwrap();
+        assert!(matches!(later, sender::SendStep::Sent { .. }));
+        assert_eq!(provider.0.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            step_at(due + Duration::seconds(30)).await.unwrap(),
+            sender::SendStep::NoEligibleJob,
+        );
+        let malformed: (String, i64, Option<String>) = sqlx::query_as(
+            "SELECT status,attempts,lease_token FROM jobs WHERE broadcast_id='batch-malformed'",
+        )
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(malformed, ("QUEUED".into(), 0, None));
+        assert_eq!(provider.0.load(Ordering::Relaxed), 2);
+    });
+}

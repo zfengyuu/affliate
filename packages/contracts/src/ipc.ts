@@ -20,6 +20,8 @@ import type {
 import type {
   Deal,
   Job,
+  BroadcastJob,
+  BroadcastTarget,
   GroupPermission,
   ChannelAccount,
   RouteRule,
@@ -63,6 +65,10 @@ export const TAURI_COMMANDS = {
   REJECT_DEAL: "reject_deal",
   UNDO_SKIP_DEAL: "undo_skip_deal",
   SCHEDULE_DEAL: "schedule_deal",
+  CREATE_BROADCAST: "create_broadcast",
+  LIST_BROADCAST_JOBS: "list_broadcast_jobs",
+  APPROVE_BROADCAST_JOB: "approve_broadcast_job",
+  CANCEL_BROADCAST_JOB: "cancel_broadcast_job",
   SIMULATE_MOCK_SEND: "simulate_mock_send",
   LIST_JOBS: "list_jobs",
   GET_JOB: "get_job",
@@ -219,6 +225,28 @@ export interface IpcCommandSchema {
       allow_publish: boolean;
     };
     response: { deal: Deal; jobs_queued: number };
+  };
+  [TAURI_COMMANDS.CREATE_BROADCAST]: {
+    request: {
+      id: string;
+      message: string;
+      scheduled_at: IsoUtcTimestamp;
+      schedule_timezone: "Asia/Ho_Chi_Minh";
+      confirmed_targets: BroadcastTarget[];
+    };
+    response: BroadcastJob[];
+  };
+  [TAURI_COMMANDS.LIST_BROADCAST_JOBS]: {
+    request: PaginationQuery;
+    response: PaginatedResponse<BroadcastJob>;
+  };
+  [TAURI_COMMANDS.APPROVE_BROADCAST_JOB]: {
+    request: { id: string; allow_publish: true };
+    response: BroadcastJob;
+  };
+  [TAURI_COMMANDS.CANCEL_BROADCAST_JOB]: {
+    request: { id: string };
+    response: BroadcastJob;
   };
   [TAURI_COMMANDS.SIMULATE_MOCK_SEND]: {
     request: { id: string };

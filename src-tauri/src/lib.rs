@@ -43,6 +43,34 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--setup-telegram")
+    {
+        if std::env::args_os().count() != 2 {
+            eprintln!("Pass only --setup-telegram. Enter the token at the hidden prompt.");
+            std::process::exit(2);
+        }
+        let result = std::env::home_dir()
+            .ok_or_else(|| "Could not find the macOS home directory.".to_owned())
+            .and_then(|home| {
+                security::telegram_setup::run(
+                    &home
+                        .join("Library/Application Support")
+                        .join(&context.config().identifier),
+                )
+            });
+        match result {
+            Ok(()) => println!("Telegram bot credential saved. Open BonBon Automation to connect."),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let mut builder = tauri::Builder::default();
 
     #[cfg(desktop)]
@@ -90,6 +118,10 @@ pub fn run() {
             commands::reject_deal,
             commands::undo_skip_deal,
             commands::schedule_deal,
+            commands::create_broadcast,
+            commands::list_broadcast_jobs,
+            commands::approve_broadcast_job,
+            commands::cancel_broadcast_job,
             commands::list_jobs,
             commands::get_job,
             commands::simulate_mock_send,
@@ -124,6 +156,10 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
+                #[cfg(target_os = "macos")]
+                app.manage(security::telegram_setup::TelegramSetupLock::acquire(
+                    &app.path().app_data_dir()?,
+                )?);
                 let database = tauri::async_runtime::block_on(db::open_app_database(app.handle()))?;
                 let sender_control = app
                     .handle()
@@ -142,11 +178,24 @@ pub fn run() {
                 let executable = resolve_sidecar_executable(app.handle())?;
                 let mut config = sidecar::SidecarConfig::new(executable);
                 config.args.push("--ipc-jsonl".into());
+                #[cfg(target_os = "macos")]
+                {
+                    config.telegram_credentials =
+                        trusted_telegram_sidecar(app.handle(), &config.executable);
+                }
                 let manager = std::sync::Arc::new(
                     sidecar::SidecarManager::spawn(config).map_err(std::io::Error::other)?,
                 );
                 let sidecar_handle = manager.handle();
                 app.manage(sidecar::SidecarState(sidecar_handle.clone()));
+                #[cfg(target_os = "macos")]
+                let telegram_inbound = pipeline::ingest::telegram::Worker::start(
+                    database.clone(),
+                    sidecar_handle.clone(),
+                    sender_control.clone(),
+                );
+                #[cfg(target_os = "macos")]
+                app.manage(telegram_inbound.clone());
                 let sender_worker = queue::sender::SenderWorker::start(
                     database,
                     std::sync::Arc::new(queue::sender::SidecarProviderSender::new(sidecar_handle)),
@@ -159,6 +208,15 @@ pub fn run() {
                     .register_worker(move || {
                         let sender = shutdown_sender.clone();
                         async move { sender.stop().await }
+                    })
+                    .map_err(std::io::Error::other)?;
+                #[cfg(target_os = "macos")]
+                app.handle()
+                    .state::<desktop::DesktopState>()
+                    .shutdown
+                    .register_worker(move || {
+                        let worker = telegram_inbound.clone();
+                        async move { worker.stop().await }
                     })
                     .map_err(std::io::Error::other)?;
                 let shutdown_manager = manager.clone();
@@ -197,7 +255,7 @@ pub fn run() {
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application");
 
     app.run(|app, event| {
@@ -354,4 +412,36 @@ mod sidecar_resolver_tests {
         assert_eq!(find_existing_sidecar(candidates), Some(extensionless_path));
         std::fs::remove_dir_all(dir).expect("test directory should be removed");
     }
+}
+
+#[cfg(target_os = "macos")]
+fn trusted_telegram_sidecar(app: &tauri::AppHandle, selected: &std::path::Path) -> bool {
+    if std::env::var_os("BONBON_SIDECAR_PATH").is_some() {
+        return false;
+    }
+    let Ok(selected) = selected.canonicalize() else {
+        return false;
+    };
+    let mut bundled = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|parent| parent.join("sidecar")))
+        .into_iter()
+        .collect::<Vec<_>>();
+    let name = format!("sidecar-{}-apple-darwin", std::env::consts::ARCH);
+    if let Ok(resources) = app.path().resource_dir() {
+        bundled.push(resources.join(&name));
+        bundled.push(resources.join("binaries").join(&name));
+        bundled.push(resources.join("sidecar"));
+    }
+    if cfg!(debug_assertions) {
+        bundled.push(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("binaries")
+                .join(name),
+        );
+    }
+    bundled.iter().any(|path| {
+        std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+            && path.canonicalize().is_ok_and(|path| path == selected)
+    })
 }

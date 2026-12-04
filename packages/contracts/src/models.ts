@@ -83,6 +83,24 @@ export interface Job {
   updated_at: IsoUtcTimestamp;
 }
 
+export const MAX_BROADCAST_TARGETS = 20;
+export const MAX_BROADCAST_MESSAGE_LENGTH = 4000;
+
+export interface BroadcastTarget {
+  permission_id: string;
+  channel: ChannelType;
+  account_id: string;
+  group_id: string;
+}
+
+/** A manually confirmed queue job with no deal or route. */
+export interface BroadcastJob extends Omit<Job, "deal_id" | "route_id"> {
+  broadcast_id: string;
+  broadcast_permission_id: string;
+  scheduled_at: IsoUtcTimestamp;
+  schedule_timezone: "Asia/Ho_Chi_Minh";
+}
+
 /**
  * Group authorization record.
  * Table: `group_permissions`

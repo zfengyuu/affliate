@@ -19,6 +19,7 @@ import { QueuePage } from "@/pages/queue";
 import { DashboardPage } from "@/pages/dashboard";
 import { HistoryPage } from "@/pages/history";
 import { OnboardingPage } from "@/pages/onboarding";
+import { BroadcastPage } from "@/pages/broadcast";
 
 export const appRoutes: RouteObject[] = [
   {
@@ -50,6 +51,8 @@ export const appRoutes: RouteObject[] = [
             <RoutesPage />
           ) : page.path === "/queue" ? (
             <QueuePage />
+          ) : page.path === "/broadcast" ? (
+            <BroadcastPage />
           ) : (
             <PagePlaceholder page={page} />
           ),

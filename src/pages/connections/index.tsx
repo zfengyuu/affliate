@@ -14,6 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { telegramConnectionExample } from "@/mocks/mock-repositories";
 import {
   ConnectionApiError,
   connectionApi,
@@ -361,9 +362,19 @@ export function ConnectionsPage() {
           <CardHeader>
             <h2 className="font-medium">Cần ứng dụng desktop</h2>
             <CardDescription>
-              Trạng thái và phiên chỉ được đọc từ kho cục bộ trong Tauri. Trang
-              web không tải dữ liệu tài khoản mẫu hoặc gọi connector.
+              Kết nối Telegram sử dụng Keychain trong ứng dụng macOS.
             </CardDescription>
+            <div className="mt-2 grid gap-1 rounded-md border p-3">
+              <p className="text-sm font-medium">
+                {telegramConnectionExample.display_name}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Dữ liệu mô phỏng ·{" "}
+                {accountStateLabel(
+                  snapshotForLogout(telegramConnectionExample).state,
+                )}
+              </p>
+            </div>
           </CardHeader>
         </Card>
       ) : (
@@ -375,6 +386,11 @@ export function ConnectionsPage() {
                 <CardDescription>
                   Trạng thái được làm mới tự động mỗi 5 giây; mã ghép nối không
                   được lưu vào trình duyệt.
+                </CardDescription>
+                <CardDescription>
+                  Để thêm hoặc thay mã bot Telegram trên macOS, thoát ứng dụng,
+                  chạy tệp thực thi với cờ <code>--setup-telegram</code> trong
+                  Terminal, rồi mở lại ứng dụng.
                 </CardDescription>
               </div>
               <Button

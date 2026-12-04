@@ -60,6 +60,13 @@ const safeErrorLabels: Record<string, string> = {
   DISCONNECT_INCOMPLETE: "Chưa xác nhận được listener đã dừng.",
   INVALID_CONNECTOR_RESPONSE: "Connector trả về trạng thái không hợp lệ.",
   SECRET_STORE_LOCKED: "Kho bảo mật cục bộ chưa sẵn sàng.",
+  TELEGRAM_SETUP_REQUIRED: "Hãy cấu hình mã bot Telegram trong Terminal.",
+  TELEGRAM_IDENTITY_MISMATCH: "Mã bot không khớp với tài khoản Telegram.",
+  TELEGRAM_WEBHOOK_CONFIGURED: "Bot đang nhận cập nhật qua webhook.",
+  TELEGRAM_POLL_UNAVAILABLE:
+    "Chưa nhận được cập nhật Telegram. Hãy kiểm tra bot và kết nối lại.",
+  AUTH_EXPIRED:
+    "Telegram đã từ chối mã bot. Hãy cập nhật mã bot trong Terminal.",
 };
 
 function stateVariant(state: ConnectionState) {
@@ -103,7 +110,9 @@ export function ConnectionCard({
 }: ConnectionCardProps) {
   const state = snapshot?.state ?? persistedState[account.status];
   const canRemoveSession =
-    state !== "DISCONNECTED" || account.status !== "DISCONNECTED";
+    account.channel === "TELEGRAM" ||
+    state !== "DISCONNECTED" ||
+    account.status !== "DISCONNECTED";
   const errorLabel = safeErrorLabel(snapshot?.lastError?.code);
   const channelName =
     account.channel === "MOCK"

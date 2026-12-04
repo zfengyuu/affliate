@@ -11,6 +11,7 @@ pub fn redact_log_message(message: &str) -> String {
             r#"(?i)((?:"?(?:set-cookie|cookies?|zalo[_-]?cookies?)"?\s*:\s*))[^\r\n]*"#,
             r#"(?i)((?:zalo[_-]?cookies?|cookies?|set-cookie)\s*[=:]\s*)(?:"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^\r\n,]+)"#,
             r#"(?i)((?:"(?:password|passphrase|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret(?:[_-]?key)?|session(?:[_-]?(?:id|key))?|qr(?:code)?text|authorization|bot[_-]?token|client[_-]?secret)"|'(?:password|passphrase|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret(?:[_-]?key)?|session(?:[_-]?(?:id|key))?|qr(?:code)?text|authorization|bot[_-]?token|client[_-]?secret)'|(?:password|passphrase|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret(?:[_-]?key)?|session(?:[_-]?(?:id|key))?|qr(?:code)?text|authorization|bot[_-]?token|client[_-]?secret))\s*[:=]\s*)(?:"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^\s,;&]+)"#,
+            r"(?i)(https?://api\.telegram\.org/(?:file/)?bot)[^/\s?#]+",
             r"([?&][^=&#\s]+=)[^&#\s]*",
             r"(?i)(https?://)[^/@:\s]+:[^/@\s]+@",
         ]
@@ -24,4 +25,17 @@ pub fn redact_log_message(message: &str) -> String {
         redacted = pattern.replace_all(&redacted, "$1[REDACTED]").into_owned();
     }
     redacted
+}
+
+#[cfg(test)]
+#[test]
+fn telegram_api_urls_redact_secrets_from_the_path() {
+    let fixture = "42:fixture-value";
+    let error = format!(
+        "https://api.telegram.org/bot{fixture}/getMe https://api.telegram.org/file/bot{fixture}/photo"
+    );
+    let redacted = redact_log_message(&error);
+    assert!(!redacted.contains(fixture));
+    assert!(redacted.contains("/getMe"));
+    assert!(redacted.contains("/photo"));
 }
