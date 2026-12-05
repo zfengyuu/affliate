@@ -239,7 +239,11 @@ mod tests {
     use crate::security::SecretStoreError;
 
     fn synthetic(value: u8) -> SecretValue {
-        let mut bytes = b"42:".to_vec();
+        synthetic_for("42", value)
+    }
+
+    fn synthetic_for(bot_id: &str, value: u8) -> SecretValue {
+        let mut bytes = format!("{bot_id}:").into_bytes();
         bytes.extend([value; 40]);
         SecretValue::new(bytes)
     }
@@ -305,6 +309,45 @@ mod tests {
             assert!(
                 secrets.read(new).await.unwrap().expose_bytes() == synthetic(b'B').expose_bytes()
             );
+            pool.close().await;
+            drop(lock);
+            fs::remove_dir_all(scratch).unwrap();
+        });
+    }
+
+    #[test]
+    fn rotating_one_bot_preserves_the_other_bots_credential() {
+        tauri::async_runtime::block_on(async {
+            let scratch =
+                std::env::temp_dir().join(format!("bonbon-setup-test-{}", uuid::Uuid::new_v4()));
+            let lock = TelegramSetupLock::acquire(&scratch).unwrap();
+            let pool = open_database_at(&scratch).await.unwrap();
+            let (secrets, store) = SecretService::telegram_test_store();
+            let accounts = AccountRepository::new(pool.clone());
+            setup(&pool, &secrets, synthetic(b'A')).await.unwrap();
+            setup(&pool, &secrets, synthetic_for("43", b'B'))
+                .await
+                .unwrap();
+            let first = accounts.get("telegram:42").await.unwrap().unwrap();
+            let second = accounts.get("telegram:43").await.unwrap().unwrap();
+            assert_ne!(first.secret_ref, second.secret_ref);
+
+            setup(&pool, &secrets, synthetic(b'C')).await.unwrap();
+            let updated = accounts.get("telegram:42").await.unwrap().unwrap();
+            assert_ne!(first.secret_ref, updated.secret_ref);
+            assert_eq!(
+                accounts.get("telegram:43").await.unwrap(),
+                Some(second.clone())
+            );
+            assert!(matches!(
+                secrets.read(first.secret_ref.unwrap()).await,
+                Err(SecretStoreError::NotFound)
+            ));
+            let first_value = secrets.read(updated.secret_ref.unwrap()).await.unwrap();
+            let second_value = secrets.read(second.secret_ref.unwrap()).await.unwrap();
+            assert!(first_value.expose_bytes() == synthetic(b'C').expose_bytes());
+            assert!(second_value.expose_bytes() == synthetic_for("43", b'B').expose_bytes());
+            assert_eq!(store.entry_count(), 2);
             pool.close().await;
             drop(lock);
             fs::remove_dir_all(scratch).unwrap();

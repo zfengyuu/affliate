@@ -164,10 +164,7 @@ export function createTelegramTransport(
   makeApi = createTelegramApi,
 ) {
   const credentials = socket ? new TelegramCredentials(socket) : undefined;
-  const adapters = new Map<
-    string,
-    { botId: string; adapter: TelegramAdapter }
-  >();
+  const adapters = new Map<string, TelegramAdapter>();
   const events = new Map<string, PendingEvent>();
 
   function cancelEvents(accountId?: string) {
@@ -197,7 +194,7 @@ export function createTelegramTransport(
 
   return {
     resolve(accountId: string, channel: string | undefined) {
-      if (channel === "TELEGRAM") return adapters.get(accountId)?.adapter;
+      if (channel === "TELEGRAM") return adapters.get(accountId);
       return undefined;
     },
     async dispatch(
@@ -236,7 +233,7 @@ export function createTelegramTransport(
         const snapshot = (await next(request)) as ConnectionSnapshot;
         const health = await adapters
           .get(accountId)
-          ?.adapter.health({ account_id: accountId, command_id: request.id });
+          ?.health({ account_id: accountId, command_id: request.id });
         if (
           snapshot.listening &&
           health?.ok &&
@@ -262,28 +259,12 @@ export function createTelegramTransport(
       if (!credentials) throw pipeError();
       const envelope = await credentials.take(request.id);
       try {
-        if (envelope.accountId !== accountId) throw pipeError();
-        let entry = adapters.get(accountId);
-        if (entry && entry.botId !== envelope.botId) throw pipeError();
-        if (!entry) {
-          if (adapters.size >= MAX_ACCOUNTS) throw pipeError();
-          entry = {
-            botId: envelope.botId,
-            adapter: new TelegramAdapter(accountId, envelope.botId, (payload) =>
-              publish({
-                event_id: `telegram-poll:${randomUUID()}`,
-                occurred_at:
-                  new Date().toISOString() as TelegramPollEvent["occurred_at"],
-                account_id: accountId,
-                channel: "TELEGRAM",
-                event_type: "TELEGRAM_POLL_CHECKPOINT",
-                payload,
-              }),
-            ),
-          };
-          adapters.set(accountId, entry);
+        if (
+          envelope.accountId !== accountId ||
+          accountId !== `telegram:${envelope.botId}`
+        ) {
+          throw pipeError();
         }
-        if (request.op === "RECONNECT") cancelEvents(accountId);
         const value = envelope.bytes.toString("ascii");
         if (
           !/^[1-9]\d{0,15}:[A-Za-z0-9_-]{30,128}$/.test(value) ||
@@ -291,7 +272,24 @@ export function createTelegramTransport(
         ) {
           throw pipeError();
         }
-        const dispose = entry.adapter.stage(makeApi(value), value);
+        let adapter = adapters.get(accountId);
+        if (!adapter) {
+          if (adapters.size >= MAX_ACCOUNTS) throw pipeError();
+          adapter = new TelegramAdapter(accountId, envelope.botId, (payload) =>
+            publish({
+              event_id: `telegram-poll:${randomUUID()}`,
+              occurred_at:
+                new Date().toISOString() as TelegramPollEvent["occurred_at"],
+              account_id: accountId,
+              channel: "TELEGRAM",
+              event_type: "TELEGRAM_POLL_CHECKPOINT",
+              payload,
+            }),
+          );
+          adapters.set(accountId, adapter);
+        }
+        if (request.op === "RECONNECT") cancelEvents(accountId);
+        const dispose = adapter.stage(makeApi(value), value);
         envelope.bytes.fill(0);
         try {
           const snapshot = await next(request);
@@ -301,7 +299,7 @@ export function createTelegramTransport(
             "connected" in snapshot &&
             !snapshot.connected
           ) {
-            await entry.adapter.disconnect({
+            await adapter.disconnect({
               account_id: accountId,
               command_id: request.id,
             });
@@ -319,7 +317,7 @@ export function createTelegramTransport(
       credentials?.close();
       cancelEvents();
       await Promise.allSettled(
-        Array.from(adapters, ([account_id, { adapter }]) =>
+        Array.from(adapters, ([account_id, adapter]) =>
           adapter.disconnect({ command_id: "shutdown", account_id }),
         ),
       );

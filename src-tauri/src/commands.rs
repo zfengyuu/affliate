@@ -22,13 +22,14 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
+    accounts::ACCOUNT_OPERATIONS,
     channels::{ConnectionSnapshot, ConnectionState},
     db::audit::{AuditError, AuditQuery, AuditStore, HistoryFilters, HistoryQuery},
     db::repositories::{
-        AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
+        Account, AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
         AffiliateProfileListFilter, AffiliateProfileRepository, ChannelType, GroupListFilter,
         GroupRepository, GroupRole, NewAffiliateProfile, PageRequest, RepositoryError,
-        UpdateAccount, UpdateAffiliateProfile, UpdateGroupPermission, UtcTimestamp,
+        UpdateAffiliateProfile, UpdateGroupPermission, UtcTimestamp,
     },
     queue::{self, ManualResolution, QueueError},
     security::SecretService,
@@ -992,10 +993,7 @@ fn validate_login_request(request: &LoginRequest) -> IpcResult<()> {
     )
 }
 
-async fn load_connection_account(
-    db: &SqlitePool,
-    request: &LoginRequest,
-) -> IpcResult<crate::db::repositories::Account> {
+async fn load_connection_account(db: &SqlitePool, request: &LoginRequest) -> IpcResult<Account> {
     let account = AccountRepository::new(db.clone())
         .get(&request.account_id)
         .await
@@ -1020,9 +1018,8 @@ fn account_status_for_connection(state: ConnectionState, channel: ChannelType) -
     }
 }
 
-async fn persist_connection_snapshot(
-    db: &SqlitePool,
-    account: &crate::db::repositories::Account,
+fn validate_connection_snapshot_scope(
+    account: &Account,
     snapshot: &ConnectionSnapshot,
 ) -> IpcResult<()> {
     if snapshot.account_id != account.id || snapshot.channel != account.channel.as_db_value() {
@@ -1032,31 +1029,40 @@ async fn persist_connection_snapshot(
             false,
         ));
     }
+    Ok(())
+}
+
+fn account_changed() -> AppError {
+    AppError::new(
+        "ACCOUNT_CHANGED",
+        "Tài khoản đã thay đổi trong khi xử lý. Hãy tải lại trạng thái và thử lại.",
+        true,
+    )
+}
+
+async fn persist_connection_snapshot(
+    db: &SqlitePool,
+    account: &Account,
+    snapshot: &ConnectionSnapshot,
+) -> IpcResult<()> {
+    validate_connection_snapshot_scope(account, snapshot)?;
     let last_error = snapshot
         .last_error
         .as_ref()
         .map(|error| format!("{}: {}", error.code, error.message));
-    AccountRepository::new(db.clone())
-        .update(
-            &account.id,
-            UpdateAccount {
-                external_account_id: account.external_account_id.clone(),
-                display_name: account.display_name.clone(),
-                status: account_status_for_connection(snapshot.state, account.channel),
-                is_test_account: account.is_test_account,
-                secret_ref: account.secret_ref.clone(),
-                last_heartbeat: account.last_heartbeat.clone(),
-                last_error,
-            },
+    let updated = AccountRepository::new(db.clone())
+        .update_connection_status(
+            account,
+            account_status_for_connection(snapshot.state, account.channel),
+            last_error.as_deref(),
         )
         .await
-        .map_err(repo_error)?
-        .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
+        .map_err(repo_error)?;
+    if !updated {
+        return Err(account_changed());
+    }
     Ok(())
 }
-
-#[cfg(target_os = "macos")]
-static TELEGRAM_LIFECYCLE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn connect_requested_account(
     db: &SqlitePool,
@@ -1066,12 +1072,7 @@ async fn connect_requested_account(
     operation: &'static str,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(request)?;
-    #[cfg(target_os = "macos")]
-    let _serial = if request.channel == "TELEGRAM" {
-        Some(TELEGRAM_LIFECYCLE.lock().await)
-    } else {
-        None
-    };
+    let _account_operation = ACCOUNT_OPERATIONS.lock_account(&request.account_id).await;
     let account = load_connection_account(db, request).await?;
     let snapshot = if account.channel == ChannelType::Telegram {
         #[cfg(target_os = "macos")]
@@ -1205,12 +1206,7 @@ pub async fn start_listening(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
-    #[cfg(target_os = "macos")]
-    let _serial = if request.channel == "TELEGRAM" {
-        Some(TELEGRAM_LIFECYCLE.lock().await)
-    } else {
-        None
-    };
+    let _account_operation = ACCOUNT_OPERATIONS.lock_account(&request.account_id).await;
     let account = load_connection_account(&db, &request).await?;
     let snapshot = lifecycle_request(
         &sidecar,
@@ -1240,12 +1236,7 @@ pub async fn disconnect_account(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
-    #[cfg(target_os = "macos")]
-    let _serial = if request.channel == "TELEGRAM" {
-        Some(TELEGRAM_LIFECYCLE.lock().await)
-    } else {
-        None
-    };
+    let _account_operation = ACCOUNT_OPERATIONS.lock_account(&request.account_id).await;
     let account = load_connection_account(&db, &request).await?;
     let snapshot = lifecycle_request(
         &sidecar,
@@ -1265,12 +1256,7 @@ pub async fn get_connection_state(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
-    #[cfg(target_os = "macos")]
-    let _serial = if request.channel == "TELEGRAM" {
-        Some(TELEGRAM_LIFECYCLE.lock().await)
-    } else {
-        None
-    };
+    let _account_operation = ACCOUNT_OPERATIONS.lock_account(&request.account_id).await;
     let account = load_connection_account(&db, &request).await?;
     let snapshot = lifecycle_request(
         &sidecar,
@@ -1281,6 +1267,8 @@ pub async fn get_connection_state(
     .await?;
     if account.channel == ChannelType::Telegram {
         persist_connection_snapshot(&db, &account, &snapshot).await?;
+    } else {
+        validate_connection_snapshot_scope(&account, &snapshot)?;
     }
     Ok(snapshot)
 }
@@ -1307,8 +1295,7 @@ pub async fn logout_account(
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
     validate_id(&request.account_id)?;
-    #[cfg(target_os = "macos")]
-    let _serial = TELEGRAM_LIFECYCLE.lock().await;
+    let _account_operation = ACCOUNT_OPERATIONS.lock_account(&request.account_id).await;
     let repo = AccountRepository::new((*db).clone());
     let Some(account) = repo.get(&request.account_id).await.map_err(repo_error)? else {
         return Err(AppError::validation("Không tìm thấy tài khoản."));
@@ -1320,6 +1307,7 @@ pub async fn logout_account(
         account.channel.as_db_value(),
     )
     .await?;
+    validate_connection_snapshot_scope(&account, &disconnected)?;
     if disconnected.state != ConnectionState::Disconnected
         || disconnected.connected
         || disconnected.listening
@@ -1339,18 +1327,13 @@ pub async fn logout_account(
             )
         })?;
     }
-    let update = UpdateAccount {
-        external_account_id: account.external_account_id,
-        display_name: account.display_name,
-        status: AccountStatus::Disconnected,
-        is_test_account: account.is_test_account,
-        secret_ref: None,
-        last_heartbeat: None,
-        last_error: None,
-    };
-    repo.update(&request.account_id, update)
+    if !repo
+        .clear_connection_credentials(&account)
         .await
-        .map_err(repo_error)?;
+        .map_err(repo_error)?
+    {
+        return Err(account_changed());
+    }
     Ok(json!({"success": true}))
 }
 
@@ -2658,7 +2641,7 @@ async fn restore_database_quiesced(
     reports: &crate::reports::ReportOperations,
 ) -> IpcResult<u64> {
     let _report_profile = reports.lock_restore(db).await.map_err(backup_error)?;
-    let _lifecycle = TELEGRAM_LIFECYCLE.lock().await;
+    let _lifecycle = ACCOUNT_OPERATIONS.lock_restore().await;
     // Fence the old listener before waiting for dispatch and permission updates.
     let _events = inbound.exclusive_ingest().await;
     let _dispatch = sender.quiesce_dispatch().await.map_err(queue_error)?;
@@ -2707,6 +2690,7 @@ pub async fn restore_database(
     #[cfg(not(target_os = "macos"))]
     let disconnected_accounts = {
         let _report_profile = reports.lock_restore(&db).await.map_err(backup_error)?;
+        let _lifecycle = ACCOUNT_OPERATIONS.lock_restore().await;
         let _dispatch = sender.quiesce_dispatch().await.map_err(queue_error)?;
         let _permissions = sender.lock_destination_permissions().await;
         crate::backup::restore_backup(&db, &app_data_dir, &request.backup_id)
@@ -3843,6 +3827,40 @@ mod tests {
             );
             assert_eq!(updated.display_name, "Mock lifecycle account");
             assert!(updated.is_test_account);
+
+            let mut foreign_snapshot = snapshot.clone();
+            foreign_snapshot.account_id = "different-account".to_owned();
+            assert_eq!(
+                persist_connection_snapshot(&database.pool, &account, &foreign_snapshot)
+                    .await
+                    .unwrap_err()
+                    .code,
+                "INVALID_CONNECTOR_RESPONSE"
+            );
+
+            let rotated = SecretService::new_reference();
+            sqlx::query("UPDATE accounts SET status = 'DISCONNECTED', secret_ref = ? WHERE id = ?")
+                .bind(rotated.as_str())
+                .bind(&account.id)
+                .execute(&database.pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                persist_connection_snapshot(&database.pool, &account, &snapshot)
+                    .await
+                    .unwrap_err()
+                    .code,
+                "ACCOUNT_CHANGED"
+            );
+            assert!(
+                !repository
+                    .clear_connection_credentials(&account)
+                    .await
+                    .unwrap()
+            );
+            let current = repository.get(&account.id).await.unwrap().unwrap();
+            assert_eq!(current.status, AccountStatus::Disconnected);
+            assert_eq!(current.secret_ref, Some(rotated));
         });
     }
 

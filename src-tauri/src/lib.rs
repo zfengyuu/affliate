@@ -1,4 +1,6 @@
 #[cfg(desktop)]
+mod accounts;
+#[cfg(desktop)]
 pub mod backup;
 #[cfg(desktop)]
 pub mod channels;

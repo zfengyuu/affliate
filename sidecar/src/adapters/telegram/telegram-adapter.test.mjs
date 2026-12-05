@@ -29,10 +29,10 @@ const sendPayload = () => ({
 const sendInput = () => ({ ...input, ...sendPayload() });
 const frameId = "req_12345678-1234-1234-1234-123456789abc";
 
-function mockApi(handler) {
+function mockApi(handler, identity = bot) {
   const api = new Api(synthetic);
   api.config.use(async (_next, method, payload, signal) => {
-    if (method === "getMe") return { ok: true, result: bot };
+    if (method === "getMe") return { ok: true, result: identity };
     if (method === "getWebhookInfo") return { ok: true, result: { url: "" } };
     return handler(method, payload, signal);
   });
@@ -127,6 +127,101 @@ test("private frames are correlated to request and account and public frames rej
     await transport.close();
   }
 });
+
+test(
+  "private frames and listener slots are isolated between two fake Telegram accounts",
+  { timeout: 3_000 },
+  async () => {
+    const stream = new PassThrough();
+    const secondAccount = "telegram:43";
+    const secondValue = "43:" + "B".repeat(40);
+    const otherFrame = "req_22345678-1234-1234-1234-123456789abc";
+    const wrongFrame = "req_32345678-1234-1234-1234-123456789abc";
+    const active = new Set();
+    const telegram = createTelegramTransport(
+      async () => assert.fail("no checkpoint or provider event expected"),
+      stream,
+      (value) => {
+        assert.ok(value === synthetic || value === secondValue);
+        const id = value === synthetic ? 42 : 43;
+        return mockApi(
+          (method, _payload, signal) => {
+            assert.equal(method, "getUpdates");
+            assert.equal(active.has(id), false);
+            active.add(id);
+            return pendingPoll(signal).finally(() => active.delete(id));
+          },
+          { ...bot, id },
+        );
+      },
+    );
+    const dispatch = createRpcDispatcher({ resolve: telegram.resolve });
+    const request = (op, id, accountId) =>
+      telegram.dispatch(
+        {
+          v: 1,
+          id,
+          accountId,
+          channel: "TELEGRAM",
+          op,
+          payload: {},
+        },
+        dispatch,
+      );
+    try {
+      const wrong = request("CONNECT", wrongFrame, account);
+      stream.write(
+        pipeFrame({
+          requestId: wrongFrame,
+          scope: account,
+          id: "43",
+          value: secondValue,
+        }),
+      );
+      await assert.rejects(wrong, { code: "TELEGRAM_SETUP_REQUIRED" });
+      assert.equal(telegram.resolve(account, "TELEGRAM"), undefined);
+
+      const first = request("CONNECT", frameId, account);
+      const second = request("CONNECT", otherFrame, secondAccount);
+      stream.write(
+        pipeFrame({
+          requestId: otherFrame,
+          scope: secondAccount,
+          id: "43",
+          value: secondValue,
+        }),
+      );
+      stream.write(pipeFrame());
+      assert.deepEqual(
+        (await Promise.all([first, second])).map(({ accountId, state }) => [
+          accountId,
+          state,
+        ]),
+        [
+          [account, "CONNECTED"],
+          [secondAccount, "CONNECTED"],
+        ],
+      );
+      await Promise.all([
+        request("START_LISTENING", "listen-a", account),
+        request("START_LISTENING", "listen-b", secondAccount),
+        request("START_LISTENING", "listen-b-duplicate", secondAccount),
+      ]);
+      assert.deepEqual([...active].sort(), [42, 43]);
+      assert.equal(
+        (await request("DISCONNECT", "stop-a", account)).state,
+        "DISCONNECTED",
+      );
+      assert.deepEqual([...active], [43]);
+      assert.equal(
+        (await request("GET_CONNECTION_STATE", "state-b", secondAccount)).state,
+        "LISTENING",
+      );
+    } finally {
+      await telegram.close();
+    }
+  },
+);
 
 test("production resolver and dispatcher expose safe send ACK, rate limit and ambiguous timeout", async () => {
   const stream = new PassThrough();

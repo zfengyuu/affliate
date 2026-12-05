@@ -179,6 +179,49 @@ impl AccountRepository {
         row.map(|row| account_from_row(&row)).transpose()
     }
 
+    /// Apply a response only while the account still has the identity used for the request.
+    pub(crate) async fn update_connection_status(
+        &self,
+        account: &Account,
+        status: AccountStatus,
+        last_error: Option<&str>,
+    ) -> RepositoryResult<bool> {
+        validate_optional_text(last_error, "last error", 2_000)?;
+        let result = sqlx::query(
+            "UPDATE accounts SET status = ?, last_error = ? \
+             WHERE id = ? AND channel = ? AND external_account_id IS ? AND secret_ref IS ?",
+        )
+        .bind(status.as_db_value())
+        .bind(last_error)
+        .bind(&account.id)
+        .bind(account.channel.as_db_value())
+        .bind(&account.external_account_id)
+        .bind(account.secret_ref.as_ref().map(SecretReference::as_str))
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    pub(crate) async fn clear_connection_credentials(
+        &self,
+        account: &Account,
+    ) -> RepositoryResult<bool> {
+        let result = sqlx::query(
+            "UPDATE accounts SET status = 'DISCONNECTED', secret_ref = NULL, \
+             last_heartbeat = NULL, last_error = NULL \
+             WHERE id = ? AND channel = ? AND external_account_id IS ? AND secret_ref IS ?",
+        )
+        .bind(&account.id)
+        .bind(account.channel.as_db_value())
+        .bind(&account.external_account_id)
+        .bind(account.secret_ref.as_ref().map(SecretReference::as_str))
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(result.rows_affected() == 1)
+    }
+
     pub async fn delete(&self, id: &str) -> RepositoryResult<bool> {
         validate_record_id(id)?;
         let result = sqlx::query("DELETE FROM accounts WHERE id = ?")

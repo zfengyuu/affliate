@@ -226,6 +226,7 @@ export class ConnectionLifecycleManager {
   readonly #retryDelayMs: number;
   readonly #sleep: NonNullable<LifecycleManagerOptions['sleep']>;
   readonly #runtimes = new Map<string, Runtime>();
+  readonly #driverAccounts = new WeakMap<LifecycleDriver, string>();
   #stopped = false;
 
   constructor(options: LifecycleManagerOptions) {
@@ -288,13 +289,9 @@ export class ConnectionLifecycleManager {
     const promise = (async () => {
       try {
         const driver = this.#driver(runtime);
-        await driver.startListening({
-          accountId,
-          channel,
-          commandId: derivedCommandId(commandId, 'listen'),
-          onEvent: this.#onEvent,
-          signal: controller.signal,
-        });
+        await this.#subscribe(
+          runtime, driver, derivedCommandId(commandId, 'listen'), controller.signal,
+        );
         if (generation !== runtime.generation || controller.signal.aborted) return this.#snapshot(runtime);
         runtime.connected = true;
         runtime.listening = true;
@@ -458,13 +455,9 @@ export class ConnectionLifecycleManager {
           runtime.lastError = null;
           this.#transition(runtime, 'CONNECTED');
           if (restoreListener) {
-            await driver.startListening({
-              accountId: runtime.accountId,
-              channel: runtime.channel,
-              commandId: derivedCommandId(commandId, 'listen', attempt),
-              onEvent: this.#onEvent,
-              signal: controller.signal,
-            });
+            await this.#subscribe(
+              runtime, driver, derivedCommandId(commandId, 'listen', attempt), controller.signal,
+            );
             if (generation !== runtime.generation || controller.signal.aborted) return this.#snapshot(runtime);
             runtime.listening = true;
             runtime.listenRequested = true;
@@ -518,6 +511,41 @@ export class ConnectionLifecycleManager {
     });
     runtime.connectPromise = operation;
     return operation;
+  }
+
+  async #subscribe(
+    runtime: Runtime, driver: LifecycleDriver, commandId: string, signal: AbortSignal,
+  ): Promise<void> {
+    const { accountId, channel, generation } = runtime;
+    let failed = false;
+    try {
+      await driver.startListening({
+        accountId,
+        channel,
+        commandId,
+        signal,
+        onEvent: (event) => {
+          if (event.account_id !== accountId || event.channel !== channel) {
+            throw new LifecycleFailure(
+              'ACCOUNT_SCOPE_MISMATCH',
+              'The event belongs to another account or channel.',
+              'Check the connector configuration.',
+            );
+          }
+          if (failed || signal.aborted || runtime.generation !== generation) {
+            throw new LifecycleFailure(
+              'CANCELLED',
+              'The listener is no longer current.',
+              'Use the current listener.',
+            );
+          }
+          return this.#onEvent(event);
+        },
+      });
+    } catch (error) {
+      failed = true;
+      throw error;
+    }
   }
 
   async #waitForQr(attempt: QrConnectAttempt, signal: AbortSignal): Promise<void> {
@@ -580,6 +608,15 @@ export class ConnectionLifecycleManager {
         'Choose MOCK or install a supported connector.',
       );
     }
+    const owner = this.#driverAccounts.get(resolved);
+    if (owner !== undefined && owner !== runtime.accountId) {
+      throw new LifecycleFailure(
+        'ACCOUNT_SCOPE_MISMATCH',
+        'The connector is assigned to another account.',
+        'Check the connector configuration.',
+      );
+    }
+    this.#driverAccounts.set(resolved, runtime.accountId);
     runtime.driver = resolved;
     return resolved;
   }

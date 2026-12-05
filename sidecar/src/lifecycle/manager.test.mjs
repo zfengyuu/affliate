@@ -54,6 +54,92 @@ test('connect and listen are separate states; concurrent listen requests start o
   assert.equal(calls.listen, 1);
 });
 
+test('fake Zalo listeners run independently and reject foreign and retired events', { timeout: 2_000 }, async () => {
+  const aStarted = deferred();
+  const allowA = deferred();
+  const received = [];
+  const channel = 'ZALO_PERSONAL';
+  const a = 'zalo-a';
+  const b = 'zalo-b';
+  const fixtures = new Map([a, b].map((accountId) => {
+    const listeners = [];
+    let active = false;
+    const fixture = fixtureDriver({
+      async startListening(input) {
+        assert.equal(input.accountId, accountId);
+        assert.equal(active, false, 'the previous listener must have stopped');
+        active = true;
+        listeners.push(input.onEvent);
+        if (accountId === a && listeners.length === 1) {
+          aStarted.resolve();
+          await allowA.promise;
+        }
+      },
+      async disconnect(input) {
+        assert.equal(input.accountId, accountId);
+        fixture.calls.disconnect += 1;
+        active = false;
+      },
+    });
+    return [accountId, { ...fixture, listeners }];
+  }));
+  const manager = new ConnectionLifecycleManager({
+    resolveDriver: (accountId) => fixtures.get(accountId)?.driver,
+    onEvent: (event) => {
+      received.push(event.account_id);
+    },
+  });
+
+  await Promise.all([manager.connect(a, channel, 'connect-a'), manager.connect(b, channel, 'connect-b')]);
+  const initial = manager.startListening(a, channel, 'start-a');
+  await aStarted.promise;
+  const duplicate = manager.startListening(a, channel, 'start-a-again');
+  assert.equal((await manager.startListening(b, channel, 'start-b')).state, 'LISTENING');
+  allowA.resolve();
+  assert.equal((await initial).state, 'LISTENING');
+  assert.equal((await duplicate).state, 'LISTENING');
+  const fixtureA = fixtures.get(a);
+  const fixtureB = fixtures.get(b);
+  const originalA = fixtureA.listeners[0];
+  const originalB = fixtureB.listeners[0];
+  assert.equal(fixtureA.listeners.length, 1);
+  assert.throws(() => originalA({ account_id: b, channel }), { code: 'ACCOUNT_SCOPE_MISMATCH' });
+  assert.throws(() => originalA({ account_id: a, channel: 'MOCK' }), { code: 'ACCOUNT_SCOPE_MISMATCH' });
+  originalA({ account_id: a, channel });
+
+  const restarted = await Promise.all([
+    manager.reconnect(a, channel, 'restart-a'),
+    manager.reconnect(a, channel, 'restart-a-again'),
+  ]);
+  assert.deepEqual(restarted.map(({ state }) => state), ['LISTENING', 'LISTENING']);
+  assert.equal(fixtureA.listeners.length, 2);
+  assert.equal(fixtureB.listeners.length, 1);
+  assert.throws(() => originalA({ account_id: a, channel }), { code: 'CANCELLED' });
+  fixtureA.listeners[1]({ account_id: a, channel });
+  await Promise.all([
+    manager.disconnect(a, channel, 'stop-a'),
+    manager.disconnect(a, channel, 'stop-a-again'),
+  ]);
+  assert.equal(fixtureA.calls.disconnect, 2, 'one disconnect for restart and one for stop');
+  assert.equal(fixtureB.calls.disconnect, 0);
+  assert.equal(manager.getConnectionState(a, channel).state, 'DISCONNECTED');
+  assert.equal(manager.getConnectionState(b, channel).state, 'LISTENING');
+  assert.throws(() => fixtureA.listeners[1]({ account_id: a, channel }), { code: 'CANCELLED' });
+  originalB({ account_id: b, channel });
+  assert.deepEqual(received, [a, a, b]);
+  await manager.stopAll();
+});
+
+test('a lifecycle driver that is already bound cannot be reused by another account', async () => {
+  const { driver, calls } = fixtureDriver();
+  const manager = new ConnectionLifecycleManager({ resolveDriver: () => driver });
+  assert.equal((await manager.connect('account-a', 'MOCK', 'connect-a')).state, 'CONNECTED');
+  const foreign = await manager.connect('account-b', 'MOCK', 'connect-b');
+  assert.equal(foreign.lastError.code, 'ACCOUNT_SCOPE_MISMATCH');
+  assert.equal(calls.connect, 1);
+  assert.equal(manager.getConnectionState('account-a', 'MOCK').state, 'CONNECTED');
+});
+
 test('expired QR becomes actionable DEGRADED state and reconnect recovers', async () => {
   let connectAttempts = 0;
   const { driver } = fixtureDriver({

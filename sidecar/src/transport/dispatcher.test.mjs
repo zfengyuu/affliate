@@ -124,6 +124,35 @@ test("JSONL protocol accepts lifecycle operations exposed by the Tauri API", () 
   }
 });
 
+test("does not dispatch account operations through a foreign adapter or channel", async () => {
+  const adapter = new MockChannelAdapter({
+    account_id: "mock-account-1",
+    groups,
+    messages,
+  });
+  const dispatcher = createRpcDispatcher({ resolve: () => adapter });
+  const first = await dispatcher(
+    envelope("CONNECT", "connect-a", "mock-account-1"),
+  );
+  assert.equal(first.state, "CONNECTED");
+  await assert.rejects(
+    dispatcher(envelope("LIST_GROUPS", "list-b", "mock-account-2")),
+    { code: "ACCOUNT_SCOPE_MISMATCH" },
+  );
+  await assert.rejects(
+    dispatcher({
+      ...envelope("LIST_GROUPS", "list-foreign-channel", "mock-account-1"),
+      channel: "ZALO_PERSONAL",
+    }),
+    { code: "CHANNEL_MISMATCH" },
+  );
+  const result = await dispatcher(
+    envelope("LIST_GROUPS", "list-a", "mock-account-1"),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.data.groups.length, 2);
+});
+
 test("JSONL protocol requires scope for connector operations and keeps local conversion accountless", () => {
   const base = {
     v: 1,
