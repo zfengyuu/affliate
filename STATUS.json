@@ -845,19 +845,20 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-12-05T19:55:00+07:00",
       "finished_at": null,
-      "commit": "948b1b865dadd3ea7d15410395dab9841962d489",
+      "commit": "e304f3223bc525ad4e69bed651420f273c67913d",
       "test_results": [
-        "corepack pnpm test -> PASS: 24 files, 290/290 tests",
-        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 46/46",
+        "corepack pnpm test -> PASS: app/UI 291/291 (24 files)",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 52/52; focused Zalo adapter and dispatcher 16/16",
         "corepack pnpm test:e2e -> PASS: 26/26; corepack pnpm test:security -> PASS: 11/11",
         "corepack pnpm typecheck; corepack pnpm --filter @bonbon/sidecar typecheck; corepack pnpm lint; corepack pnpm --filter @bonbon/sidecar lint -> PASS",
-        "TAURI_CONFIG={bundle.externalBin:[]} cargo test --lib --offline -> PASS: 139/139; cargo check --lib --offline -> PASS (external sidecar packaging omitted)",
-        "esbuild sidecar bundle -> PASS; JSON/diff checks and scoped Prettier/rustfmt checks -> PASS"
+        "TAURI_CONFIG externalBin=[] cargo test --lib --offline --locked -> PASS: 143/143; cargo check --lib --offline --locked -> PASS",
+        "esbuild production entry with networking blocked -> PASS: 6/6 requests each with initial pause clear and engaged; opt-in flag unset",
+        "git diff --check, scoped Prettier and Rust event-worker rustfmt -> PASS"
       ],
       "evidence": [
-        "Implementation commit 948b1b865dadd3ea7d15410395dab9841962d489 is on agents/p04-t08-personal-adapter; BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL is default OFF, and persisted global pause initializes the adapter kill switch.",
-        "Offline tests cover default-off/no-client construction, group authorization, dispatcher kill switch, lifecycle and queue behavior; manual checks are in docs/test-reports/P04-T08-MANUAL.md.",
-        "No Zalo account, QR, live network request, listener, or message send was used. Manual live acceptance and independent review remain outstanding; task stays IN_PROGRESS."
+        "Review fixes e304f3223bc525ad4e69bed651420f273c67913d on agents/p04-t08-personal-adapter; initial default-off integration at 948b1b865dadd3ea7d15410395dab9841962d489.",
+        "Offline tests cover dispatch-time destination consent and later regrant, expected account identity, expiry and delayed login results, global pausing, and renewed source consent at event forwarding.",
+        "Zalo personal remains default OFF. No Zalo account, QR, actual SDK/API call, network listener, or message send was used. Independent re-review and manual/live acceptance remain open."
       ],
       "blocker": null
     },

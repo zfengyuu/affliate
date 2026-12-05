@@ -905,7 +905,9 @@
         "sidecar/src/transport/",
         "scripts/build-sidecar.entry.ts",
         "packages/contracts/src/",
+        "src-tauri/src/channels/mod.rs",
         "src-tauri/src/commands.rs",
+        "src-tauri/src/commands/automation.rs",
         "src-tauri/src/lib.rs",
         "src-tauri/src/queue/sender.rs",
         "src-tauri/src/sidecar/",
@@ -929,7 +931,7 @@
       "phase": "P04",
       "priority": "P1",
       "status": "IN_PROGRESS",
-      "notes": "2026-12-05: implementation commit 948b1b865dadd3ea7d15410395dab9841962d489 on agents/p04-t08-personal-adapter. Live zca-js adapter is behind BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL (default OFF), with in-memory QR/session handling, test-account-only commands, group sync, consent filtering, normalized message ingestion, and global kill-switch disconnect/restart behavior. Offline suite: workspace 290/290, sidecar 46/46, E2E 26/26, security 11/11, Rust 139/139; typecheck/lint/bundle checks pass. Per user instruction, no live account, QR, network request, listener, or message was used and no command enabled the live connector. Manual live acceptance and independent review remain outstanding, so P04-T08 stays IN_PROGRESS. Unofficial API may cause account restriction; do not bypass CAPTCHA/enforcement."
+      "notes": "2026-12-05: review fixes e304f3223bc525ad4e69bed651420f273c67913d on agents/p04-t08-personal-adapter. At dispatch, Zalo jobs need the matching active test account and an enabled current destination grant that predates approval. QR login is bound to an expected Zalo user ID, with expiry invalidation and no late session attachment. The global pause covers future adapters, and source grants are refreshed and checked before forwarding. Default OFF. Offline app/UI 291/291, sidecar 52/52, E2E 26/26, security 11/11, Rust 143/143. Independent re-review and manual/live acceptance remain open. No real account, QR, SDK/API call or send."
     },
     {
       "id": "P04-T09",
