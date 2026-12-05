@@ -931,7 +931,7 @@
       "phase": "P04",
       "priority": "P1",
       "status": "IN_PROGRESS",
-      "notes": "2026-12-05: review follow-up 4755968a1e4ae803b24c2511f6244db54eafb37c on agents/p04-t08-personal-adapter. Zalo send admission is serialized with SQLite grant writes and expires at the adapter before any late SDK call. Grant vs approval ordering preserves sub-millisecond precision. A late source-consent snapshot cannot replace a newer revocation or cross a sidecar restart. Identity binding, global pause, and rejection of late QR callbacks remain in place. Default OFF. Offline app/UI 291/291, sidecar 54/54, E2E 26/26, security 11/11, Rust 145/145. Independent re-review and manual/live acceptance remain open. No real account, QR generation, SDK/API call or send."
+      "notes": "2026-12-05: backpressure follow-up 94d264fa2d279d48bb1bc47cbeac18bb49ed5079 on agents/p04-t08-personal-adapter. When a source grant ACK does not confirm the requested or a newer revision, the supervisor must reap the affected sidecar before reporting synchronization. Buffered events from that generation are discarded. Prior fixes for Zalo identity, global pause, QR expiry, send admission, precise consent timestamps and versioned source grants remain in place. Default OFF. Offline app/UI 291/291, sidecar 54/54, E2E 26/26, security 11/11, Rust 147/147. Independent re-review and manual/live acceptance remain open. No real Zalo account, QR generation, SDK/API call or send."
     },
     {
       "id": "P04-T09",
