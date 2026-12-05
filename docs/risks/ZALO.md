@@ -11,11 +11,12 @@ Connector mặc định tắt. Khi không đặt cờ, app truyền `BONBON_ENAB
 ## Hàng rào dữ liệu
 
 - `zca-js@2.3.0` chỉ được khởi tạo kết nối sau lệnh CONNECT tường minh và khi cờ bật. Sidecar dùng `logging: false` và luôn cung cấp callback QR; nhánh tự ghi `qr.png` của thư viện chỉ chạy khi không có callback.
-- Ảnh QR được giữ trong bộ nhớ sidecar, trả theo lệnh lấy QR tạm thời, hiển thị trong dialog, rồi xóa khi đóng hoặc hết hạn. Mã QR và cookie phiên không được lưu vào DB, browser storage hoặc event JSONL. Phiên API tồn tại trong bộ nhớ đến disconnect/đóng app; sau khởi động lại cần ghép nối lại.
+- Ảnh QR chỉ giữ trong bộ nhớ. Khi hết hạn, ngắt kết nối hoặc tạm dừng, lần ghép nối bị vô hiệu hóa trước khi yêu cầu SDK hủy. Phản hồi đến muộn không gắn được phiên. Mã QR và cookie phiên không lưu vào DB, browser storage hoặc event JSONL.
+- Hồ sơ thử nghiệm lưu mã người dùng Zalo dự kiến từ lúc tạo. Sidecar chỉ gắn phiên khi mã người dùng do SDK trả về khớp chính xác. Hồ sơ cũ thiếu mã phải được tạo mới và cấp quyền nhóm riêng. Mã người dùng không được đưa vào lỗi hoặc sự kiện.
 - Lệnh liệt kê nhóm chỉ lưu dữ liệu chuẩn hóa. Nhóm mới mặc định `UNAUTHORIZED`; đồng bộ không thay quyền đã cấp.
-- Trước khi mở listener, Rust gửi xuống sidecar danh sách nhóm nguồn có quyền hiện tại (account + channel + role + enabled + expiry). Adapter chỉ phát sự kiện từ các nhóm trong danh sách đó. Rust tiếp tục kiểm tra quyền trước xử lý/lưu và kiểm tra lại trong transaction.
-- Gửi đi qua hàng đợi hiện có; kiểm tra quyền nhóm đích, duyệt thủ công và công tắc gửi của ứng dụng vẫn áp dụng. Adapter ánh xạ kết quả chưa rõ thành `UNKNOWN_OUTCOME` để không thử gửi lại tự động.
-- Công tắc dừng gửi toàn ứng dụng ngắt listener Zalo, giữ connector bị khóa tới khi bỏ dừng, và không tự kết nối lại sau khi bỏ dừng. Trạng thái khóa được khởi tạo lại từ trạng thái pause đã lưu khi app mở lại.
+- Sidecar nhận danh sách quyền nguồn khi mở listener và khi quyền thay đổi trong ứng dụng. Mỗi sự kiện được đối chiếu với nhóm và hạn quyền hiện tại của sidecar. Trước khi chuyển sang xử lý, Rust kiểm tra lại quyền đã lưu theo tài khoản, kênh và nhóm. Quyền được kiểm tra lần nữa trong giao dịch ghi dữ liệu.
+- Ngay trước khi gọi bộ gửi, worker kiểm tra tài khoản thử nghiệm có mã định danh, quyền nhóm đích đang hiệu lực và quyền đã tồn tại khi duyệt công việc. Nếu quyền bị thu hồi rồi cấp lại sau khi duyệt, công việc cũ không được gửi. Kết quả gửi không rõ được đánh dấu `UNKNOWN_OUTCOME` và không tự thử lại.
+- Công tắc tạm dừng áp dụng toàn tiến trình, ngắt listener và chặn ghép nối kể cả với adapter chưa được tạo. Tiến trình sidecar khởi động lại với trạng thái tạm dừng hiện tại. Bỏ tạm dừng không tự mở kết nối.
 - Ngắt kết nối dừng listener và xóa tham chiếu API/QR khỏi bộ nhớ. Không lưu thông tin phiên để khôi phục tự động.
 
 ## Giới hạn và rủi ro

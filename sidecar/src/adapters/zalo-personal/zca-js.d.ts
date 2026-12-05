@@ -55,6 +55,7 @@ declare module "zca-js" {
   }
 
   export interface API {
+    getOwnId(): string;
     getAllGroups(): Promise<{ gridVerMap: Record<string, string> }>;
     getGroupInfo(groupIds: string[]): Promise<{
       gridInfoMap: Record<

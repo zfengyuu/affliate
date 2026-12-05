@@ -18,6 +18,12 @@ export type DisconnectInput = AdapterCommandInput;
 export type ListGroupsInput = AdapterCommandInput;
 export type HealthInput = AdapterCommandInput;
 
+/** Current, time-bounded consent supplied by Rust. */
+export interface ZaloSourceGrant {
+  group_id: string;
+  expires_at: string;
+}
+
 export interface SubscribeInput extends AdapterCommandInput {
   group_ids?: string[];
 }

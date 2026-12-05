@@ -11,7 +11,7 @@ Phạm vi lượt này chỉ kiểm tra ứng dụng giữ adapter Zalo cá nhâ
    env -u BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL corepack pnpm exec tauri dev
    ```
 
-3. Mở **Connections** và tạo tài khoản Zalo thử nghiệm cục bộ.
+3. Mở **Kết nối** và tạo hồ sơ thử nghiệm cục bộ với mã mẫu `123456789`. Giữ tính năng tắt và không dùng thông tin tài khoản thật.
 4. Nhấn **Connect**.
 5. Đạt khi ứng dụng báo connector thử nghiệm đã tắt, không hiện QR và không tạo phiên Zalo.
 6. Đóng ứng dụng, mở lại không có biến môi trường đó và lặp lại. Trạng thái mặc định vẫn phải tắt.

@@ -69,6 +69,7 @@ pub struct SidecarConfig {
     pub executable: PathBuf,
     pub args: Vec<OsString>,
     pub environment: Vec<(OsString, OsString)>,
+    pub zalo_pause_latch: Option<Arc<AtomicBool>>,
     pub max_frame_bytes: usize,
     pub max_pending: usize,
     pub max_events: usize,
@@ -84,6 +85,7 @@ impl SidecarConfig {
             executable: executable.into(),
             args: Vec::new(),
             environment: Vec::new(),
+            zalo_pause_latch: None,
             max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
             max_pending: DEFAULT_MAX_PENDING,
             max_events: DEFAULT_MAX_EVENTS,
@@ -230,6 +232,29 @@ impl Drop for SidecarManager {
 }
 
 impl SidecarHandle {
+    pub(crate) fn set_zalo_paused(&self, engaged: bool) -> Result<(), SidecarError> {
+        let response = self.request(
+            "ZALO_KILL_SWITCH",
+            None,
+            None,
+            serde_json::json!({ "engaged": engaged }),
+            None,
+        )?;
+        if response.ok
+            && response
+                .result
+                .as_ref()
+                .and_then(|state| state.get("engaged"))
+                .and_then(Value::as_bool)
+                == Some(engaged)
+        {
+            return Ok(());
+        }
+        Err(SidecarError::Response(
+            "Zalo pause state was not confirmed".to_owned(),
+        ))
+    }
+
     pub fn request(
         &self,
         operation: &str,
@@ -365,6 +390,16 @@ fn launch_child(shared: &Arc<Shared>) -> Result<Runtime, SidecarError> {
         .stderr(Stdio::piped());
     for (key, value) in &shared.config.environment {
         command.env(key, value);
+    }
+    if let Some(latch) = &shared.config.zalo_pause_latch {
+        command.env(
+            "BONBON_ZALO_KILL_SWITCH_ENGAGED",
+            if latch.load(Ordering::Acquire) {
+                "1"
+            } else {
+                "0"
+            },
+        );
     }
     let mut child = command
         .spawn()

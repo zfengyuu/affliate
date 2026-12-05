@@ -114,7 +114,7 @@ export interface IpcCommandSchema {
     response: ChannelAccount[];
   };
   [TAURI_COMMANDS.CREATE_ZALO_PERSONAL_TEST_ACCOUNT]: {
-    request: { display_name: string };
+    request: { display_name: string; expected_user_id: string };
     response: ChannelAccount;
   };
   [TAURI_COMMANDS.START_LOGIN]: {

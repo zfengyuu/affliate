@@ -323,6 +323,7 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
   [TAURI_COMMANDS.LIST_ACCOUNTS]: z.undefined(),
   [TAURI_COMMANDS.CREATE_ZALO_PERSONAL_TEST_ACCOUNT]: z.object({
     display_name: z.string().trim().min(1).max(200),
+    expected_user_id: z.string().regex(/^[0-9]{1,64}$/),
   }),
   [TAURI_COMMANDS.START_LOGIN]: z.object({ channel, account_id: id }),
   [TAURI_COMMANDS.GET_EPHEMERAL_QR]: z.object({ account_id: id }),

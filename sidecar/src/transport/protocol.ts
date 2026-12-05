@@ -13,6 +13,7 @@ export const RPC_OPERATIONS = [
   "HEALTH",
   "GET_EPHEMERAL_QR",
   "ZALO_KILL_SWITCH",
+  "ZALO_SOURCE_GRANTS",
   "PROCESS_CONTENT",
   "CONVERT_AFFILIATE",
 ] as const;
@@ -28,10 +29,17 @@ interface RpcRequestEnvelope {
 
 export type RpcRequest = RpcRequestEnvelope &
   (
-    | { op: "CONVERT_AFFILIATE"; accountId?: never; channel?: never }
+    | {
+        op: "CONVERT_AFFILIATE" | "ZALO_KILL_SWITCH";
+        accountId?: never;
+        channel?: never;
+      }
     | { op: "HEALTH"; accountId?: string; channel?: string }
     | {
-        op: Exclude<RpcOperation, "CONVERT_AFFILIATE" | "HEALTH">;
+        op: Exclude<
+          RpcOperation,
+          "CONVERT_AFFILIATE" | "ZALO_KILL_SWITCH" | "HEALTH"
+        >;
         accountId: string;
         channel: string;
       }
@@ -198,11 +206,11 @@ export function parseRequestFrame(
       "IPC channel must be a string.",
     );
   }
-  if (parsed.op === "CONVERT_AFFILIATE") {
+  if (parsed.op === "CONVERT_AFFILIATE" || parsed.op === "ZALO_KILL_SWITCH") {
     if (parsed.accountId !== undefined || parsed.channel !== undefined) {
       throw new IpcProtocolError(
         "UNEXPECTED_ACCOUNT_SCOPE",
-        "Local affiliate conversion cannot target an account.",
+        "Process-wide IPC operations cannot target an account.",
       );
     }
   } else if (parsed.op !== "HEALTH") {

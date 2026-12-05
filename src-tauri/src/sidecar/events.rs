@@ -15,7 +15,9 @@ use crate::{
     pipeline::{
         dedupe::DedupePolicy,
         ingest::{IncomingMessage, MessageContent, ingest_with_sidecar_then_ack},
+        permissions::check_source_permission,
     },
+    queue::sender::SenderControl,
 };
 
 use super::{SidecarError, SidecarHandle};
@@ -29,6 +31,7 @@ pub fn spawn_event_worker(
     pool: SqlitePool,
     sidecar: SidecarHandle,
     running: Arc<AtomicBool>,
+    sender: SenderControl,
 ) -> thread::JoinHandle<()> {
     thread::Builder::new()
         .name("bonbon-sidecar-events".to_owned())
@@ -43,13 +46,22 @@ pub fn spawn_event_worker(
                         };
                         let pool = pool.clone();
                         let sidecar_for_ingest = sidecar.clone();
-                        let _ = tauri::async_runtime::block_on(ingest_with_sidecar_then_ack(
-                            &pool,
-                            message,
-                            policy,
-                            &sidecar_for_ingest,
-                            || async { Ok(()) },
-                        ));
+                        tauri::async_runtime::block_on(async {
+                            if sender.is_paused()
+                                || !can_forward_zalo_message(&pool, &message).await
+                                || sender.is_paused()
+                            {
+                                return;
+                            }
+                            let _ = ingest_with_sidecar_then_ack(
+                                &pool,
+                                message,
+                                policy,
+                                &sidecar_for_ingest,
+                                || async { Ok(()) },
+                            )
+                            .await;
+                        });
                     }
                     Err(SidecarError::Timeout) => continue,
                     Err(_) => break,
@@ -57,6 +69,29 @@ pub fn spawn_event_worker(
             }
         })
         .expect("sidecar event worker thread should start")
+}
+
+async fn can_forward_zalo_message(pool: &SqlitePool, message: &IncomingMessage) -> bool {
+    let pinned_test_account = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM accounts WHERE id = ? AND channel = 'ZALO_PERSONAL'
+         AND is_test_account = 1 AND length(external_account_id) BETWEEN 1 AND 64
+         AND external_account_id NOT GLOB '*[^0-9]*')",
+    )
+    .bind(&message.account_id)
+    .fetch_one(pool)
+    .await
+    .unwrap_or(false);
+    if !pinned_test_account {
+        return false;
+    }
+    check_source_permission(
+        pool,
+        &message.account_id,
+        message.channel,
+        &message.group_id,
+    )
+    .await
+    .is_ok_and(|decision| decision.allowed)
 }
 
 fn decode_personal_zalo_message(value: &Value) -> Option<IncomingMessage> {
@@ -103,4 +138,66 @@ fn decode_personal_zalo_message(value: &Value) -> Option<IncomingMessage> {
         received_at,
         content: MessageContent::Text { text: content },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn forwarding_checks_the_current_account_and_source_grant() {
+        let directory =
+            std::env::temp_dir().join(format!("bonbon-zalo-events-{}", uuid::Uuid::new_v4()));
+        let pool = crate::db::open_database_at(&directory).await.unwrap();
+        sqlx::query(
+            "INSERT INTO accounts(id,channel,external_account_id,display_name,is_test_account,created_at)
+             VALUES('fixture','ZALO_PERSONAL','123','Fixture',1,'2026-01-01T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO group_permissions
+             (id,channel,account_id,group_id,group_name,role,enabled,authorized_at,expires_at,notes)
+             VALUES('grant','ZALO_PERSONAL','fixture','group-1','Fixture group','SOURCE',1,
+             datetime('now','-1 day'),datetime('now','+1 day'),'fixture approval')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let message = decode_personal_zalo_message(&json!({
+            "event": {
+                "event_type": "MESSAGE_RECEIVED", "channel": "ZALO_PERSONAL", "account_id": "fixture",
+                "payload": {
+                    "text": "fixture text", "group_id": "group-1", "message_id": "message-1",
+                    "sender_id": "other", "sent_at": "2026-12-05T00:00:00Z"
+                }
+            }
+        }))
+        .unwrap();
+
+        assert!(can_forward_zalo_message(&pool, &message).await);
+        sqlx::query("UPDATE group_permissions SET enabled=0 WHERE id='grant'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(!can_forward_zalo_message(&pool, &message).await);
+        sqlx::query("UPDATE group_permissions SET enabled=1,expires_at=datetime('now','-1 day') WHERE id='grant'")
+            .execute(&pool).await.unwrap();
+        assert!(!can_forward_zalo_message(&pool, &message).await);
+        sqlx::query(
+            "UPDATE group_permissions SET expires_at=datetime('now','+1 day') WHERE id='grant'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE accounts SET external_account_id=NULL WHERE id='fixture'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(!can_forward_zalo_message(&pool, &message).await);
+        pool.close().await;
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 }

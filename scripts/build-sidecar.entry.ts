@@ -78,22 +78,8 @@ async function main() {
 
   try {
     if (args.includes("--ipc-jsonl")) {
-      const zaloAdapters = new Map<string, ZaloPersonalAdapter>();
       const zaloEnabled =
         process.env.BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL === "1";
-      const zaloKillSwitchEngaged =
-        process.env.BONBON_ZALO_KILL_SWITCH_ENGAGED === "1";
-      const getZaloAdapter = (accountId: string) => {
-        const existing = zaloAdapters.get(accountId);
-        if (existing) return existing;
-        const adapter = new ZaloPersonalAdapter({
-          accountId,
-          enabled: zaloEnabled,
-          killSwitchEngaged: zaloKillSwitchEngaged,
-        });
-        zaloAdapters.set(accountId, adapter);
-        return adapter;
-      };
       const writeChannelEvent = (event: ChannelAdapterEvent) => {
         // Events use the already bounded JSONL stdout channel. No SDK objects or credentials
         // are serialized; only the provider-neutral normalized event crosses the boundary.
@@ -102,17 +88,22 @@ async function main() {
         );
       };
       const dispatcher = createRpcDispatcher({
+        zaloInitiallyPaused:
+          process.env.BONBON_ZALO_KILL_SWITCH_ENGAGED === "1",
         resolve: (accountId, channel) =>
-          channel === "ZALO_PERSONAL" ? getZaloAdapter(accountId) : undefined,
-        resolveLifecycleDriver: (accountId, channel) =>
           channel === "ZALO_PERSONAL"
-            ? getZaloAdapter(accountId).createLifecycleDriver()
+            ? new ZaloPersonalAdapter({ accountId, enabled: zaloEnabled })
             : undefined,
-        getEphemeralQr: ({ account_id, command_id }) =>
-          getZaloAdapter(account_id).getEphemeralQr({
-            account_id,
-            command_id,
-          }),
+        resolveLifecycleDriver: (_accountId, _channel, adapter) =>
+          adapter instanceof ZaloPersonalAdapter
+            ? adapter.createLifecycleDriver()
+            : undefined,
+        getEphemeralQr: (input, adapter) => {
+          if (!(adapter instanceof ZaloPersonalAdapter)) {
+            throw new Error("UNSUPPORTED_OPERATION:GET_EPHEMERAL_QR");
+          }
+          return adapter.getEphemeralQr(input);
+        },
         onChannelEvent: writeChannelEvent,
         processContent: (content) =>
           processMessageContent(content, {

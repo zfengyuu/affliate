@@ -927,38 +927,12 @@ pub struct PausedRequest {
     paused: bool,
 }
 
-async fn apply_zalo_kill_switch(
-    db: &SqlitePool,
-    sidecar: &SidecarState,
-    engaged: bool,
-) -> IpcResult<()> {
-    let account_ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM accounts WHERE channel = 'ZALO_PERSONAL' AND is_test_account = 1 ORDER BY id",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc tài khoản thử Zalo.", false))?;
+async fn apply_zalo_kill_switch(sidecar: &SidecarState, engaged: bool) -> IpcResult<()> {
     let handle = sidecar.0.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        for account_id in account_ids {
-            let response = handle
-                .request(
-                    "ZALO_KILL_SWITCH",
-                    Some(&account_id),
-                    Some("ZALO_PERSONAL"),
-                    json!({ "engaged": engaged }),
-                    None,
-                )
-                .map_err(|_| ())?;
-            if !response.ok {
-                return Err(());
-            }
-        }
-        Ok(())
-    })
-    .await
-    .map_err(|_| AppError::unavailable("Không thể dừng kết nối Zalo thử."))?
-    .map_err(|_| AppError::unavailable("Không thể dừng kết nối Zalo thử."))
+    tauri::async_runtime::spawn_blocking(move || handle.set_zalo_paused(engaged))
+        .await
+        .map_err(|_| AppError::unavailable("Không thể xác nhận dừng kết nối Zalo thử."))?
+        .map_err(|_| AppError::unavailable("Không thể xác nhận dừng kết nối Zalo thử."))
 }
 
 #[tauri::command]
@@ -968,19 +942,23 @@ pub async fn set_kill_switch(
     sender: State<'_, queue::sender::SenderControl>,
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
+    let _change = sender.lock_pause_changes().await;
     if request.paused {
-        // Persist the global pause before disconnecting connectors: outbound sending remains
-        // fail-closed even if the child process is temporarily unavailable.
-        queue::sender::set_pause_state(&db, &sender, true)
-            .await
-            .map_err(queue_error)?;
-        apply_zalo_kill_switch(&db, &sidecar, true).await?;
-    } else {
-        // Release the adapter latch first. It stays disconnected until the user reconnects.
-        apply_zalo_kill_switch(&db, &sidecar, false).await?;
-        queue::sender::set_pause_state(&db, &sender, false)
-            .await
-            .map_err(queue_error)?;
+        // Keep Rust fail-closed even when persisting the pause or notifying the child fails.
+        let (persisted, notified) = tokio::join!(
+            queue::sender::set_pause_state(&db, &sender, true),
+            apply_zalo_kill_switch(&sidecar, true),
+        );
+        persisted.map_err(queue_error)?;
+        notified?;
+    } else if sender.is_paused() {
+        // Finish any send that triggered a pause before releasing the adapter latch.
+        sender.wait_for_active_send().await;
+        apply_zalo_kill_switch(&sidecar, false).await?;
+        if let Err(error) = queue::sender::set_pause_state(&db, &sender, false).await {
+            let _ = apply_zalo_kill_switch(&sidecar, true).await;
+            return Err(queue_error(error));
+        }
     }
     get_app_status(db).await
 }
@@ -998,6 +976,7 @@ pub async fn list_accounts(db: State<'_, SqlitePool>) -> IpcResult<Vec<Value>> {
 #[serde(deny_unknown_fields)]
 pub struct CreatePersonalZaloTestAccountRequest {
     display_name: String,
+    expected_user_id: String,
 }
 
 #[tauri::command]
@@ -1009,11 +988,12 @@ pub async fn create_zalo_personal_test_account(
     if request.display_name.trim().is_empty() {
         return Err(AppError::validation("Hãy đặt tên cho tài khoản thử nghiệm."));
     }
+    let expected_user_id = validate_zalo_user_id(&request.expected_user_id)?;
     let account = AccountRepository::new((*db).clone())
         .create(NewAccount {
             id: format!("zalo-test-{}", Uuid::new_v4().simple()),
             channel: ChannelType::ZaloPersonal,
-            external_account_id: None,
+            external_account_id: Some(expected_user_id.to_owned()),
             display_name: request.display_name,
             status: AccountStatus::Disconnected,
             is_test_account: true,
@@ -1031,6 +1011,38 @@ pub async fn create_zalo_personal_test_account(
 pub struct LoginRequest {
     channel: String,
     account_id: String,
+}
+
+fn validate_zalo_user_id(user_id: &str) -> IpcResult<&str> {
+    if user_id.is_empty()
+        || user_id.len() > 64
+        || !user_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AppError::new(
+            "ZALO_IDENTITY_REQUIRED",
+            "Hãy dùng hồ sơ thử nghiệm có mã người dùng Zalo hợp lệ để ghép nối.",
+            false,
+        ));
+    }
+    Ok(user_id)
+}
+
+fn zalo_connection_payload(
+    account: &crate::db::repositories::Account,
+    sender: &queue::sender::SenderControl,
+) -> IpcResult<Value> {
+    if account.channel != ChannelType::ZaloPersonal {
+        return Ok(json!({}));
+    }
+    if sender.is_paused() {
+        return Err(AppError::new(
+            "KILL_SWITCH_ACTIVE",
+            "Bỏ tạm dừng trước khi kết nối tài khoản thử.",
+            false,
+        ));
+    }
+    let expected = validate_zalo_user_id(account.external_account_id.as_deref().unwrap_or(""))?;
+    Ok(json!({ "expected_user_id": expected }))
 }
 
 fn validate_login_request(request: &LoginRequest) -> IpcResult<()> {
@@ -1090,6 +1102,27 @@ async fn persist_connection_snapshot(
         .last_error
         .as_ref()
         .map(|error| format!("{}: {}", error.code, error.message));
+    if account.channel == ChannelType::ZaloPersonal {
+        let updated = sqlx::query(
+            "UPDATE accounts SET status = CASE
+                 WHEN COALESCE((SELECT json_value FROM app_settings WHERE key = 'is_paused'), 'false') = 'false'
+                 THEN ? ELSE 'DISCONNECTED' END,
+                 last_error = ?
+             WHERE id = ? AND channel = 'ZALO_PERSONAL' AND is_test_account = 1
+               AND external_account_id IS ?",
+        )
+        .bind(account_status_for_connection(snapshot.state).as_db_value())
+        .bind(last_error)
+        .bind(&account.id)
+        .bind(account.external_account_id.as_deref())
+        .execute(db)
+        .await
+        .map_err(|_| AppError::unavailable("Không thể lưu trạng thái kết nối Zalo."))?;
+        if updated.rows_affected() != 1 {
+            return Err(AppError::validation("Hồ sơ tài khoản Zalo đã thay đổi."));
+        }
+        return Ok(());
+    }
     AccountRepository::new(db.clone())
         .update(
             &account.id,
@@ -1184,13 +1217,67 @@ pub async fn start_login(
     request: LoginRequest,
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
     let account = load_connection_account(&db, &request).await?;
+    let payload = zalo_connection_payload(&account, &sender)?;
     let snapshot =
-        lifecycle_request(&sidecar, "CONNECT", &request.account_id, &request.channel).await?;
+        lifecycle_request_with_payload(&sidecar, "CONNECT", &account.id, &request.channel, payload)
+            .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;
     Ok(snapshot)
+}
+
+async fn zalo_source_grants(db: &SqlitePool, account_id: &str) -> IpcResult<Value> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT group_id, expires_at FROM group_permissions
+         WHERE account_id = ? AND channel = 'ZALO_PERSONAL'
+           AND role IN ('SOURCE', 'BIDIRECTIONAL') AND enabled = 1
+           AND julianday(expires_at) > julianday('now')
+         ORDER BY group_id LIMIT 5001",
+    )
+    .bind(account_id)
+    .fetch_all(db)
+    .await
+    .map_err(|_| AppError::unavailable("Không thể tải quyền nhóm nguồn hiện tại."))?;
+    let grants = rows
+        .into_iter()
+        .map(|(group_id, expires_at)| json!({ "group_id": group_id, "expires_at": expires_at }))
+        .collect::<Vec<_>>();
+    let payload = json!({ "source_grants": grants });
+    if grants.len() > 5_000 || payload.to_string().len() > 192 * 1024 {
+        return Err(AppError::validation("Danh sách quyền nhóm nguồn quá lớn."));
+    }
+    Ok(payload)
+}
+
+async fn refresh_zalo_source_grants(db: &SqlitePool, sidecar: &SidecarState, account_id: &str) {
+    let payload = zalo_source_grants(db, account_id)
+        .await
+        .unwrap_or_else(|_| json!({ "source_grants": [] }));
+    let handle = sidecar.0.clone();
+    let account_id = account_id.to_owned();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let result = handle.request(
+            "ZALO_SOURCE_GRANTS",
+            Some(&account_id),
+            Some("ZALO_PERSONAL"),
+            payload,
+            None,
+        );
+        if !result.is_ok_and(|response| response.ok) {
+            // Persisted revocations still take effect at the Rust event worker.
+            let _ = handle.request(
+                "DISCONNECT",
+                Some(&account_id),
+                Some("ZALO_PERSONAL"),
+                json!({}),
+                None,
+            );
+        }
+    })
+    .await;
 }
 
 #[tauri::command]
@@ -1198,32 +1285,22 @@ pub async fn start_listening(
     request: LoginRequest,
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
     let account = load_connection_account(&db, &request).await?;
-    let source_group_ids: Vec<String> = sqlx::query_scalar(
-        "SELECT group_id FROM group_permissions \
-         WHERE account_id = ? AND channel = ? \
-           AND role IN ('SOURCE', 'BIDIRECTIONAL') AND enabled = 1 \
-           AND expires_at IS NOT NULL AND julianday(expires_at) > julianday('now') \
-         ORDER BY group_id LIMIT 5001",
-    )
-    .bind(&account.id)
-    .bind(account.channel.as_db_value())
-    .fetch_all(&*db)
-    .await
-    .map_err(|_| AppError::unavailable("Không thể tải quyền nhóm nguồn hiện tại."))?;
-    if source_group_ids.len() > 5_000 {
-        return Err(AppError::validation(
-            "Số nhóm được phép vượt giới hạn listener an toàn.",
-        ));
-    }
+    let payload = if account.channel == ChannelType::ZaloPersonal {
+        zalo_connection_payload(&account, &sender)?;
+        zalo_source_grants(&db, &account.id).await?
+    } else {
+        json!({})
+    };
     let snapshot = lifecycle_request_with_payload(
         &sidecar,
         "START_LISTENING",
         &request.account_id,
         &request.channel,
-        json!({ "source_group_ids": source_group_ids }),
+        payload,
     )
     .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;
@@ -1235,11 +1312,19 @@ pub async fn reconnect_account(
     request: LoginRequest,
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
     let account = load_connection_account(&db, &request).await?;
-    let snapshot =
-        lifecycle_request(&sidecar, "RECONNECT", &request.account_id, &request.channel).await?;
+    let payload = zalo_connection_payload(&account, &sender)?;
+    let snapshot = lifecycle_request_with_payload(
+        &sidecar,
+        "RECONNECT",
+        &account.id,
+        &request.channel,
+        payload,
+    )
+    .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;
     Ok(snapshot)
 }
@@ -1291,6 +1376,7 @@ pub async fn get_ephemeral_qr(
     request: AccountIdRequest,
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<Value> {
     validate_id(&request.account_id)?;
     let account = AccountRepository::new((*db).clone())
@@ -1304,6 +1390,7 @@ pub async fn get_ephemeral_qr(
         ));
     }
 
+    zalo_connection_payload(&account, &sender)?;
     let handle = sidecar.0.clone();
     let account_id = request.account_id.clone();
     let channel = account.channel.as_db_value().to_owned();
@@ -1575,8 +1662,14 @@ pub struct SetGroupPermissionRequest {
 pub async fn set_group_permission(
     request: SetGroupPermissionRequest,
     db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
-    set_group_permission_inner(&db, request).await
+    let account_id = request.account_id.clone();
+    let updated = set_group_permission_inner(&db, request).await?;
+    if updated.get("channel").and_then(Value::as_str) == Some("ZALO_PERSONAL") {
+        refresh_zalo_source_grants(&db, &sidecar, &account_id).await;
+    }
+    Ok(updated)
 }
 
 async fn set_group_permission_inner(

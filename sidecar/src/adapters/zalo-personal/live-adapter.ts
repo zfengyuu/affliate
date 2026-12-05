@@ -29,11 +29,14 @@ import type {
   SendResult,
   SubscribeInput,
   SubscriptionResult,
+  ZaloSourceGrant,
 } from "../types.ts";
-import type {
-  ConnectAttempt,
-  LifecycleDriver,
-} from "../../lifecycle/manager.js";
+import {
+  LifecycleFailure,
+  type ConnectAttempt,
+  type LifecycleDriver,
+  // @ts-expect-error Node source tests resolve the TypeScript lifecycle module directly.
+} from "../../lifecycle/manager.ts";
 
 const CHANNEL = "ZALO_PERSONAL" as const;
 const QR_LIFETIME_MS = 100_000;
@@ -113,9 +116,10 @@ type PendingLogin = {
   qrReady: Deferred<void>;
   approval: Deferred<void>;
   qrImage?: string;
-  qrExpiresAt?: string;
+  expiresAt: number;
+  timer?: ReturnType<typeof setTimeout>;
   abortQr?: () => unknown;
-  loginPromise?: Promise<API>;
+  removeAbortListener?: () => void;
   cancelled: boolean;
 };
 
@@ -142,13 +146,14 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
   readonly #createClient: () => Pick<Zalo, "loginQR">;
   readonly #sentByKey = new Map<string, SentRecord>();
   #api?: API;
+  #expectedUserId?: string;
   #pending?: PendingLogin;
   #eventHandler?: AdapterEventHandler;
   #messageHandler?: (message: Message) => void;
   #listening = false;
   #killed = false;
   #subscriptionSequence = 0;
-  #sourceGroupIds = new Set<string>();
+  #sourceGrants = new Map<string, number>();
 
   constructor(options: ZaloPersonalAdapterOptions) {
     this.#accountId = options.accountId;
@@ -173,29 +178,31 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
     });
   }
 
+  setExpectedUserId(userId: string): void {
+    if (!/^[0-9]{1,64}$/.test(userId))
+      throw new Error("ZALO_IDENTITY_REQUIRED");
+    if (this.#expectedUserId && userId !== this.#expectedUserId)
+      throw new Error("ZALO_IDENTITY_MISMATCH");
+    this.#expectedUserId = userId;
+  }
+
   /** Starts QR login once and returns immediately; the lifecycle manager owns the wait. */
   async beginLogin(signal: AbortSignal): Promise<ConnectAttempt> {
-    if (this.#killed) throw new Error("KILL_SWITCH_ACTIVE");
-    if (!this.#enabled) throw new Error("FEATURE_DISABLED");
+    const blocked = this.#gate(this.#accountId);
+    if (blocked) throw this.#loginFailure(blocked);
+    if (!this.#expectedUserId)
+      throw this.#loginFailure("ZALO_IDENTITY_REQUIRED");
+    if (signal.aborted) throw this.#loginFailure("CANCELLED");
     if (this.#api) return { kind: "CONNECTED" };
 
-    const pending = this.#pending ?? this.#startQrLogin();
-    this.#pending = pending;
-    if (signal.aborted) {
-      pending.abortQr?.();
-      throw new Error("CANCELLED");
-    }
-
-    const expiresAt = new Date(Date.now() + QR_LIFETIME_MS).toISOString();
+    const pending =
+      this.#pending ?? this.#startQrLogin(this.#expectedUserId, signal);
     return {
       kind: "QR_WAIT",
-      expiresAt,
+      expiresAt: new Date(pending.expiresAt).toISOString(),
       waitForApproval: async (waitSignal) => {
-        if (waitSignal.aborted) {
-          pending.abortQr?.();
-          throw new Error("CANCELLED");
-        }
-        const abort = () => pending.abortQr?.();
+        const abort = () => this.#invalidateLogin(pending, "CANCELLED");
+        if (waitSignal.aborted || signal.aborted) abort();
         waitSignal.addEventListener("abort", abort, { once: true });
         try {
           await pending.approval.promise;
@@ -206,78 +213,136 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
     };
   }
 
-  #startQrLogin(): PendingLogin {
-    const qrReady = deferred<void>();
-    const approval = deferred<void>();
-    // Avoid unhandled-rejection warnings while the lifecycle manager is still establishing
-    // its QR_WAIT snapshot and before its waitForApproval callback is invoked.
-    void qrReady.promise.catch(() => undefined);
-    void approval.promise.catch(() => undefined);
+  #loginFailure(code: string): LifecycleFailure {
+    return new LifecycleFailure(
+      code,
+      "The Zalo personal login did not complete.",
+      "Review the test account settings before requesting a fresh pairing code.",
+    );
+  }
 
-    const client = this.#createClient();
-    const pending: PendingLogin = { qrReady, approval, cancelled: false };
-    const loginPromise = client
-      .loginQR({}, (event: LoginQRCallbackEvent) => {
-        if (pending.cancelled) {
-          if (event.type === LoginQRCallbackEventType.QRCodeGenerated)
-            event.actions.abort();
-          return;
-        }
-        if (event.type === LoginQRCallbackEventType.QRCodeGenerated) {
-          const image = event.data.image;
-          if (typeof image !== "string" || image.length === 0) {
-            qrReady.reject(new Error("QR_IMAGE_UNAVAILABLE"));
-            event.actions.abort();
-            return;
-          }
-          const dataUrl = image.startsWith("data:image/")
-            ? image
-            : `data:image/png;base64,${image}`;
-          pending.qrImage = dataUrl;
-          pending.qrExpiresAt = new Date(
-            Date.now() + QR_LIFETIME_MS,
-          ).toISOString();
-          pending.abortQr = event.actions.abort;
-          qrReady.resolve();
-          return;
-        }
+  #invalidateLogin(pending: PendingLogin, code: string): void {
+    if (pending.cancelled || this.#pending !== pending) return;
+    pending.cancelled = true;
+    this.#pending = undefined;
+    clearTimeout(pending.timer);
+    pending.removeAbortListener?.();
+    pending.qrImage = undefined;
+    const abortQr = pending.abortQr;
+    pending.abortQr = undefined;
+    const failure = this.#loginFailure(code);
+    pending.qrReady.reject(failure);
+    pending.approval.reject(failure);
+    try {
+      abortQr?.();
+    } catch {
+      // The attempt was already invalidated. Never surface provider details.
+    }
+  }
 
-        if (event.type === LoginQRCallbackEventType.QRCodeExpired) {
-          pending.qrImage = undefined;
-          pending.abortQr?.();
-          qrReady.reject(new Error("QR_EXPIRED"));
-          approval.reject(new Error("QR_EXPIRED"));
-          return;
-        }
+  #startQrLogin(expectedUserId: string, signal: AbortSignal): PendingLogin {
+    const pending: PendingLogin = {
+      qrReady: deferred<void>(),
+      approval: deferred<void>(),
+      expiresAt: Date.now() + QR_LIFETIME_MS,
+      cancelled: false,
+    };
+    this.#pending = pending;
+    const abort = () => this.#invalidateLogin(pending, "CANCELLED");
+    signal.addEventListener("abort", abort, { once: true });
+    pending.removeAbortListener = () =>
+      signal.removeEventListener("abort", abort);
+    void pending.qrReady.promise.catch(() => undefined);
+    void pending.approval.promise.catch(() => undefined);
+    pending.timer = setTimeout(
+      () => this.#invalidateLogin(pending, "QR_EXPIRED"),
+      QR_LIFETIME_MS,
+    );
+    // Node returns a timer object although the shared TypeScript config uses DOM timer types.
+    const timer = pending.timer as unknown as { unref?: () => void };
+    timer.unref?.();
 
-        if (event.type === LoginQRCallbackEventType.QRCodeDeclined) {
-          pending.qrImage = undefined;
-          pending.abortQr?.();
-          const error = new Error("QR_DECLINED");
-          qrReady.reject(error);
-          approval.reject(error);
-        }
+    void Promise.resolve()
+      .then(() => {
+        if (pending.cancelled) return;
+        return this.#createClient().loginQR(
+          {},
+          (event: LoginQRCallbackEvent) => {
+            if (pending.cancelled) {
+              if (event.type === LoginQRCallbackEventType.QRCodeGenerated) {
+                try {
+                  event.actions.abort();
+                } catch {
+                  // A stale provider callback cannot restore the local attempt.
+                }
+              }
+              return;
+            }
+            switch (event.type) {
+              case LoginQRCallbackEventType.QRCodeGenerated: {
+                pending.abortQr = event.actions.abort;
+                if (Date.now() >= pending.expiresAt) {
+                  this.#invalidateLogin(pending, "QR_EXPIRED");
+                  return;
+                }
+                const image = event.data.image;
+                if (typeof image !== "string" || image.length === 0) {
+                  this.#invalidateLogin(pending, "QR_IMAGE_UNAVAILABLE");
+                  return;
+                }
+                pending.qrImage = image.startsWith("data:image/")
+                  ? image
+                  : `data:image/png;base64,${image}`;
+                pending.qrReady.resolve();
+                break;
+              }
+              case LoginQRCallbackEventType.QRCodeExpired:
+                pending.abortQr = event.actions.abort;
+                this.#invalidateLogin(pending, "QR_EXPIRED");
+                break;
+              case LoginQRCallbackEventType.QRCodeDeclined:
+                pending.abortQr = event.actions.abort;
+                this.#invalidateLogin(pending, "QR_DECLINED");
+                break;
+            }
+          },
+        );
       })
       .then((api) => {
-        if (pending.cancelled) {
+        if (!api) return;
+        const discard = (code: string) => {
+          this.#invalidateLogin(pending, code);
           api.listener.stop();
-          throw new Error("CANCELLED");
+        };
+        if (this.#pending !== pending || this.#killed) {
+          discard("CANCELLED");
+          return;
         }
-        this.#api = api;
+        if (Date.now() >= pending.expiresAt) {
+          discard("QR_EXPIRED");
+          return;
+        }
+        let observedUserId: unknown;
+        try {
+          observedUserId = api.getOwnId();
+        } catch {
+          discard("ZALO_IDENTITY_MISMATCH");
+          return;
+        }
+        if (observedUserId !== expectedUserId) {
+          discard("ZALO_IDENTITY_MISMATCH");
+          return;
+        }
+        clearTimeout(pending.timer);
+        pending.removeAbortListener?.();
         pending.qrImage = undefined;
-        pending.qrExpiresAt = undefined;
         pending.abortQr = undefined;
-        approval.resolve();
-        return api;
+        this.#pending = undefined;
+        this.#api = api;
+        pending.qrReady.reject(this.#loginFailure("QR_NOT_READY"));
+        pending.approval.resolve();
       })
-      .catch((error: unknown) => {
-        qrReady.reject(error);
-        approval.reject(error);
-        if (this.#pending === pending) this.#pending = undefined;
-        throw error;
-      });
-    pending.loginPromise = loginPromise;
-    void loginPromise.catch(() => undefined);
+      .catch(() => this.#invalidateLogin(pending, "CONNECTOR_ERROR"));
     return pending;
   }
 
@@ -292,13 +357,14 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
     const pending = this.#pending;
     if (!pending) throw new Error("QR_NOT_READY");
     if (!pending.qrImage) await pending.qrReady.promise;
+    const remaining = pending.expiresAt - Date.now();
+    if (remaining <= 0) {
+      this.#invalidateLogin(pending, "QR_EXPIRED");
+      throw new Error("QR_EXPIRED");
+    }
     const image = pending.qrImage;
-    const expiresAt = pending.qrExpiresAt;
-    if (!image || !expiresAt) throw new Error("QR_NOT_READY");
-    const expiresInSeconds = Math.floor(
-      (Date.parse(expiresAt) - Date.now()) / 1000,
-    );
-    if (expiresInSeconds <= 0) throw new Error("QR_EXPIRED");
+    if (this.#pending !== pending || !image) throw new Error("QR_NOT_READY");
+    const expiresInSeconds = Math.ceil(remaining / 1000);
     return { qr_image: image, expires_in_seconds: expiresInSeconds };
   }
 
@@ -319,23 +385,7 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
   ): Promise<AdapterCommandAck<"disconnect", DisconnectionResult>> {
     if (input.account_id !== this.#accountId)
       return failure("disconnect", input, "ACCOUNT_MISMATCH");
-    this.#stopListener();
-    const pending = this.#pending;
-    this.#pending = undefined;
-    if (pending) {
-      pending.cancelled = true;
-      pending.qrImage = undefined;
-      pending.qrExpiresAt = undefined;
-      pending.qrReady.reject(new Error("CANCELLED"));
-      pending.approval.reject(new Error("CANCELLED"));
-    }
-    pending?.abortQr?.();
-    if (pending)
-      await Promise.race([
-        pending.loginPromise?.catch(() => undefined),
-        new Promise((resolve) => setTimeout(resolve, 250)),
-      ]);
-    this.#api = undefined;
+    this.#dropConnection();
     return success("disconnect", input, {
       status: "DISCONNECTED",
       disconnected_at: utcNow(),
@@ -344,10 +394,16 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
 
   engageKillSwitch(): void {
     this.#killed = true;
-    this.#stopListener();
-    this.#pending?.abortQr?.();
-    this.#pending = undefined;
-    this.#api = undefined;
+    this.#dropConnection();
+  }
+
+  #dropConnection(): void {
+    if (this.#pending) this.#invalidateLogin(this.#pending, "CANCELLED");
+    try {
+      this.#stopListener();
+    } finally {
+      this.#api = undefined;
+    }
   }
 
   releaseKillSwitch(): void {
@@ -401,7 +457,11 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
   ): Promise<AdapterCommandAck<"subscribe", SubscriptionResult>> {
     const blocked = this.#gate(input.account_id, true);
     if (blocked) return failure("subscribe", input, blocked);
-    if (this.#sourceGroupIds.size === 0) {
+    if (
+      ![...this.#sourceGrants.keys()].some((groupId) =>
+        this.#sourceAllowed(groupId),
+      )
+    ) {
       return failure("subscribe", input, "GROUP_NOT_FOUND");
     }
     if (this.#listening) {
@@ -417,7 +477,8 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
     const api = this.#api!;
     this.#eventHandler = onEvent;
     this.#messageHandler = (message) => {
-      void this.#onMessage(message).catch(() => undefined);
+      if (this.#api === api)
+        void this.#onMessage(message).catch(() => undefined);
     };
     api.listener.on("message", this.#messageHandler);
     api.listener.start();
@@ -516,30 +577,33 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
     };
   }
 
-  /** Replaced from Rust's current, account-scoped source-consent snapshot before listening. */
-  setAuthorizedSourceGroups(groupIds: readonly string[]): void {
-    const valid = new Set<string>();
-    for (const groupId of groupIds) {
-      if (
-        typeof groupId === "string" &&
-        groupId.length > 0 &&
-        groupId.length <= MAX_GROUP_ID_CHARS &&
-        groupId.trim() === groupId
-      ) {
-        valid.add(groupId);
-      }
-    }
-    this.#sourceGroupIds = valid;
+  /** Replace the account-scoped source grants supplied by Rust. */
+  setAuthorizedSourceGroups(grants: readonly ZaloSourceGrant[]): void {
+    this.#sourceGrants = new Map(
+      grants.map(({ group_id, expires_at }) => [
+        group_id,
+        Date.parse(expires_at),
+      ]),
+    );
+  }
+
+  #sourceAllowed(groupId: string): boolean {
+    return (this.#sourceGrants.get(groupId) ?? 0) > Date.now();
   }
 
   #stopListener(): void {
-    if (this.#api && this.#messageHandler) {
-      this.#api.listener.off("message", this.#messageHandler);
-      this.#api.listener.stop();
-    }
+    const listener = this.#api?.listener;
+    const handler = this.#messageHandler;
     this.#messageHandler = undefined;
     this.#eventHandler = undefined;
     this.#listening = false;
+    if (listener && handler) {
+      try {
+        listener.off("message", handler);
+      } finally {
+        listener.stop();
+      }
+    }
   }
 
   async #onMessage(message: Message): Promise<void> {
@@ -552,7 +616,7 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
       return;
     if (typeof message.data.content !== "string") return;
     const groupId = message.threadId;
-    if (!this.#sourceGroupIds.has(groupId)) return;
+    if (!this.#sourceAllowed(groupId)) return;
     if (
       new TextEncoder().encode(message.data.content).byteLength >
       MAX_INBOUND_TEXT_BYTES

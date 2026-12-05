@@ -72,7 +72,19 @@ async function invokeRequest<T>(
   let result: unknown;
   try {
     result = await invoke<unknown>(command, { request });
-  } catch {
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error) {
+      if (error.code === "ZALO_IDENTITY_REQUIRED") {
+        throw new ConnectionApiError(
+          "Hãy tạo hồ sơ thử nghiệm mới có mã người dùng Zalo.",
+        );
+      }
+      if (error.code === "KILL_SWITCH_ACTIVE") {
+        throw new ConnectionApiError(
+          "Bỏ tạm dừng trước khi kết nối tài khoản thử.",
+        );
+      }
+    }
     throw new ConnectionApiError(errorMessage);
   }
 
@@ -91,10 +103,12 @@ function snapshotSchemaFor(accountId: string) {
 export const connectionApi = {
   async createZaloPersonalTestAccount(
     displayName: string,
+    expectedUserId: string,
   ): Promise<ChannelAccount> {
     try {
       return await tauriClient.createZaloPersonalTestAccount({
         display_name: displayName,
+        expected_user_id: expectedUserId,
       });
     } catch {
       throw new ConnectionApiError("Không thể tạo tài khoản Zalo thử nghiệm.");

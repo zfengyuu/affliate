@@ -70,13 +70,14 @@ impl RpcRequest {
                 | "HEALTH"
                 | "GET_EPHEMERAL_QR"
                 | "ZALO_KILL_SWITCH"
+                | "ZALO_SOURCE_GRANTS"
                 | "PROCESS_CONTENT"
                 | "CONVERT_AFFILIATE"
         ) {
             return Err(ProtocolError::InvalidOperation);
         }
         match self.op.as_str() {
-            "CONVERT_AFFILIATE" => {
+            "CONVERT_AFFILIATE" | "ZALO_KILL_SWITCH" => {
                 if self.account_id.is_some() || self.channel.is_some() {
                     return Err(ProtocolError::InvalidEnvelope);
                 }

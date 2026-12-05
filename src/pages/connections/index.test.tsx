@@ -6,6 +6,7 @@ import type { ChannelAccount } from "@bonbon/contracts";
 const { connectionApi } = vi.hoisted(() => ({
   connectionApi: {
     listAccounts: vi.fn(),
+    createZaloPersonalTestAccount: vi.fn(),
     getState: vi.fn(),
     startLogin: vi.fn(),
     startListening: vi.fn(),
@@ -62,6 +63,7 @@ function renderDesktopPage() {
 
 beforeEach(() => {
   connectionApi.listAccounts.mockResolvedValue([account]);
+  connectionApi.createZaloPersonalTestAccount.mockResolvedValue(account);
   connectionApi.getState.mockResolvedValue(snapshot("DISCONNECTED"));
   connectionApi.startLogin.mockResolvedValue(snapshot("QR_WAIT"));
   connectionApi.startListening.mockResolvedValue(snapshot("LISTENING"));
@@ -78,6 +80,28 @@ afterEach(() => {
 });
 
 describe("ConnectionsPage", () => {
+  it("requires an explicit numeric Zalo user ID when creating a test profile", async () => {
+    renderDesktopPage();
+    const user = userEvent.setup();
+    const create = screen.getByRole("button", {
+      name: "Thêm tài khoản Zalo thử nghiệm",
+    });
+    const identity = screen.getByLabelText("Mã người dùng Zalo thử nghiệm");
+    expect(create).toHaveProperty("disabled", true);
+    await user.type(identity, "not-an-id");
+    expect(create).toHaveProperty("disabled", true);
+    await user.clear(identity);
+    await user.type(identity, "123456789");
+    await user.click(create);
+    await waitFor(() =>
+      expect(connectionApi.createZaloPersonalTestAccount).toHaveBeenCalledWith(
+        expect.stringContaining("Zalo cá nhân thử nghiệm"),
+        "123456789",
+      ),
+    );
+    await waitFor(() => expect(identity).toHaveProperty("value", ""));
+  });
+
   it("does not read accounts or call the connector outside the desktop app", () => {
     Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
     render(<ConnectionsPage />);

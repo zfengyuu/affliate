@@ -13,6 +13,8 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ConnectionApiError,
@@ -107,6 +109,7 @@ export function ConnectionsPage() {
   const [loading, setLoading] = useState(isDesktopWebView);
   const [refreshing, setRefreshing] = useState(false);
   const [creatingPersonalAccount, setCreatingPersonalAccount] = useState(false);
+  const [zaloUserId, setZaloUserId] = useState("");
   const [busyAccountId, setBusyAccountId] = useState("");
   const [permissionGranted, setPermissionGranted] = useState(false);
   const [error, setError] = useState("");
@@ -367,14 +370,22 @@ export function ConnectionsPage() {
   }
 
   async function createPersonalZaloTestAccount() {
-    if (!desktop || creatingPersonalAccount) return;
+    const expectedUserId = zaloUserId.trim();
+    if (
+      !desktop ||
+      creatingPersonalAccount ||
+      !/^[0-9]{1,64}$/.test(expectedUserId)
+    )
+      return;
     setCreatingPersonalAccount(true);
     setError("");
     setStatusMessage("");
     try {
       await connectionApi.createZaloPersonalTestAccount(
         `Zalo cá nhân thử nghiệm ${new Date().toLocaleString("vi-VN")}`,
+        expectedUserId,
       );
+      setZaloUserId("");
       await refreshConnections(true);
       setStatusMessage("Đã tạo tài khoản Zalo thử nghiệm cục bộ.");
     } catch (reason) {
@@ -427,9 +438,27 @@ export function ConnectionsPage() {
                   được lưu vào trình duyệt.
                 </CardDescription>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="space-y-2">
+                  <Label htmlFor="zalo-expected-user-id">
+                    Mã người dùng Zalo thử nghiệm
+                  </Label>
+                  <Input
+                    id="zalo-expected-user-id"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={64}
+                    value={zaloUserId}
+                    disabled={creatingPersonalAccount}
+                    onChange={(event) => setZaloUserId(event.target.value)}
+                  />
+                </div>
                 <Button
-                  disabled={!desktop || creatingPersonalAccount || loading}
+                  disabled={
+                    creatingPersonalAccount ||
+                    loading ||
+                    !/^[0-9]{1,64}$/.test(zaloUserId.trim())
+                  }
                   onClick={() => void createPersonalZaloTestAccount()}
                   type="button"
                   variant="outline"
@@ -452,12 +481,9 @@ export function ConnectionsPage() {
                 </Button>
               </div>
               <p className="text-xs leading-5 text-muted-foreground sm:max-w-2xl">
-                Zalo cá nhân mặc định tắt. Chỉ bật cho lượt chạy thử bằng cách
-                khởi chạy ứng dụng desktop với biến môi trường{" "}
-                <code className="rounded bg-muted px-1 py-0.5">
-                  BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL=1
-                </code>
-                . Không dùng tài khoản thật hoặc nhóm chưa được cho phép.
+                Zalo cá nhân mặc định tắt. Mã người dùng dùng để đối chiếu với
+                tài khoản ghép nối. Hồ sơ thử nghiệm cũ chưa có mã cần được tạo
+                mới, với quyền nhóm được cấp riêng.
               </p>
               <div className="flex items-start gap-3 sm:max-w-md">
                 <input

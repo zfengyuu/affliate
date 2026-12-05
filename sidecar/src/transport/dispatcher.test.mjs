@@ -114,11 +114,12 @@ test("JSONL protocol accepts lifecycle operations exposed by the Tauri API", () 
     "RECONNECT",
     "DISCONNECT",
     "ZALO_KILL_SWITCH",
+    "ZALO_SOURCE_GRANTS",
     "PROCESS_CONTENT",
     "CONVERT_AFFILIATE",
   ]) {
     const request =
-      op === "CONVERT_AFFILIATE"
+      op === "CONVERT_AFFILIATE" || op === "ZALO_KILL_SWITCH"
         ? envelope(op, `cmd-${op}`, undefined)
         : envelope(op, `cmd-${op}`, "mock-account-1");
     assert.equal(parseRequestFrame(JSON.stringify(request)).op, op);
@@ -170,19 +171,48 @@ test("Zalo kill switch disconnects lifecycle state and release does not reconnec
     payload,
   });
 
+  const globalPause = (engaged) => ({
+    v: 1,
+    id: "zalo-pause",
+    op: "ZALO_KILL_SWITCH",
+    payload: { engaged },
+  });
+  await assert.rejects(
+    dispatcher(zaloRequest("ZALO_KILL_SWITCH", "invalid", { engaged: true })),
+    /INVALID_ACCOUNT_SCOPE/,
+  );
   await dispatcher(zaloRequest("CONNECT", "zalo-connect"));
   await dispatcher(
     zaloRequest("START_LISTENING", "zalo-listen", {
-      source_group_ids: ["consented-group"],
+      source_grants: [
+        { group_id: "consented-group", expires_at: "2030-01-01T00:00:00Z" },
+      ],
     }),
   );
-  const stopped = await dispatcher(
-    zaloRequest("ZALO_KILL_SWITCH", "zalo-kill", { engaged: true }),
+  await dispatcher(
+    zaloRequest("ZALO_SOURCE_GRANTS", "revoked", { source_grants: [] }),
   );
+  const pendingStop = dispatcher(globalPause(true));
+  await assert.rejects(
+    dispatcher({
+      ...zaloRequest("CONNECT", "late-account"),
+      accountId: "created-after-pause",
+    }),
+    /KILL_SWITCH_ACTIVE/,
+  );
+  await assert.rejects(
+    dispatcher(zaloRequest("GET_EPHEMERAL_QR", "while-paused")),
+    /KILL_SWITCH_ACTIVE/,
+  );
+  await assert.rejects(
+    dispatcher(zaloRequest("RECONNECT", "while-paused")),
+    /KILL_SWITCH_ACTIVE/,
+  );
+  const stopped = await pendingStop;
   assert.equal(stopped.status, "DISCONNECTED");
   assert.equal(calls.disconnect, 1);
   assert.deepEqual(calls.engaged, [true]);
-  assert.deepEqual(calls.sources, ["consented-group"]);
+  assert.deepEqual(calls.sources, []);
   assert.equal(calls.connect, 1);
   assert.equal(calls.listen, 1);
   const state = await dispatcher(
@@ -191,12 +221,26 @@ test("Zalo kill switch disconnects lifecycle state and release does not reconnec
   assert.equal(state.state, "DISCONNECTED");
   assert.equal(state.listening, false);
 
-  await dispatcher(
-    zaloRequest("ZALO_KILL_SWITCH", "zalo-release", { engaged: false }),
-  );
+  await dispatcher(globalPause(false));
   assert.deepEqual(calls.engaged, [true, false]);
   assert.equal(calls.connect, 1);
   assert.equal(calls.listen, 1);
+});
+
+test("a dispatcher starting paused rejects Zalo login without resolving an adapter", async () => {
+  const dispatcher = createRpcDispatcher({
+    zaloInitiallyPaused: true,
+    resolve: () => assert.fail("the resolver should not be invoked"),
+  });
+  const request = {
+    ...envelope("CONNECT", "initially-paused", "new-zalo"),
+    channel: "ZALO_PERSONAL",
+  };
+  await assert.rejects(dispatcher(request), /KILL_SWITCH_ACTIVE/);
+  await assert.rejects(
+    dispatcher({ ...request, op: "RECONNECT" }),
+    /KILL_SWITCH_ACTIVE/,
+  );
 });
 
 test("JSONL protocol requires scope for connector operations and keeps local conversion accountless", () => {

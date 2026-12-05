@@ -39,6 +39,7 @@ const SETTING_IS_PAUSED: &str = "is_paused";
 pub struct SenderControl {
     enabled: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
+    pause_changes: Arc<tokio::sync::Mutex<()>>,
     slot: Arc<Semaphore>,
     scan_cursor: Arc<Mutex<Option<CandidateCursor>>>,
 }
@@ -61,6 +62,7 @@ impl SenderControl {
         Self {
             enabled: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(true)),
+            pause_changes: Arc::new(tokio::sync::Mutex::new(())),
             slot: Arc::new(Semaphore::new(1)),
             scan_cursor: Arc::new(Mutex::new(None)),
         }
@@ -69,7 +71,14 @@ impl SenderControl {
     pub async fn load_settings(&self, pool: &SqlitePool) -> Result<(), QueueError> {
         self.enabled.store(false, Ordering::Release);
         self.paused.store(true, Ordering::Release);
-        let paused = read_bool_setting(pool, SETTING_IS_PAUSED, false).await?;
+        let raw: Option<String> =
+            sqlx::query_scalar("SELECT json_value FROM app_settings WHERE key=?")
+                .bind(SETTING_IS_PAUSED)
+                .fetch_optional(pool)
+                .await?;
+        let paused = raw
+            .as_deref()
+            .is_some_and(|value| serde_json::from_str::<bool>(value).unwrap_or(true));
         // The gate is an explicit per-run arm. A restart can never resume sending merely
         // because the previous process had enabled the persisted setting.
         store_bool_setting(pool, SETTING_SEND_ENABLED, false).await?;
@@ -79,14 +88,26 @@ impl SenderControl {
     }
 
     pub fn can_send(&self) -> bool {
-        self.enabled.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire)
+        self.enabled.load(Ordering::Acquire) && !self.is_paused()
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn pause_latch(&self) -> Arc<AtomicBool> {
+        self.paused.clone()
+    }
+
+    pub(crate) async fn lock_pause_changes(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.pause_changes.lock().await
     }
 
     fn pause_now(&self) {
         self.paused.store(true, Ordering::Release);
     }
 
-    async fn wait_for_active_send(&self) {
+    pub(crate) async fn wait_for_active_send(&self) {
         if let Ok(permit) = self.slot.clone().acquire_owned().await {
             drop(permit);
         }
@@ -172,6 +193,7 @@ pub enum ProviderOutcome {
 
 pub trait ProviderSender: Send + Sync + 'static {
     fn send(&self, job: &QueueJob) -> ProviderOutcome;
+    fn pause_connectors(&self) {}
 }
 
 #[derive(Clone)]
@@ -186,6 +208,10 @@ impl SidecarProviderSender {
 }
 
 impl ProviderSender for SidecarProviderSender {
+    fn pause_connectors(&self) {
+        let _ = self.sidecar.set_zalo_paused(true);
+    }
+
     fn send(&self, job: &QueueJob) -> ProviderOutcome {
         let response = self.sidecar.request(
             "SEND_MESSAGE",
@@ -344,7 +370,7 @@ pub async fn set_pause_state(
     if paused {
         control.pause_now();
     }
-    let write_result = store_bool_setting(pool, SETTING_IS_PAUSED, paused).await;
+    let write_result = store_pause_state(pool, paused).await;
     if paused {
         control.wait_for_active_send().await;
     }
@@ -435,16 +461,30 @@ pub async fn process_next(
         }
 
         let job_id = lease.job.id.clone();
-        let provider_outcome = match tokio::task::spawn_blocking({
-            let job = lease.job.clone();
-            let provider = provider.clone();
-            move || provider.send(&job)
-        })
-        .await
-        {
-            Ok(outcome) => outcome,
-            Err(_) => ProviderOutcome::Ambiguous,
-        };
+        let provider_outcome =
+            match dispatch_leased_job(pool, control, provider.clone(), &lease.job).await {
+                Ok(DispatchOutcome::Provider(outcome)) => outcome,
+                Ok(DispatchOutcome::Paused) => {
+                    release_unsent_lease(pool, &lease, now_ms).await?;
+                    return Ok(SendStep::GateClosed);
+                }
+                Ok(DispatchOutcome::PermissionDenied) => {
+                    mark_confirmed_failure(
+                        pool,
+                        &lease.job.id,
+                        &lease.token,
+                        "DESTINATION_PERMISSION_REVOKED",
+                        now_ms,
+                    )
+                    .await?;
+                    return Ok(SendStep::Failed { job_id });
+                }
+                Err(error) => {
+                    // A lookup failure occurred before the provider was called.
+                    release_unsent_lease(pool, &lease, now_ms).await?;
+                    return Err(error.into());
+                }
+            };
 
         match provider_outcome {
             ProviderOutcome::Acknowledged {
@@ -469,22 +509,102 @@ pub async fn process_next(
                     now_ms,
                 )
                 .await?;
-                persist_account_warning(pool, control, &lease, "PROVIDER_429").await?;
+                pause_on_warning(pool, control, &lease, provider.clone(), "PROVIDER_429").await?;
                 return Ok(SendStep::Failed { job_id });
             }
             ProviderOutcome::AccountWarning => {
                 mark_unknown(pool, &lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await?;
-                persist_account_warning(pool, control, &lease, "ACCOUNT_WARNING").await?;
+                pause_on_warning(pool, control, &lease, provider.clone(), "ACCOUNT_WARNING")
+                    .await?;
                 return Ok(SendStep::Unknown { job_id });
             }
             ProviderOutcome::Ambiguous => {
                 mark_unknown(pool, &lease, "SEND_OUTCOME_UNKNOWN", now_ms).await?;
-                persist_account_warning(pool, control, &lease, "SEND_OUTCOME_UNKNOWN").await?;
+                pause_on_warning(
+                    pool,
+                    control,
+                    &lease,
+                    provider.clone(),
+                    "SEND_OUTCOME_UNKNOWN",
+                )
+                .await?;
                 return Ok(SendStep::Unknown { job_id });
             }
         }
     }
     Ok(SendStep::NoEligibleJob)
+}
+
+enum DispatchOutcome {
+    Provider(ProviderOutcome),
+    Paused,
+    PermissionDenied,
+}
+
+async fn dispatch_leased_job(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    provider: Arc<dyn ProviderSender>,
+    job: &QueueJob,
+) -> Result<DispatchOutcome, sqlx::Error> {
+    let pool = pool.clone();
+    let control = control.clone();
+    let job = job.clone();
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        // Perform the fresh lookup inside the worker that calls the provider, after any
+        // spawn-blocking queue delay. A successful check admits this single in-flight send.
+        if job.destination_channel == "ZALO_PERSONAL"
+            && !runtime.block_on(zalo_destination_granted(&pool, &job))?
+        {
+            return Ok(DispatchOutcome::PermissionDenied);
+        }
+        if !control.can_send() {
+            return Ok(DispatchOutcome::Paused);
+        }
+        Ok(DispatchOutcome::Provider(provider.send(&job)))
+    })
+    .await
+    .unwrap_or(Ok(DispatchOutcome::Provider(ProviderOutcome::Ambiguous)))
+}
+
+async fn zalo_destination_granted(pool: &SqlitePool, job: &QueueJob) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM accounts AS a
+         JOIN group_permissions AS gp ON gp.account_id = a.id AND gp.channel = a.channel
+         JOIN routes AS route ON route.id = ? AND route.enabled = 1
+           AND route.destination_channel = a.channel AND route.destination_group_id = gp.group_id
+         WHERE a.id = ? AND a.channel = 'ZALO_PERSONAL' AND a.status = 'ONLINE'
+           AND a.is_test_account = 1 AND length(a.external_account_id) BETWEEN 1 AND 64
+           AND a.external_account_id NOT GLOB '*[^0-9]*'
+           AND gp.group_id = ? AND gp.role IN ('DESTINATION', 'BIDIRECTIONAL') AND gp.enabled = 1
+           AND julianday(gp.authorized_at) <= julianday('now') AND length(trim(gp.notes)) > 0
+           AND (gp.role = 'DESTINATION' OR julianday(gp.expires_at) > julianday('now'))
+           AND julianday(gp.authorized_at) <= (
+               SELECT MAX(julianday(event.created_at)) FROM activity_events AS event
+               WHERE event.job_id = ? AND event.event_type = 'JOB_STATUS_TRANSITION'
+                 AND event.cause = 'review_approved'
+           ))",
+    )
+    .bind(&job.route_id)
+    .bind(&job.destination_account_id)
+    .bind(&job.destination_group_id)
+    .bind(&job.id)
+    .fetch_one(pool)
+    .await
+}
+
+async fn pause_on_warning(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    lease: &QueueLease,
+    provider: Arc<dyn ProviderSender>,
+    reason: &str,
+) -> Result<(), QueueError> {
+    let persisted = persist_account_warning(pool, control, lease, reason).await;
+    // A failed sidecar notification leaves the Rust gate closed and applies on child restart.
+    let _ = tokio::task::spawn_blocking(move || provider.pause_connectors()).await;
+    persisted
 }
 
 async fn fetch_candidate_page(
@@ -750,7 +870,7 @@ async fn persist_account_warning(
         .bind(&lease.job.destination_account_id)
         .execute(&mut *transaction)
         .await?;
-    write_bool_setting_tx(&mut transaction, SETTING_IS_PAUSED, true, &now).await?;
+    write_pause_state_tx(&mut transaction, true, &now).await?;
     record_job_event_tx(
         &mut transaction,
         &lease.job.id,
@@ -766,6 +886,7 @@ async fn persist_account_warning(
     Ok(())
 }
 
+#[cfg(test)]
 async fn read_bool_setting(
     pool: &SqlitePool,
     key: &str,
@@ -779,6 +900,31 @@ async fn read_bool_setting(
         .as_deref()
         .and_then(|value| serde_json::from_str::<bool>(value).ok())
         .unwrap_or(default))
+}
+
+async fn store_pause_state(pool: &SqlitePool, paused: bool) -> Result<(), QueueError> {
+    let now = format_timestamp(current_time_ms())?;
+    let mut transaction = pool.begin().await?;
+    write_pause_state_tx(&mut transaction, paused, &now).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+async fn write_pause_state_tx(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    paused: bool,
+    now: &str,
+) -> Result<(), QueueError> {
+    write_bool_setting_tx(transaction, SETTING_IS_PAUSED, paused, now).await?;
+    if paused {
+        sqlx::query(
+            "UPDATE accounts SET status = 'DISCONNECTED' WHERE channel = 'ZALO_PERSONAL'
+             AND status IN ('ONLINE', 'CONNECTING', 'QR_REQUIRED')",
+        )
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(())
 }
 
 async fn store_bool_setting(pool: &SqlitePool, key: &str, value: bool) -> Result<(), QueueError> {
@@ -989,6 +1135,136 @@ mod tests {
         set_send_gate(pool, control, true)
             .await
             .expect("explicitly enable mock sender gate");
+    }
+
+    #[tokio::test]
+    async fn zalo_worker_checks_current_destination_and_the_grant_at_approval() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let now = super::current_time_ms();
+        let grant_time = super::format_timestamp(now - 30_000).unwrap();
+        let regrant_time = super::format_timestamp(now - 1_000).unwrap();
+        for (offset, id) in [
+            "revoked",
+            "regranted",
+            "source-only",
+            "other-account",
+            "allowed",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let account_id = format!("account-{id}");
+            let route_id = format!("route-{id}");
+            seed_destination(pool, &account_id, id, &route_id, 10).await;
+            seed_job(
+                pool,
+                id,
+                &account_id,
+                id,
+                &route_id,
+                now - 20_000 + offset as i64 * 1_000,
+            )
+            .await;
+            sqlx::query(
+                "UPDATE accounts SET channel='ZALO_PERSONAL',external_account_id=? WHERE id=?",
+            )
+            .bind(format!("100{offset}"))
+            .bind(&account_id)
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query("UPDATE routes SET destination_channel='ZALO_PERSONAL' WHERE id=?")
+                .bind(&route_id)
+                .execute(pool)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE jobs SET destination_channel='ZALO_PERSONAL' WHERE id=?")
+                .bind(id)
+                .execute(pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO group_permissions
+                 (id,channel,account_id,group_id,group_name,role,enabled,authorized_at,notes)
+                 VALUES(?,'ZALO_PERSONAL',?,?, 'Fixture group', ?, ?, ?, 'fixture approval')",
+            )
+            .bind(format!("grant-{id}"))
+            .bind(if id == "other-account" { "account-revoked" } else { &account_id })
+            .bind(id)
+            .bind(if id == "source-only" { "SOURCE" } else { "DESTINATION" })
+            .bind(i64::from(id != "revoked"))
+            .bind(if id == "regranted" { &regrant_time } else { &grant_time })
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        let control = SenderControl::fail_closed();
+        enable_sender(pool, &control).await;
+        let provider = Arc::new(FakeSender::new(
+            [ProviderOutcome::Acknowledged {
+                external_message_id: None,
+            }],
+            Duration::ZERO,
+        ));
+        for id in ["revoked", "regranted", "source-only", "other-account"] {
+            assert_eq!(
+                process_next(pool, &control, provider.clone(), now)
+                    .await
+                    .unwrap(),
+                SendStep::Failed {
+                    job_id: id.to_owned()
+                },
+            );
+            assert_eq!(provider.calls(), 0);
+            assert_eq!(get_job(pool, id).await.unwrap().status, QueueState::Failed);
+        }
+        assert_eq!(
+            process_next(pool, &control, provider.clone(), now)
+                .await
+                .unwrap(),
+            SendStep::Sent {
+                job_id: "allowed".to_owned()
+            },
+        );
+        assert_eq!(provider.calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn global_pause_invalidates_saved_zalo_online_state_and_stays_latched_after_reload() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        sqlx::query(
+            "INSERT INTO accounts(id,channel,external_account_id,display_name,status,is_test_account,created_at)
+             VALUES ('zalo-first','ZALO_PERSONAL','123','Fixture','ONLINE',1,'2026-01-01T00:00:00Z')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let control = SenderControl::fail_closed();
+        control.load_settings(pool).await.unwrap();
+        let latch = control.pause_latch();
+        assert!(!latch.load(Ordering::Acquire));
+        set_pause_state(pool, &control, true).await.unwrap();
+        assert!(latch.load(Ordering::Acquire));
+        let status: String = query_scalar("SELECT status FROM accounts WHERE id='zalo-first'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(status, "DISCONNECTED");
+        let restarted = SenderControl::fail_closed();
+        restarted.load_settings(pool).await.unwrap();
+        assert!(restarted.is_paused());
+        set_pause_state(pool, &control, false).await.unwrap();
+        assert!(!latch.load(Ordering::Acquire));
+        assert_eq!(
+            query_scalar::<_, String>("SELECT status FROM accounts WHERE id='zalo-first'")
+                .fetch_one(pool)
+                .await
+                .unwrap(),
+            "DISCONNECTED",
+        );
     }
 
     #[tokio::test]

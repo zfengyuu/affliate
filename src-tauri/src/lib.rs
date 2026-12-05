@@ -155,26 +155,7 @@ pub fn run() {
                         "0"
                     }),
                 ));
-                let zalo_kill_switch_engaged = tauri::async_runtime::block_on(async {
-                    let stored: Result<Option<String>, _> = sqlx::query_scalar(
-                        "SELECT json_value FROM app_settings WHERE key = 'is_paused'",
-                    )
-                    .fetch_optional(&database)
-                    .await;
-                    match stored {
-                        Ok(Some(value)) => serde_json::from_str::<bool>(&value).unwrap_or(true),
-                        Ok(None) => false,
-                        Err(_) => true,
-                    }
-                });
-                config.environment.push((
-                    std::ffi::OsString::from("BONBON_ZALO_KILL_SWITCH_ENGAGED"),
-                    std::ffi::OsString::from(if zalo_kill_switch_engaged {
-                        "1"
-                    } else {
-                        "0"
-                    }),
-                ));
+                config.zalo_pause_latch = Some(sender_control.pause_latch());
                 let manager = std::sync::Arc::new(
                     sidecar::SidecarManager::spawn(config).map_err(std::io::Error::other)?,
                 );
@@ -187,6 +168,7 @@ pub fn run() {
                     database.clone(),
                     sidecar_handle.clone(),
                     event_worker_running.clone(),
+                    sender_control.clone(),
                 );
                 let stop_event_worker = event_worker_running.clone();
                 app.handle()

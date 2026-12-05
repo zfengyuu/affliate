@@ -2,6 +2,7 @@ import type {
   AdapterEventHandler,
   ChannelAdapter,
   SendInput,
+  ZaloSourceGrant,
 } from "../adapters/types.ts";
 import {
   ConnectionLifecycleManager,
@@ -19,15 +20,50 @@ export interface RpcAdapterResolver {
   resolveLifecycleDriver?: (
     accountId: string,
     channel: string | undefined,
+    adapter: ChannelAdapter | undefined,
   ) => LifecycleDriver | undefined;
-  getEphemeralQr?: (input: {
-    account_id: string;
-    command_id: string;
-  }) => Promise<unknown>;
+  getEphemeralQr?: (
+    input: { account_id: string; command_id: string },
+    adapter: ChannelAdapter | undefined,
+  ) => Promise<unknown>;
+  zaloInitiallyPaused?: boolean;
   processContent?: (input: unknown) => Promise<unknown>;
   convertAffiliate?: (input: unknown) => Promise<unknown> | unknown;
   onChannelEvent?: AdapterEventHandler;
   lifecycleOptions?: { maxAttempts?: number; retryDelayMs?: number };
+}
+
+const ZALO_PERSONAL = "ZALO_PERSONAL";
+
+type ZaloAdapter = ChannelAdapter & {
+  engageKillSwitch?: () => void;
+  releaseKillSwitch?: () => void;
+  setExpectedUserId?: (userId: string) => void;
+  setAuthorizedSourceGroups?: (grants: readonly ZaloSourceGrant[]) => void;
+};
+
+function sourceGrants(payload: Record<string, unknown>): ZaloSourceGrant[] {
+  const grants = payload.source_grants;
+  if (!Array.isArray(grants) || grants.length > 5000) {
+    throw new Error("INVALID_SOURCE_GROUPS");
+  }
+  return grants.map((grant: unknown) => {
+    if (!grant || typeof grant !== "object")
+      throw new Error("INVALID_SOURCE_GROUPS");
+    const { group_id, expires_at } = grant as Partial<ZaloSourceGrant>;
+    if (
+      typeof group_id !== "string" ||
+      group_id.length === 0 ||
+      group_id.length > 512 ||
+      group_id.trim() !== group_id ||
+      typeof expires_at !== "string" ||
+      expires_at.length > 64 ||
+      !Number.isFinite(Date.parse(expires_at))
+    ) {
+      throw new Error("INVALID_SOURCE_GROUPS");
+    }
+    return { group_id, expires_at };
+  });
 }
 
 function requiredString(
@@ -60,6 +96,10 @@ export function createRpcDispatcher(
   resolver: RpcAdapterResolver,
 ): (request: RpcRequest) => Promise<unknown> {
   const adapters = new Map<string, ChannelAdapter>();
+  const zaloAdapters = new Map<string, ZaloAdapter>();
+  let zaloPaused = resolver.zaloInitiallyPaused === true;
+  let stopZalo = Promise.resolve();
+  let pauseGeneration = 0;
   const resolveAdapter = (
     accountId: string,
     channel: string | undefined,
@@ -69,12 +109,25 @@ export function createRpcDispatcher(
     const existing = adapters.get(key);
     if (existing) return existing;
     const resolved = resolver.resolve(accountId, channel);
-    if (resolved) adapters.set(key, resolved);
+    if (resolved) {
+      adapters.set(key, resolved);
+      if (channel === ZALO_PERSONAL) {
+        const zalo = resolved as ZaloAdapter;
+        zaloAdapters.set(accountId, zalo);
+        if (zaloPaused) zalo.engageKillSwitch?.();
+      }
+    }
     return resolved;
   };
-  const resolveDriver =
-    resolver.resolveLifecycleDriver ??
-    createAdapterLifecycleDriver(resolveAdapter);
+  const defaultDriver = createAdapterLifecycleDriver(resolveAdapter);
+  const resolveDriver = (accountId: string, channel: string | undefined) =>
+    resolver.resolveLifecycleDriver
+      ? resolver.resolveLifecycleDriver(
+          accountId,
+          channel,
+          resolveAdapter(accountId, channel),
+        )
+      : defaultDriver(accountId, channel);
   const lifecycle = new ConnectionLifecycleManager({
     resolveDriver,
     onEvent: resolver.onChannelEvent,
@@ -93,33 +146,81 @@ export function createRpcDispatcher(
       return resolver.convertAffiliate(request.payload);
     }
 
+    if (request.op === "ZALO_KILL_SWITCH") {
+      if (request.accountId !== undefined || request.channel !== undefined) {
+        throw new Error("INVALID_ACCOUNT_SCOPE");
+      }
+      const engaged = request.payload.engaged;
+      if (typeof engaged !== "boolean")
+        throw new Error("INVALID_PAYLOAD:engaged");
+
+      const generation = ++pauseGeneration;
+      if (engaged) {
+        // Latch and invalidate pending logins synchronously, before waiting for teardown.
+        zaloPaused = true;
+        stopZalo = Promise.all(
+          [...zaloAdapters].map(async ([accountId, adapter]) => {
+            try {
+              adapter.engageKillSwitch?.();
+            } finally {
+              await lifecycle.disconnect(accountId, ZALO_PERSONAL, request.id);
+            }
+          }),
+        ).then(() => undefined);
+        await stopZalo;
+      } else {
+        await stopZalo;
+        if (generation !== pauseGeneration)
+          throw new Error("KILL_SWITCH_CHANGED");
+        for (const adapter of zaloAdapters.values())
+          adapter.releaseKillSwitch?.();
+        zaloPaused = false;
+      }
+      return { status: "DISCONNECTED", engaged: zaloPaused };
+    }
+
     const accountId = requiredAccount(request);
-    if (request.op === "CONNECT") {
-      return lifecycle.connect(accountId, requiredChannel(request), request.id);
+    const isZalo = request.channel === ZALO_PERSONAL;
+    if (isZalo && zaloPaused) {
+      if (request.op === "GET_CONNECTION_STATE") {
+        await stopZalo;
+        return lifecycle.getConnectionState(accountId, ZALO_PERSONAL);
+      }
+      if (
+        !["DISCONNECT", "HEALTH", "ZALO_SOURCE_GRANTS"].includes(request.op)
+      ) {
+        throw new Error("KILL_SWITCH_ACTIVE");
+      }
+    }
+    if (request.op === "ZALO_SOURCE_GRANTS") {
+      if (!isZalo) throw new Error("INVALID_CHANNEL");
+      const grants = sourceGrants(request.payload);
+      zaloAdapters.get(accountId)?.setAuthorizedSourceGroups?.(grants);
+      return { updated: true };
+    }
+    if (request.op === "CONNECT" || request.op === "RECONNECT") {
+      const channel = requiredChannel(request);
+      if (isZalo) {
+        const adapter = resolveAdapter(accountId, channel) as
+          ZaloAdapter | undefined;
+        if (adapter?.setExpectedUserId) {
+          adapter.setExpectedUserId(
+            requiredString(request.payload, "expected_user_id"),
+          );
+        }
+      }
+      return request.op === "CONNECT"
+        ? lifecycle.connect(accountId, channel, request.id)
+        : lifecycle.reconnect(accountId, channel, request.id);
     }
     if (request.op === "START_LISTENING") {
-      const adapter = resolveAdapter(accountId, requiredChannel(request));
-      const configurable = adapter as
-        | (ChannelAdapter & {
-            setAuthorizedSourceGroups?: (groupIds: readonly string[]) => void;
-          })
-        | undefined;
-      if (configurable?.setAuthorizedSourceGroups) {
-        const sourceGroupIds = request.payload.source_group_ids;
-        if (
-          !Array.isArray(sourceGroupIds) ||
-          sourceGroupIds.length > 5_000 ||
-          !sourceGroupIds.every(
-            (groupId) =>
-              typeof groupId === "string" &&
-              groupId.length > 0 &&
-              groupId.length <= 512 &&
-              groupId.trim() === groupId,
-          )
-        ) {
-          throw new Error("INVALID_SOURCE_GROUPS");
+      const channel = requiredChannel(request);
+      if (isZalo) {
+        const adapter = resolveAdapter(accountId, channel) as
+          ZaloAdapter | undefined;
+        if (adapter?.setAuthorizedSourceGroups) {
+          adapter.setAuthorizedSourceGroups(sourceGrants(request.payload));
         }
-        configurable.setAuthorizedSourceGroups(sourceGroupIds);
       }
       return lifecycle.startListening(
         accountId,
@@ -129,13 +230,6 @@ export function createRpcDispatcher(
     }
     if (request.op === "GET_CONNECTION_STATE") {
       return lifecycle.getConnectionState(accountId, requiredChannel(request));
-    }
-    if (request.op === "RECONNECT") {
-      return lifecycle.reconnect(
-        accountId,
-        requiredChannel(request),
-        request.id,
-      );
     }
     if (request.op === "DISCONNECT") {
       return lifecycle.disconnect(
@@ -147,34 +241,10 @@ export function createRpcDispatcher(
     if (request.op === "GET_EPHEMERAL_QR") {
       if (!resolver.getEphemeralQr)
         throw new Error("UNSUPPORTED_OPERATION:GET_EPHEMERAL_QR");
-      return resolver.getEphemeralQr({
-        account_id: accountId,
-        command_id: request.id,
-      });
-    }
-    if (request.op === "ZALO_KILL_SWITCH") {
-      if (requiredChannel(request) !== "ZALO_PERSONAL") {
-        throw new Error("INVALID_CHANNEL");
-      }
-      const engaged = request.payload.engaged;
-      if (typeof engaged !== "boolean") {
-        throw new Error("INVALID_PAYLOAD:engaged");
-      }
-      const adapter = resolveAdapter(accountId, "ZALO_PERSONAL") as
-        | (ChannelAdapter & {
-            engageKillSwitch?: () => void;
-            releaseKillSwitch?: () => void;
-          })
-        | undefined;
-      if (engaged) {
-        // Stop the lifecycle first so its published state cannot remain LISTENING.
-        await lifecycle.disconnect(accountId, "ZALO_PERSONAL", request.id);
-        adapter?.engageKillSwitch?.();
-      } else {
-        // Releasing the latch does not reconnect or restart a listener.
-        adapter?.releaseKillSwitch?.();
-      }
-      return { status: "DISCONNECTED", engaged };
+      return resolver.getEphemeralQr(
+        { account_id: accountId, command_id: request.id },
+        resolveAdapter(accountId, requiredChannel(request)),
+      );
     }
     if (request.op === "PROCESS_CONTENT") {
       requiredChannel(request);
