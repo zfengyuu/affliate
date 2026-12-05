@@ -10,9 +10,9 @@ Packaging checks currently recorded for P07-T06:
 
 - macOS ARM64 and x86_64 `.app` and `.dmg` artifacts were built and both disk images verified. The ARM64 sidecar passed an isolated-`PATH` smoke check; x86_64 execution was not tested because Rosetta was unavailable.
 - An isolated copy of the app from the verified ARM64 DMG, assigned a test bundle ID and ad-hoc re-signed, rendered its UI and launched its bundled sidecar. A setting changed from `deals_days` 30 to 37 survived quit/relaunch, and removing only that copied `.app` left its isolated database intact. This result applies only to the modified test copy.
-- The original app executable inside the DMG reports a linker-generated ad-hoc signature, but `codesign --verify` failed because required sealed resources are missing. The bundled sidecar's ad-hoc signature verified. The DMG itself is unsigned and has no stapled ticket; no Developer ID signature or notarization was observed.
+- Read-only inspection of the original DMGs confirmed the expected app and sidecar architectures. Strict signature verification failed for the ARM64 app because sealed resources were missing. The Intel app and both DMGs were unsigned, and both sidecar signatures verified.
 - The Windows `.exe` sidecar resolver has host unit-test coverage. The `x86_64-pc-windows-gnu` library check (`cargo check --lib`) passed with Tauri external binaries disabled. The Windows MSVC release build, installer creation, and Windows runtime behavior remain **unverified**.
-- The Tauri packaging command uses `--no-sign`. Windows artifacts are unsigned. No artifacts have been distributed.
+- The Tauri packaging command uses `--no-sign`. Signing status of the Windows release artifacts remains unverified. No artifacts have been distributed.
 
 Do not use these artifacts for real account connections or production sending. See the [user guide](docs/USER_GUIDE.md) and [troubleshooting guide](docs/TROUBLESHOOTING.md) for safe local use and error recovery.
 
