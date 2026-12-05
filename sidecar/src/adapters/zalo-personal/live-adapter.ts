@@ -42,6 +42,7 @@ const CHANNEL = "ZALO_PERSONAL" as const;
 const QR_LIFETIME_MS = 100_000;
 const MAX_GROUP_ID_CHARS = 512;
 const MAX_IDEMPOTENCY_KEY_CHARS = 128;
+const MAX_DISPATCH_WINDOW_MS = 1_000;
 const MAX_INBOUND_TEXT_BYTES = 32 * 1024;
 
 const ERROR_MESSAGES = {
@@ -54,6 +55,8 @@ const ERROR_MESSAGES = {
   NOT_CONNECTED: "The Zalo account is not connected.",
   LISTENER_ALREADY_RUNNING: "Stop the current listener before replacing it.",
   INVALID_MESSAGE: "The outbound message is invalid.",
+  ZALO_SEND_NOT_AUTHORIZED:
+    "The Zalo dispatch authorization is missing, expired, or belongs to another identity.",
   SEND_OUTCOME_UNKNOWN:
     "The provider outcome is unknown; do not retry automatically.",
 } as const;
@@ -504,6 +507,18 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
       return failure("send", input, "INVALID_MESSAGE");
     }
 
+    const authorization = input.zalo_authorization;
+    const now = Date.now();
+    if (
+      !authorization ||
+      authorization.expected_user_id !== this.#expectedUserId ||
+      !Number.isSafeInteger(authorization.not_after_ms) ||
+      authorization.not_after_ms <= now ||
+      authorization.not_after_ms > now + MAX_DISPATCH_WINDOW_MS
+    ) {
+      return failure("send", input, "ZALO_SEND_NOT_AUTHORIZED");
+    }
+
     const previous = this.#sentByKey.get(input.idempotency_key);
     if (previous) {
       if (previous.groupId !== input.group_id)
@@ -518,6 +533,9 @@ export class ZaloPersonalAdapter implements ChannelAdapter {
       return success("send", input, previous.result);
     }
 
+    if (Date.now() >= authorization.not_after_ms) {
+      return failure("send", input, "ZALO_SEND_NOT_AUTHORIZED");
+    }
     try {
       const result = await this.#api!.sendMessage(
         input.text,

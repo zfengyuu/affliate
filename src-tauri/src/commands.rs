@@ -33,7 +33,7 @@ use crate::{
     },
     queue::{self, ManualResolution, QueueError},
     security::SecretService,
-    sidecar::{SidecarHandle, SidecarState},
+    sidecar::{SidecarHandle, SidecarState, ZaloSourceRevision},
 };
 
 const MAX_TEXT: usize = 4_000;
@@ -1148,7 +1148,7 @@ async fn lifecycle_request(
     account_id: &str,
     channel: &str,
 ) -> IpcResult<ConnectionSnapshot> {
-    lifecycle_request_with_payload(sidecar, operation, account_id, channel, json!({})).await
+    lifecycle_request_with_payload(sidecar, operation, account_id, channel, json!({}), None).await
 }
 
 async fn lifecycle_request_with_payload(
@@ -1157,18 +1157,17 @@ async fn lifecycle_request_with_payload(
     account_id: &str,
     channel: &str,
     payload: Value,
+    source_revision: Option<ZaloSourceRevision>,
 ) -> IpcResult<ConnectionSnapshot> {
     let handle: SidecarHandle = sidecar.0.clone();
     let account_id = account_id.to_owned();
     let channel = channel.to_owned();
     let response = tauri::async_runtime::spawn_blocking(move || {
-        handle.request(
-            operation,
-            Some(&account_id),
-            Some(&channel),
-            payload,
-            None,
-        )
+        if let Some(revision) = source_revision {
+            handle.request_with_zalo_source_revision(operation, &account_id, payload, revision)
+        } else {
+            handle.request(operation, Some(&account_id), Some(&channel), payload, None)
+        }
     })
     .await
     .map_err(|_| AppError::unavailable("Tiến trình kết nối không phản hồi. Hãy thử lại."))?
@@ -1222,9 +1221,15 @@ pub async fn start_login(
     validate_login_request(&request)?;
     let account = load_connection_account(&db, &request).await?;
     let payload = zalo_connection_payload(&account, &sender)?;
-    let snapshot =
-        lifecycle_request_with_payload(&sidecar, "CONNECT", &account.id, &request.channel, payload)
-            .await?;
+    let snapshot = lifecycle_request_with_payload(
+        &sidecar,
+        "CONNECT",
+        &account.id,
+        &request.channel,
+        payload,
+        None,
+    )
+    .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;
     Ok(snapshot)
 }
@@ -1253,18 +1258,22 @@ async fn zalo_source_grants(db: &SqlitePool, account_id: &str) -> IpcResult<Valu
 }
 
 async fn refresh_zalo_source_grants(db: &SqlitePool, sidecar: &SidecarState, account_id: &str) {
+    let handle = sidecar.0.clone();
+    // Reserve the revision before the database snapshot so a delayed START cannot
+    // publish stale consent after this update.
+    let Ok(revision) = handle.next_zalo_source_revision() else {
+        return;
+    };
     let payload = zalo_source_grants(db, account_id)
         .await
         .unwrap_or_else(|_| json!({ "source_grants": [] }));
-    let handle = sidecar.0.clone();
     let account_id = account_id.to_owned();
     let _ = tauri::async_runtime::spawn_blocking(move || {
-        let result = handle.request(
+        let result = handle.request_with_zalo_source_revision(
             "ZALO_SOURCE_GRANTS",
-            Some(&account_id),
-            Some("ZALO_PERSONAL"),
+            &account_id,
             payload,
-            None,
+            revision,
         );
         if !result.is_ok_and(|response| response.ok) {
             // Persisted revocations still take effect at the Rust event worker.
@@ -1289,11 +1298,14 @@ pub async fn start_listening(
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
     let account = load_connection_account(&db, &request).await?;
-    let payload = if account.channel == ChannelType::ZaloPersonal {
+    let (payload, source_revision) = if account.channel == ChannelType::ZaloPersonal {
         zalo_connection_payload(&account, &sender)?;
-        zalo_source_grants(&db, &account.id).await?
+        let revision = sidecar.0.next_zalo_source_revision().map_err(|_| {
+            AppError::unavailable("Không thể đồng bộ quyền nhóm nguồn với tiến trình kết nối.")
+        })?;
+        (zalo_source_grants(&db, &account.id).await?, Some(revision))
     } else {
-        json!({})
+        (json!({}), None)
     };
     let snapshot = lifecycle_request_with_payload(
         &sidecar,
@@ -1301,6 +1313,7 @@ pub async fn start_listening(
         &request.account_id,
         &request.channel,
         payload,
+        source_revision,
     )
     .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;
@@ -1323,6 +1336,7 @@ pub async fn reconnect_account(
         &account.id,
         &request.channel,
         payload,
+        None,
     )
     .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;

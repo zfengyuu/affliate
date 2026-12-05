@@ -27,6 +27,7 @@ use crate::sidecar::{SidecarError, SidecarHandle};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+const ZALO_DISPATCH_WINDOW_MS: i64 = 1_000;
 const LEASE_TTL_MS: i64 = 60_000;
 const MAX_CANDIDATES: i64 = 64;
 const MIN_PACING_SECONDS: u64 = 10;
@@ -185,14 +186,25 @@ pub enum ProviderOutcome {
     },
     /// The provider explicitly confirmed that it did not deliver the message (HTTP 429).
     RateLimitedNotDelivered,
+    /// The sidecar rejected the dispatch authorization before calling the SDK.
+    NotDispatched,
     /// The account returned a warning, with no reliable delivery disposition.
     AccountWarning,
     /// Timeout, reconnect, or any response that cannot prove delivery or non-delivery.
     Ambiguous,
 }
 
+pub struct ZaloDispatchAuthorization {
+    expected_user_id: String,
+    not_after_ms: i64,
+}
+
 pub trait ProviderSender: Send + Sync + 'static {
-    fn send(&self, job: &QueueJob) -> ProviderOutcome;
+    fn send(
+        &self,
+        job: &QueueJob,
+        zalo_authorization: Option<&ZaloDispatchAuthorization>,
+    ) -> ProviderOutcome;
     fn pause_connectors(&self) {}
 }
 
@@ -212,17 +224,34 @@ impl ProviderSender for SidecarProviderSender {
         let _ = self.sidecar.set_zalo_paused(true);
     }
 
-    fn send(&self, job: &QueueJob) -> ProviderOutcome {
+    fn send(
+        &self,
+        job: &QueueJob,
+        zalo_authorization: Option<&ZaloDispatchAuthorization>,
+    ) -> ProviderOutcome {
+        let mut payload = json!({
+            "group_id": job.destination_group_id,
+            "thread_id": job.destination_group_id,
+            "text": job.payload_text,
+            "idempotency_key": job.id,
+        });
+        if job.destination_channel == "ZALO_PERSONAL" {
+            let Some(authorization) = zalo_authorization else {
+                return ProviderOutcome::NotDispatched;
+            };
+            if current_time_ms() >= authorization.not_after_ms {
+                return ProviderOutcome::NotDispatched;
+            }
+            payload["zalo_authorization"] = json!({
+                "expected_user_id": authorization.expected_user_id,
+                "not_after_ms": authorization.not_after_ms,
+            });
+        }
         let response = self.sidecar.request(
             "SEND_MESSAGE",
             Some(&job.destination_account_id),
             Some(&job.destination_channel),
-            json!({
-                "group_id": job.destination_group_id,
-                "thread_id": job.destination_group_id,
-                "text": job.payload_text,
-                "idempotency_key": job.id,
-            }),
+            payload,
             Some(SEND_TIMEOUT),
         );
         match response {
@@ -237,6 +266,7 @@ impl ProviderSender for SidecarProviderSender {
                         .and_then(Value::as_str)
                         .unwrap_or_default();
                     return match code {
+                        "ZALO_SEND_NOT_AUTHORIZED" => ProviderOutcome::NotDispatched,
                         "ACCOUNT_WARNING" | "ACCOUNT_RESTRICTED" | "AUTH_EXPIRED" => {
                             ProviderOutcome::AccountWarning
                         }
@@ -500,6 +530,17 @@ pub async fn process_next(
                 .await?;
                 return Ok(SendStep::Sent { job_id });
             }
+            ProviderOutcome::NotDispatched => {
+                mark_confirmed_failure(
+                    pool,
+                    &lease.job.id,
+                    &lease.token,
+                    "ZALO_SEND_NOT_AUTHORIZED",
+                    now_ms,
+                )
+                .await?;
+                return Ok(SendStep::Failed { job_id });
+            }
             ProviderOutcome::RateLimitedNotDelivered => {
                 mark_confirmed_failure(
                     pool,
@@ -547,30 +588,90 @@ async fn dispatch_leased_job(
     provider: Arc<dyn ProviderSender>,
     job: &QueueJob,
 ) -> Result<DispatchOutcome, sqlx::Error> {
-    let pool = pool.clone();
     let control = control.clone();
     let job = job.clone();
-    let runtime = tokio::runtime::Handle::current();
-    tokio::task::spawn_blocking(move || {
-        // Perform the fresh lookup inside the worker that calls the provider, after any
-        // spawn-blocking queue delay. A successful check admits this single in-flight send.
-        if job.destination_channel == "ZALO_PERSONAL"
-            && !runtime.block_on(zalo_destination_granted(&pool, &job))?
-        {
-            return Ok(DispatchOutcome::PermissionDenied);
-        }
+    if job.destination_channel == "ZALO_PERSONAL" {
+        // Keep ownership of admission and its write lock even if the caller is cancelled.
+        return tokio::spawn(dispatch_zalo_job(pool.clone(), control, provider, job))
+            .await
+            .unwrap_or(Ok(DispatchOutcome::Provider(ProviderOutcome::Ambiguous)));
+    }
+    Ok(tokio::task::spawn_blocking(move || {
         if !control.can_send() {
-            return Ok(DispatchOutcome::Paused);
+            return DispatchOutcome::Paused;
         }
-        Ok(DispatchOutcome::Provider(provider.send(&job)))
+        DispatchOutcome::Provider(provider.send(&job, None))
     })
     .await
-    .unwrap_or(Ok(DispatchOutcome::Provider(ProviderOutcome::Ambiguous)))
+    .unwrap_or(DispatchOutcome::Provider(ProviderOutcome::Ambiguous)))
 }
 
-async fn zalo_destination_granted(pool: &SqlitePool, job: &QueueJob) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM accounts AS a
+async fn dispatch_zalo_job(
+    pool: SqlitePool,
+    control: SenderControl,
+    provider: Arc<dyn ProviderSender>,
+    job: QueueJob,
+) -> Result<DispatchOutcome, sqlx::Error> {
+    if !control.can_send() {
+        return Ok(DispatchOutcome::Paused);
+    }
+    // Serialize the final grant check and provider admission with SQLite writes,
+    // including revocation from a different connection or process.
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let Some(authorization) = read_zalo_destination_authorization(&mut transaction, &job).await?
+    else {
+        return Ok(DispatchOutcome::PermissionDenied);
+    };
+    let not_after_ms = authorization.not_after_ms;
+    let mut dispatch = tokio::task::spawn_blocking(move || {
+        if !control.can_send() {
+            return DispatchOutcome::Paused;
+        }
+        if current_time_ms() >= authorization.not_after_ms {
+            return DispatchOutcome::Provider(ProviderOutcome::NotDispatched);
+        }
+        DispatchOutcome::Provider(provider.send(&job, Some(&authorization)))
+    });
+
+    let expired = wait_for_zalo_admission_expiry(not_after_ms);
+    tokio::pin!(expired);
+    let outcome = tokio::select! {
+        result = &mut dispatch => {
+            let outcome = result.unwrap_or(DispatchOutcome::Provider(ProviderOutcome::Ambiguous));
+            if matches!(outcome, DispatchOutcome::Provider(ProviderOutcome::Ambiguous)) {
+                // A lost reply may leave a frame queued in the child.
+                expired.await;
+            }
+            outcome
+        }
+        () = &mut expired => {
+            // Late frames can no longer start an SDK call. Release the writer before
+            // waiting for the result of any send admitted inside the window.
+            drop(transaction);
+            return Ok(dispatch.await.unwrap_or(DispatchOutcome::Provider(ProviderOutcome::Ambiguous)));
+        }
+    };
+    drop(transaction);
+    Ok(outcome)
+}
+
+async fn wait_for_zalo_admission_expiry(not_after_ms: i64) {
+    loop {
+        let remaining_ms = not_after_ms.saturating_sub(current_time_ms());
+        if remaining_ms <= 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(remaining_ms as u64)).await;
+    }
+}
+
+async fn read_zalo_destination_authorization(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    job: &QueueJob,
+) -> Result<Option<ZaloDispatchAuthorization>, sqlx::Error> {
+    let grant: Option<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT a.external_account_id, gp.role, gp.authorized_at, gp.expires_at
+         FROM accounts AS a
          JOIN group_permissions AS gp ON gp.account_id = a.id AND gp.channel = a.channel
          JOIN routes AS route ON route.id = ? AND route.enabled = 1
            AND route.destination_channel = a.channel AND route.destination_group_id = gp.group_id
@@ -578,20 +679,54 @@ async fn zalo_destination_granted(pool: &SqlitePool, job: &QueueJob) -> Result<b
            AND a.is_test_account = 1 AND length(a.external_account_id) BETWEEN 1 AND 64
            AND a.external_account_id NOT GLOB '*[^0-9]*'
            AND gp.group_id = ? AND gp.role IN ('DESTINATION', 'BIDIRECTIONAL') AND gp.enabled = 1
-           AND julianday(gp.authorized_at) <= julianday('now') AND length(trim(gp.notes)) > 0
-           AND (gp.role = 'DESTINATION' OR julianday(gp.expires_at) > julianday('now'))
-           AND julianday(gp.authorized_at) <= (
-               SELECT MAX(julianday(event.created_at)) FROM activity_events AS event
-               WHERE event.job_id = ? AND event.event_type = 'JOB_STATUS_TRANSITION'
-                 AND event.cause = 'review_approved'
-           ))",
+           AND gp.authorized_at IS NOT NULL AND length(trim(gp.notes)) > 0",
     )
     .bind(&job.route_id)
     .bind(&job.destination_account_id)
     .bind(&job.destination_group_id)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some((expected_user_id, role, granted_at, expires_at)) = grant else {
+        return Ok(None);
+    };
+    let Ok(granted_at) = OffsetDateTime::parse(&granted_at, &Rfc3339) else {
+        return Ok(None);
+    };
+    let approvals: Vec<String> = sqlx::query_scalar(
+        "SELECT created_at FROM activity_events WHERE job_id = ?
+           AND event_type = 'JOB_STATUS_TRANSITION' AND cause = 'review_approved'",
+    )
     .bind(&job.id)
-    .fetch_one(pool)
-    .await
+    .fetch_all(&mut **transaction)
+    .await?;
+    let approved_at = approvals
+        .iter()
+        .filter_map(|at| OffsetDateTime::parse(at, &Rfc3339).ok())
+        .max();
+    let now = OffsetDateTime::now_utc();
+    if granted_at > now || approved_at.is_none_or(|at| granted_at > at) {
+        return Ok(None);
+    }
+
+    let mut not_after_ms = current_time_ms().saturating_add(ZALO_DISPATCH_WINDOW_MS);
+    if let Some(expires_at) = expires_at {
+        let Ok(expires_at) = OffsetDateTime::parse(&expires_at, &Rfc3339) else {
+            return Ok(None);
+        };
+        if expires_at <= now {
+            return Ok(None);
+        }
+        let expires_ms = expires_at.unix_timestamp_nanos().div_euclid(1_000_000);
+        if let Ok(expires_ms) = i64::try_from(expires_ms) {
+            not_after_ms = not_after_ms.min(expires_ms);
+        }
+    } else if role == "BIDIRECTIONAL" {
+        return Ok(None);
+    }
+    Ok(Some(ZaloDispatchAuthorization {
+        expected_user_id,
+        not_after_ms,
+    }))
 }
 
 async fn pause_on_warning(
@@ -1117,7 +1252,11 @@ mod tests {
     }
 
     impl ProviderSender for FakeSender {
-        fn send(&self, _job: &super::QueueJob) -> ProviderOutcome {
+        fn send(
+            &self,
+            _job: &super::QueueJob,
+            _authorization: Option<&super::ZaloDispatchAuthorization>,
+        ) -> ProviderOutcome {
             self.calls.fetch_add(1, Ordering::AcqRel);
             std::thread::sleep(self.delay);
             self.outcomes
@@ -1137,13 +1276,55 @@ mod tests {
             .expect("explicitly enable mock sender gate");
     }
 
+    async fn seed_zalo_job_and_grant(
+        pool: &SqlitePool,
+        id: &str,
+        created_at_ms: i64,
+        options: (&str, &str, bool, &str),
+    ) {
+        let (external_user, role, enabled, authorized_at) = options;
+        let account_id = format!("account-{id}");
+        let route_id = format!("route-{id}");
+        seed_destination(pool, &account_id, id, &route_id, 10).await;
+        seed_job(pool, id, &account_id, id, &route_id, created_at_ms).await;
+        sqlx::query("UPDATE accounts SET channel='ZALO_PERSONAL',external_account_id=? WHERE id=?")
+            .bind(external_user)
+            .bind(&account_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE routes SET destination_channel='ZALO_PERSONAL' WHERE id=?")
+            .bind(&route_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE jobs SET destination_channel='ZALO_PERSONAL' WHERE id=?")
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO group_permissions
+             (id,channel,account_id,group_id,group_name,role,enabled,authorized_at,notes)
+             VALUES(?,'ZALO_PERSONAL',?,?, 'Fixture group', ?, ?, ?, 'fixture approval')",
+        )
+        .bind(format!("grant-{id}"))
+        .bind(&account_id)
+        .bind(id)
+        .bind(role)
+        .bind(i64::from(enabled))
+        .bind(authorized_at)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
     #[tokio::test]
     async fn zalo_worker_checks_current_destination_and_the_grant_at_approval() {
         let database = TestDatabase::new().await;
         let pool = &database.pool;
         let now = super::current_time_ms();
         let grant_time = super::format_timestamp(now - 30_000).unwrap();
-        let regrant_time = super::format_timestamp(now - 1_000).unwrap();
         for (offset, id) in [
             "revoked",
             "regranted",
@@ -1154,51 +1335,36 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            let account_id = format!("account-{id}");
-            let route_id = format!("route-{id}");
-            seed_destination(pool, &account_id, id, &route_id, 10).await;
-            seed_job(
+            let created_at_ms = now - 20_000 + offset as i64 * 1_000;
+            let role = if id == "source-only" {
+                "SOURCE"
+            } else {
+                "DESTINATION"
+            };
+            let external_user = format!("100{offset}");
+            // The approval follows job creation by exactly one millisecond in seed_job.
+            // A new grant 200 microseconds after that approval must still invalidate it.
+            let exact_regrant = time::OffsetDateTime::from_unix_timestamp_nanos(
+                i128::from(created_at_ms + 1) * 1_000_000 + 200_000,
+            )
+            .unwrap()
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap();
+            let authorized_at = if id == "regranted" {
+                &exact_regrant
+            } else {
+                &grant_time
+            };
+            seed_zalo_job_and_grant(
                 pool,
                 id,
-                &account_id,
-                id,
-                &route_id,
-                now - 20_000 + offset as i64 * 1_000,
+                created_at_ms,
+                (&external_user, role, id != "revoked", authorized_at),
             )
             .await;
-            sqlx::query(
-                "UPDATE accounts SET channel='ZALO_PERSONAL',external_account_id=? WHERE id=?",
-            )
-            .bind(format!("100{offset}"))
-            .bind(&account_id)
-            .execute(pool)
-            .await
-            .unwrap();
-            sqlx::query("UPDATE routes SET destination_channel='ZALO_PERSONAL' WHERE id=?")
-                .bind(&route_id)
-                .execute(pool)
-                .await
-                .unwrap();
-            sqlx::query("UPDATE jobs SET destination_channel='ZALO_PERSONAL' WHERE id=?")
-                .bind(id)
-                .execute(pool)
-                .await
-                .unwrap();
-            sqlx::query(
-                "INSERT INTO group_permissions
-                 (id,channel,account_id,group_id,group_name,role,enabled,authorized_at,notes)
-                 VALUES(?,'ZALO_PERSONAL',?,?, 'Fixture group', ?, ?, ?, 'fixture approval')",
-            )
-            .bind(format!("grant-{id}"))
-            .bind(if id == "other-account" { "account-revoked" } else { &account_id })
-            .bind(id)
-            .bind(if id == "source-only" { "SOURCE" } else { "DESTINATION" })
-            .bind(i64::from(id != "revoked"))
-            .bind(if id == "regranted" { &regrant_time } else { &grant_time })
-            .execute(pool)
-            .await
-            .unwrap();
         }
+        sqlx::query("UPDATE group_permissions SET account_id='account-revoked' WHERE id='grant-other-account'")
+            .execute(pool).await.unwrap();
 
         let control = SenderControl::fail_closed();
         enable_sender(pool, &control).await;
@@ -1229,6 +1395,98 @@ mod tests {
             },
         );
         assert_eq!(provider.calls(), 1);
+    }
+
+    struct BlockingZaloSender {
+        admitted: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+        complete: Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl ProviderSender for BlockingZaloSender {
+        fn send(
+            &self,
+            _job: &super::QueueJob,
+            authorization: Option<&super::ZaloDispatchAuthorization>,
+        ) -> ProviderOutcome {
+            let authorization = authorization.expect("Zalo admission is required");
+            assert_eq!(authorization.expected_user_id, "123");
+            self.admitted
+                .lock()
+                .unwrap()
+                .take()
+                .unwrap()
+                .send(())
+                .unwrap();
+            self.complete
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            ProviderOutcome::Acknowledged {
+                external_message_id: None,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn zalo_worker_serializes_committed_revocation_with_inflight_sender_admission() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let now = super::current_time_ms();
+        let granted_at = super::format_timestamp(now - 30_000).unwrap();
+        seed_zalo_job_and_grant(
+            pool,
+            "in-flight",
+            now - 20_000,
+            ("123", "DESTINATION", true, &granted_at),
+        )
+        .await;
+        let control = SenderControl::fail_closed();
+        enable_sender(pool, &control).await;
+        let mut revoker = pool.acquire().await.unwrap();
+        sqlx::query("PRAGMA busy_timeout = 0")
+            .execute(&mut *revoker)
+            .await
+            .unwrap();
+        let (admitted, wait_for_admission) = tokio::sync::oneshot::channel();
+        let (allow_completion, complete) = std::sync::mpsc::channel();
+        let provider = Arc::new(BlockingZaloSender {
+            admitted: Mutex::new(Some(admitted)),
+            complete: Mutex::new(complete),
+        });
+        let worker = tokio::spawn({
+            let pool = pool.clone();
+            let control = control.clone();
+            async move { process_next(&pool, &control, provider, now).await }
+        });
+        tokio::time::timeout(Duration::from_secs(5), wait_for_admission)
+            .await
+            .unwrap()
+            .unwrap();
+        let revoke = "UPDATE group_permissions SET enabled=0 WHERE id='grant-in-flight'";
+        assert!(sqlx::query(revoke).execute(&mut *revoker).await.is_err());
+        // After the admission window expires, the revocation can commit even
+        // though the SDK's already-admitted response has not returned.
+        sqlx::query("PRAGMA busy_timeout = 2500")
+            .execute(&mut *revoker)
+            .await
+            .unwrap();
+        assert_eq!(
+            sqlx::query(revoke)
+                .execute(&mut *revoker)
+                .await
+                .unwrap()
+                .rows_affected(),
+            1
+        );
+        assert!(!worker.is_finished());
+        allow_completion.send(()).unwrap();
+        assert_eq!(
+            worker.await.unwrap().unwrap(),
+            SendStep::Sent {
+                job_id: "in-flight".to_owned()
+            },
+        );
     }
 
     #[tokio::test]

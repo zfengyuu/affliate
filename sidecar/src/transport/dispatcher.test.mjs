@@ -184,13 +184,17 @@ test("Zalo kill switch disconnects lifecycle state and release does not reconnec
   await dispatcher(zaloRequest("CONNECT", "zalo-connect"));
   await dispatcher(
     zaloRequest("START_LISTENING", "zalo-listen", {
+      source_revision: 1,
       source_grants: [
         { group_id: "consented-group", expires_at: "2030-01-01T00:00:00Z" },
       ],
     }),
   );
   await dispatcher(
-    zaloRequest("ZALO_SOURCE_GRANTS", "revoked", { source_grants: [] }),
+    zaloRequest("ZALO_SOURCE_GRANTS", "revoked", {
+      source_revision: 2,
+      source_grants: [],
+    }),
   );
   const pendingStop = dispatcher(globalPause(true));
   await assert.rejects(
@@ -225,6 +229,59 @@ test("Zalo kill switch disconnects lifecycle state and release does not reconnec
   assert.deepEqual(calls.engaged, [true, false]);
   assert.equal(calls.connect, 1);
   assert.equal(calls.listen, 1);
+});
+
+test("an older START_LISTENING cannot restore revoked Zalo source grants", async () => {
+  const applied = [];
+  const listenerGroups = [];
+  let grants = [];
+  const adapter = {
+    setAuthorizedSourceGroups(groups) {
+      applied.push(groups);
+      grants = groups;
+    },
+  };
+  const dispatcher = createRpcDispatcher({
+    resolve: () => adapter,
+    resolveLifecycleDriver: () => ({
+      async connect() {
+        return { kind: "CONNECTED" };
+      },
+      async startListening() {
+        listenerGroups.push(grants.map(({ group_id }) => group_id));
+      },
+    }),
+  });
+  const request = (op, payload) => ({
+    ...envelope(op, "fixture-request", "fixture-zalo", payload),
+    channel: "ZALO_PERSONAL",
+  });
+  const stale = {
+    source_revision: 1,
+    source_grants: [
+      { group_id: "revoked", expires_at: "2030-01-01T00:00:00Z" },
+    ],
+  };
+  // The revocation arrives before the account has even resolved an adapter.
+  const revoked = await dispatcher(
+    request("ZALO_SOURCE_GRANTS", {
+      source_revision: 2,
+      source_grants: [],
+    }),
+  );
+  assert.equal(revoked.updated, true);
+  await dispatcher(request("CONNECT", {}));
+  await dispatcher(request("START_LISTENING", stale));
+  assert.deepEqual(listenerGroups, [[]]);
+  assert.deepEqual(applied, [[]]);
+
+  const replayed = await dispatcher(request("ZALO_SOURCE_GRANTS", stale));
+  assert.equal(replayed.updated, false);
+  assert.deepEqual(applied, [[]]);
+  await assert.rejects(
+    dispatcher(request("ZALO_SOURCE_GRANTS", { source_grants: [] })),
+    /INVALID_SOURCE_REVISION/,
+  );
 });
 
 test("a dispatcher starting paused rejects Zalo login without resolving an adapter", async () => {

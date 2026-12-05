@@ -388,7 +388,8 @@ test("only an offline resolver can provide the fixture adapter to the dispatcher
     id,
     accountId: account,
     channel: "ZALO_PERSONAL",
-    payload: {},
+    payload:
+      op === "START_LISTENING" ? { source_revision: 1, source_grants: [] } : {},
   });
   const unregistered = createRpcDispatcher({ resolve: () => undefined });
   await assert.rejects(

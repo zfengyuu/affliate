@@ -124,6 +124,13 @@ struct Shared {
     last_heartbeat: Mutex<Option<Instant>>,
     config: SidecarConfig,
     generation: AtomicU64,
+    zalo_source_revision: AtomicU64,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ZaloSourceRevision {
+    counter: u64,
+    generation: u64,
 }
 
 pub struct SidecarManager {
@@ -162,6 +169,7 @@ impl SidecarManager {
             last_heartbeat: Mutex::new(None),
             config,
             generation: AtomicU64::new(0),
+            zalo_source_revision: AtomicU64::new(0),
         });
 
         let runtime = launch_child(&shared)?;
@@ -255,6 +263,50 @@ impl SidecarHandle {
         ))
     }
 
+    pub(crate) fn next_zalo_source_revision(&self) -> Result<ZaloSourceRevision, SidecarError> {
+        let generation = self
+            .shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?
+            .as_ref()
+            .ok_or(SidecarError::Unavailable)?
+            .generation;
+        const MAX_JS_INTEGER: u64 = 9_007_199_254_740_991;
+        let previous = self
+            .shared
+            .zalo_source_revision
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                (current < MAX_JS_INTEGER).then(|| current + 1)
+            })
+            .map_err(|_| SidecarError::Unavailable)?;
+        Ok(ZaloSourceRevision {
+            counter: previous + 1,
+            generation,
+        })
+    }
+
+    pub(crate) fn request_with_zalo_source_revision(
+        &self,
+        operation: &str,
+        account_id: &str,
+        mut payload: Value,
+        revision: ZaloSourceRevision,
+    ) -> Result<RpcResponse, SidecarError> {
+        let object = payload.as_object_mut().ok_or_else(|| {
+            SidecarError::Response("Zalo source grant payload must be an object".to_owned())
+        })?;
+        object.insert("source_revision".to_owned(), revision.counter.into());
+        self.request_in_generation(
+            operation,
+            Some(account_id),
+            Some("ZALO_PERSONAL"),
+            payload,
+            None,
+            Some(revision.generation),
+        )
+    }
+
     pub fn request(
         &self,
         operation: &str,
@@ -262,6 +314,18 @@ impl SidecarHandle {
         channel: Option<&str>,
         payload: Value,
         timeout: Option<Duration>,
+    ) -> Result<RpcResponse, SidecarError> {
+        self.request_in_generation(operation, account_id, channel, payload, timeout, None)
+    }
+
+    fn request_in_generation(
+        &self,
+        operation: &str,
+        account_id: Option<&str>,
+        channel: Option<&str>,
+        payload: Value,
+        timeout: Option<Duration>,
+        generation: Option<u64>,
     ) -> Result<RpcResponse, SidecarError> {
         if self.shared.stopping.load(Ordering::Acquire) {
             return Err(SidecarError::Stopped);
@@ -273,6 +337,9 @@ impl SidecarHandle {
             .map_err(|_| SidecarError::Unavailable)?
             .clone()
             .ok_or(SidecarError::Unavailable)?;
+        if generation.is_some_and(|expected| expected != session.generation) {
+            return Err(SidecarError::Unavailable);
+        }
         let request = RpcRequest::new(operation, account_id, channel, payload);
         let frame = request
             .encode(session.max_frame_bytes)

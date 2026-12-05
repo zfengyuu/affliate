@@ -43,9 +43,13 @@ const abortSignal = () => new AbortController().signal;
 
 function localHarness() {
   const attempts = [];
-  const calls = { stopped: 0, starts: 0, lookup: 0 };
+  const calls = { stopped: 0, starts: 0, lookup: 0, sends: 0 };
   const handlers = new Set();
   const api = (userId) => ({
+    async sendMessage() {
+      calls.sends += 1;
+      return { message: { msgId: 1 } };
+    },
     getOwnId() {
       calls.lookup += 1;
       return userId;
@@ -221,5 +225,57 @@ test("listener drops a revoked grant immediately and checks the deadline on each
   t.mock.timers.tick(2001);
   emit(fixtureGroupMessage());
   assert.equal(events.length, 2);
+  await adapter.disconnect(request);
+});
+
+test("Zalo send checks the current admission deadline and identity before calling a fake SDK", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: 1_800_000_000_000,
+  });
+  const { adapter, api, attempts, calls } = localHarness();
+  adapter.setExpectedUserId(expectedUserId);
+  const login = await adapter.beginLogin(abortSignal());
+  const approval = login.waitForApproval(abortSignal());
+  attempts[0].resolve(api(expectedUserId));
+  await approval;
+  const send = {
+    ...request,
+    group_id: "fixture-group",
+    thread_id: "fixture-thread",
+    text: "Local fixture",
+    idempotency_key: "fixture-send",
+  };
+  async function reject(input) {
+    const ack = await adapter.send(input);
+    assert.equal(ack.ok, false);
+    assert.equal(ack.error.code, "ZALO_SEND_NOT_AUTHORIZED");
+  }
+  await reject(send);
+  const auth = {
+    expected_user_id: expectedUserId,
+    not_after_ms: Date.now() + 750,
+  };
+  await reject({
+    ...send,
+    zalo_authorization: { ...auth, expected_user_id: "99999" },
+  });
+  await reject({
+    ...send,
+    zalo_authorization: { ...auth, not_after_ms: Date.now() + 10_000 },
+  });
+  const queued = { ...send, zalo_authorization: auth };
+  t.mock.timers.tick(750);
+  await reject(queued);
+  assert.equal(calls.sends, 0);
+  const current = {
+    ...send,
+    zalo_authorization: { ...auth, not_after_ms: Date.now() + 250 },
+  };
+  assert.equal((await adapter.send(current)).ok, true);
+  assert.equal(calls.sends, 1);
+  t.mock.timers.tick(250);
+  await reject(current);
+  assert.equal(calls.sends, 1);
   await adapter.disconnect(request);
 });

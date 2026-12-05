@@ -34,6 +34,11 @@ export interface SendInput extends AdapterCommandInput {
   text: string;
   /** Stable across retries of this logical send. */
   idempotency_key: string;
+  /** Admission from the Rust worker while holding the current Zalo grant. */
+  zalo_authorization?: {
+    expected_user_id: string;
+    not_after_ms: number;
+  };
 }
 
 export interface ConnectionResult {

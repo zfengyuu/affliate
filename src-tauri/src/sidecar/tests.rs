@@ -259,6 +259,55 @@ fn crash_restarts_child_without_replaying_side_effect_request() {
 }
 
 #[test]
+fn zalo_source_snapshot_is_not_replayed_into_a_restarted_sidecar() {
+    let manager = fake_sidecar("normal", Duration::from_millis(10));
+    let handle = manager.handle();
+    let previous_generation = handle.shared.generation.load(Ordering::Acquire);
+    let stale = handle.next_zalo_source_revision().unwrap();
+    let sent = handle
+        .request_with_zalo_source_revision(
+            "ZALO_SOURCE_GRANTS",
+            "fixture-account",
+            json!({"source_grants": []}),
+            stale,
+        )
+        .unwrap();
+    assert!(sent.ok);
+    assert_eq!(sent.result.unwrap()["payload"]["source_revision"], 1);
+
+    let crashed = handle.request(
+        "SEND_MESSAGE",
+        Some("fixture-account"),
+        Some("MOCK"),
+        json!({"crash": true}),
+        None,
+    );
+    assert!(crashed.is_err());
+    wait_for_healthy_generation(&handle, previous_generation);
+    assert!(matches!(
+        handle.request_with_zalo_source_revision(
+            "START_LISTENING",
+            "fixture-account",
+            json!({"source_grants": []}),
+            stale,
+        ),
+        Err(SidecarError::Unavailable),
+    ));
+    let current = handle.next_zalo_source_revision().unwrap();
+    let sent = handle
+        .request_with_zalo_source_revision(
+            "ZALO_SOURCE_GRANTS",
+            "fixture-account",
+            json!({"source_grants": []}),
+            current,
+        )
+        .unwrap();
+    assert!(sent.ok);
+    assert_eq!(sent.result.unwrap()["payload"]["source_revision"], 2);
+    manager.stop().unwrap();
+}
+
+#[test]
 fn repeated_fake_sidecar_crashes_restart_once_without_replaying_requests() {
     let manager = stress_fake_sidecar(Duration::from_millis(10));
     let handle = manager.handle();

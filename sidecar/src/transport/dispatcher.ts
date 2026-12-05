@@ -42,12 +42,22 @@ type ZaloAdapter = ChannelAdapter & {
   setAuthorizedSourceGroups?: (grants: readonly ZaloSourceGrant[]) => void;
 };
 
-function sourceGrants(payload: Record<string, unknown>): ZaloSourceGrant[] {
+type ZaloSourceSnapshot = { revision: number; grants: ZaloSourceGrant[] };
+
+function sourceSnapshot(payload: Record<string, unknown>): ZaloSourceSnapshot {
+  const revision = payload.source_revision;
+  if (
+    typeof revision !== "number" ||
+    !Number.isSafeInteger(revision) ||
+    revision < 1
+  ) {
+    throw new Error("INVALID_SOURCE_REVISION");
+  }
   const grants = payload.source_grants;
   if (!Array.isArray(grants) || grants.length > 5000) {
     throw new Error("INVALID_SOURCE_GROUPS");
   }
-  return grants.map((grant: unknown) => {
+  const normalized = grants.map((grant: unknown) => {
     if (!grant || typeof grant !== "object")
       throw new Error("INVALID_SOURCE_GROUPS");
     const { group_id, expires_at } = grant as Partial<ZaloSourceGrant>;
@@ -64,6 +74,17 @@ function sourceGrants(payload: Record<string, unknown>): ZaloSourceGrant[] {
     }
     return { group_id, expires_at };
   });
+  return { revision, grants: normalized };
+}
+
+function zaloAuthorization(value: unknown): SendInput["zalo_authorization"] {
+  if (!value || typeof value !== "object") return undefined;
+  const { expected_user_id, not_after_ms } = value as Partial<
+    NonNullable<SendInput["zalo_authorization"]>
+  >;
+  if (typeof expected_user_id !== "string" || typeof not_after_ms !== "number")
+    return undefined;
+  return { expected_user_id, not_after_ms };
 }
 
 function requiredString(
@@ -97,6 +118,18 @@ export function createRpcDispatcher(
 ): (request: RpcRequest) => Promise<unknown> {
   const adapters = new Map<string, ChannelAdapter>();
   const zaloAdapters = new Map<string, ZaloAdapter>();
+  const zaloSourceSnapshots = new Map<string, ZaloSourceSnapshot>();
+  const applyZaloSourceSnapshot = (
+    accountId: string,
+    payload: Record<string, unknown>,
+  ) => {
+    const next = sourceSnapshot(payload);
+    if (next.revision <= (zaloSourceSnapshots.get(accountId)?.revision ?? 0))
+      return false;
+    zaloSourceSnapshots.set(accountId, next);
+    zaloAdapters.get(accountId)?.setAuthorizedSourceGroups?.(next.grants);
+    return true;
+  };
   let zaloPaused = resolver.zaloInitiallyPaused === true;
   let stopZalo = Promise.resolve();
   let pauseGeneration = 0;
@@ -114,6 +147,8 @@ export function createRpcDispatcher(
       if (channel === ZALO_PERSONAL) {
         const zalo = resolved as ZaloAdapter;
         zaloAdapters.set(accountId, zalo);
+        const snapshot = zaloSourceSnapshots.get(accountId);
+        if (snapshot) zalo.setAuthorizedSourceGroups?.(snapshot.grants);
         if (zaloPaused) zalo.engageKillSwitch?.();
       }
     }
@@ -194,9 +229,7 @@ export function createRpcDispatcher(
     }
     if (request.op === "ZALO_SOURCE_GRANTS") {
       if (!isZalo) throw new Error("INVALID_CHANNEL");
-      const grants = sourceGrants(request.payload);
-      zaloAdapters.get(accountId)?.setAuthorizedSourceGroups?.(grants);
-      return { updated: true };
+      return { updated: applyZaloSourceSnapshot(accountId, request.payload) };
     }
     if (request.op === "CONNECT" || request.op === "RECONNECT") {
       const channel = requiredChannel(request);
@@ -215,18 +248,8 @@ export function createRpcDispatcher(
     }
     if (request.op === "START_LISTENING") {
       const channel = requiredChannel(request);
-      if (isZalo) {
-        const adapter = resolveAdapter(accountId, channel) as
-          ZaloAdapter | undefined;
-        if (adapter?.setAuthorizedSourceGroups) {
-          adapter.setAuthorizedSourceGroups(sourceGrants(request.payload));
-        }
-      }
-      return lifecycle.startListening(
-        accountId,
-        requiredChannel(request),
-        request.id,
-      );
+      if (isZalo) applyZaloSourceSnapshot(accountId, request.payload);
+      return lifecycle.startListening(accountId, channel, request.id);
     }
     if (request.op === "GET_CONNECTION_STATE") {
       return lifecycle.getConnectionState(accountId, requiredChannel(request));
@@ -268,6 +291,11 @@ export function createRpcDispatcher(
           text: requiredString(request.payload, "text"),
           idempotency_key: requiredString(request.payload, "idempotency_key"),
         };
+        if (isZalo) {
+          input.zalo_authorization = zaloAuthorization(
+            request.payload.zalo_authorization,
+          );
+        }
         return adapter.send(input);
       }
       case "HEALTH":
