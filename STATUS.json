@@ -845,7 +845,7 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-12-05T19:55:00+07:00",
       "finished_at": null,
-      "commit": null,
+      "commit": "948b1b865dadd3ea7d15410395dab9841962d489",
       "test_results": [
         "corepack pnpm test -> PASS: 24 files, 290/290 tests",
         "corepack pnpm --filter @bonbon/sidecar test -> PASS: 46/46",
@@ -855,7 +855,7 @@
         "esbuild sidecar bundle -> PASS; JSON/diff checks and scoped Prettier/rustfmt checks -> PASS"
       ],
       "evidence": [
-        "Live zca-js adapter and app integration are implemented on agents/p04-t08-personal-adapter; BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL is default OFF, and persisted global pause initializes the adapter kill switch.",
+        "Implementation commit 948b1b865dadd3ea7d15410395dab9841962d489 is on agents/p04-t08-personal-adapter; BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL is default OFF, and persisted global pause initializes the adapter kill switch.",
         "Offline tests cover default-off/no-client construction, group authorization, dispatcher kill switch, lifecycle and queue behavior; manual checks are in docs/test-reports/P04-T08-MANUAL.md.",
         "No Zalo account, QR, live network request, listener, or message send was used. Manual live acceptance and independent review remain outstanding; task stays IN_PROGRESS."
       ],
