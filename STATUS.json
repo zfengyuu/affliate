@@ -845,20 +845,20 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-12-05T19:55:00+07:00",
       "finished_at": null,
-      "commit": "e304f3223bc525ad4e69bed651420f273c67913d",
+      "commit": "4755968a1e4ae803b24c2511f6244db54eafb37c",
       "test_results": [
         "corepack pnpm test -> PASS: app/UI 291/291 (24 files)",
-        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 52/52; focused Zalo adapter and dispatcher 16/16",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 54/54; focused Zalo live/mock adapters and dispatcher 26/26",
         "corepack pnpm test:e2e -> PASS: 26/26; corepack pnpm test:security -> PASS: 11/11",
         "corepack pnpm typecheck; corepack pnpm --filter @bonbon/sidecar typecheck; corepack pnpm lint; corepack pnpm --filter @bonbon/sidecar lint -> PASS",
-        "TAURI_CONFIG externalBin=[] cargo test --lib --offline --locked -> PASS: 143/143; cargo check --lib --offline --locked -> PASS",
+        "TAURI_CONFIG externalBin=[] cargo test --lib --offline --locked -> PASS: 145/145; cargo check --lib --offline --locked -> PASS",
         "esbuild production entry with networking blocked -> PASS: 6/6 requests each with initial pause clear and engaged; opt-in flag unset",
         "git diff --check, scoped Prettier and Rust event-worker rustfmt -> PASS"
       ],
       "evidence": [
-        "Review fixes e304f3223bc525ad4e69bed651420f273c67913d on agents/p04-t08-personal-adapter; initial default-off integration at 948b1b865dadd3ea7d15410395dab9841962d489.",
-        "Offline tests cover dispatch-time destination consent and later regrant, expected account identity, expiry and delayed login results, global pausing, and renewed source consent at event forwarding.",
-        "Zalo personal remains default OFF. No Zalo account, QR, actual SDK/API call, network listener, or message send was used. Independent re-review and manual/live acceptance remain open."
+        "Follow-up review fixes 4755968a1e4ae803b24c2511f6244db54eafb37c on agents/p04-t08-personal-adapter; prior review fixes e304f3223bc525ad4e69bed651420f273c67913d; initial integration 948b1b865dadd3ea7d15410395dab9841962d489.",
+        "Mock regressions cover SQLite revocation during send admission, authorization expiry before the SDK call, a grant reissued 200 microseconds after approval, and stale source snapshots arriving after revocation or sidecar restart.",
+        "Zalo personal remains default OFF. No QR generation, actual SDK/API call, Zalo account, or real message send. Independent re-review and manual/live acceptance remain open."
       ],
       "blocker": null
     },
