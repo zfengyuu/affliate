@@ -901,7 +901,20 @@
       "goal": "Spike zca-js on TEST ACCOUNT only; QR, list groups, listener, send 1 test to owned/authorized group; kill switch.",
       "files": [
         "sidecar/src/adapters/zalo-personal/",
-        "docs/risks/ZALO.md"
+        "sidecar/src/lifecycle/manager.ts",
+        "sidecar/src/transport/",
+        "scripts/build-sidecar.entry.ts",
+        "packages/contracts/src/",
+        "src-tauri/src/commands.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/queue/sender.rs",
+        "src-tauri/src/sidecar/",
+        "src/components/connections/",
+        "src/lib/tauri-client.ts",
+        "src/pages/connections/",
+        "src/pages/onboarding/",
+        "docs/risks/ZALO.md",
+        "docs/test-reports/P04-T08-MANUAL.md"
       ],
       "acceptance": [
         "Feature flag default OFF",
@@ -915,8 +928,8 @@
       ],
       "phase": "P04",
       "priority": "P1",
-      "status": "TODO",
-      "notes": "Unofficial API; can cause account suspension. Do not automate bypass of enforcement or capchas."
+      "status": "IN_PROGRESS",
+      "notes": "2026-12-05: live zca-js adapter integrated behind BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL (default OFF), with in-memory QR/session handling, test-account-only commands, group sync, consent filtering, normalized message ingestion, and global kill-switch disconnect/restart behavior. Offline suite: workspace 290/290, sidecar 46/46, E2E 26/26, security 11/11, Rust 139/139; typecheck/lint/bundle checks pass. Per user instruction, no live account, QR, network request, listener, or message was used and no command enabled the live connector. Manual live acceptance and independent review remain outstanding, so P04-T08 stays IN_PROGRESS. Unofficial API may cause account restriction; do not bypass CAPTCHA/enforcement."
     },
     {
       "id": "P04-T09",

@@ -110,6 +110,7 @@ mod tests {
             "GET_CONNECTION_STATE",
             "RECONNECT",
             "DISCONNECT",
+            "ZALO_KILL_SWITCH",
         ] {
             let request = crate::sidecar::SidecarRequest::new(
                 operation,

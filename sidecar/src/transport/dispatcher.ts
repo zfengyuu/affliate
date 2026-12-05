@@ -98,6 +98,29 @@ export function createRpcDispatcher(
       return lifecycle.connect(accountId, requiredChannel(request), request.id);
     }
     if (request.op === "START_LISTENING") {
+      const adapter = resolveAdapter(accountId, requiredChannel(request));
+      const configurable = adapter as
+        | (ChannelAdapter & {
+            setAuthorizedSourceGroups?: (groupIds: readonly string[]) => void;
+          })
+        | undefined;
+      if (configurable?.setAuthorizedSourceGroups) {
+        const sourceGroupIds = request.payload.source_group_ids;
+        if (
+          !Array.isArray(sourceGroupIds) ||
+          sourceGroupIds.length > 5_000 ||
+          !sourceGroupIds.every(
+            (groupId) =>
+              typeof groupId === "string" &&
+              groupId.length > 0 &&
+              groupId.length <= 512 &&
+              groupId.trim() === groupId,
+          )
+        ) {
+          throw new Error("INVALID_SOURCE_GROUPS");
+        }
+        configurable.setAuthorizedSourceGroups(sourceGroupIds);
+      }
       return lifecycle.startListening(
         accountId,
         requiredChannel(request),
@@ -128,6 +151,30 @@ export function createRpcDispatcher(
         account_id: accountId,
         command_id: request.id,
       });
+    }
+    if (request.op === "ZALO_KILL_SWITCH") {
+      if (requiredChannel(request) !== "ZALO_PERSONAL") {
+        throw new Error("INVALID_CHANNEL");
+      }
+      const engaged = request.payload.engaged;
+      if (typeof engaged !== "boolean") {
+        throw new Error("INVALID_PAYLOAD:engaged");
+      }
+      const adapter = resolveAdapter(accountId, "ZALO_PERSONAL") as
+        | (ChannelAdapter & {
+            engageKillSwitch?: () => void;
+            releaseKillSwitch?: () => void;
+          })
+        | undefined;
+      if (engaged) {
+        // Stop the lifecycle first so its published state cannot remain LISTENING.
+        await lifecycle.disconnect(accountId, "ZALO_PERSONAL", request.id);
+        adapter?.engageKillSwitch?.();
+      } else {
+        // Releasing the latch does not reconnect or restart a listener.
+        adapter?.releaseKillSwitch?.();
+      }
+      return { status: "DISCONNECTED", engaged };
     }
     if (request.op === "PROCESS_CONTENT") {
       requiredChannel(request);

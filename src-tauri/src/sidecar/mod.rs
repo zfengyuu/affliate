@@ -4,6 +4,7 @@
 //! a process restart never removes or retries a queued database job implicitly.
 
 mod protocol;
+pub mod events;
 
 use std::{
     collections::{HashMap, HashSet},

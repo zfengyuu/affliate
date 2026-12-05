@@ -74,7 +74,10 @@ test('expired QR becomes actionable DEGRADED state and reconnect recovers', asyn
     sleep: immediateSleep,
   });
 
-  const expired = await manager.connect('account-qr', 'MOCK', 'connect-qr');
+  const pairing = await manager.connect('account-qr', 'MOCK', 'connect-qr');
+  assert.equal(pairing.state, 'QR_WAIT');
+  await new Promise((resolve) => setImmediate(resolve));
+  const expired = manager.getConnectionState('account-qr', 'MOCK');
   assert.equal(expired.state, 'DEGRADED');
   assert.equal(expired.lastError.code, 'QR_EXPIRED');
   assert.match(expired.lastError.action, /fresh QR/i);

@@ -6,6 +6,8 @@ import { runStdioTransport } from "../sidecar/src/transport/stdio.js";
 import { processMessageContent } from "../packages/affiliate-core/src/message-processor.ts";
 import { resolveShopeeShortLink } from "../packages/affiliate-core/src/resolver.ts";
 import { convertAffiliateLink } from "../packages/affiliate-core/src/converters/index.ts";
+import type { ChannelAdapterEvent } from "../packages/contracts/src/channels.ts";
+import { ZaloPersonalAdapter } from "../sidecar/src/adapters/zalo-personal/live-adapter.ts";
 
 export interface SmokeResult {
   status: "ok" | "error";
@@ -76,8 +78,42 @@ async function main() {
 
   try {
     if (args.includes("--ipc-jsonl")) {
+      const zaloAdapters = new Map<string, ZaloPersonalAdapter>();
+      const zaloEnabled =
+        process.env.BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL === "1";
+      const zaloKillSwitchEngaged =
+        process.env.BONBON_ZALO_KILL_SWITCH_ENGAGED === "1";
+      const getZaloAdapter = (accountId: string) => {
+        const existing = zaloAdapters.get(accountId);
+        if (existing) return existing;
+        const adapter = new ZaloPersonalAdapter({
+          accountId,
+          enabled: zaloEnabled,
+          killSwitchEngaged: zaloKillSwitchEngaged,
+        });
+        zaloAdapters.set(accountId, adapter);
+        return adapter;
+      };
+      const writeChannelEvent = (event: ChannelAdapterEvent) => {
+        // Events use the already bounded JSONL stdout channel. No SDK objects or credentials
+        // are serialized; only the provider-neutral normalized event crosses the boundary.
+        process.stdout.write(
+          `${JSON.stringify({ v: 1, eventId: event.event_id, event })}\n`,
+        );
+      };
       const dispatcher = createRpcDispatcher({
-        resolve: () => undefined,
+        resolve: (accountId, channel) =>
+          channel === "ZALO_PERSONAL" ? getZaloAdapter(accountId) : undefined,
+        resolveLifecycleDriver: (accountId, channel) =>
+          channel === "ZALO_PERSONAL"
+            ? getZaloAdapter(accountId).createLifecycleDriver()
+            : undefined,
+        getEphemeralQr: ({ account_id, command_id }) =>
+          getZaloAdapter(account_id).getEphemeralQr({
+            account_id,
+            command_id,
+          }),
+        onChannelEvent: writeChannelEvent,
         processContent: (content) =>
           processMessageContent(content, {
             resolveShortLink: resolveShopeeShortLink,

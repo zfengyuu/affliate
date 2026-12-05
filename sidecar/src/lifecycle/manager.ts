@@ -253,6 +253,8 @@ export class ConnectionLifecycleManager {
       await runtime.reconnectPromise;
       return this.connect(accountId, channel, commandId);
     }
+    // QR approval continues in the background after CONNECT has returned its QR_WAIT snapshot.
+    if (runtime.state === 'QR_WAIT') return this.#snapshot(runtime);
     if (runtime.connected) return this.#snapshot(runtime);
     if (runtime.connectPromise) return runtime.connectPromise;
     return this.#connect(runtime, commandId, false, false);
@@ -430,6 +432,11 @@ export class ConnectionLifecycleManager {
     const generation = ++runtime.generation;
     const controller = new AbortController();
     runtime.controller = controller;
+    let resolveQrWait!: (snapshot: ConnectionSnapshot) => void;
+    let qrWaitReturned = false;
+    const qrWaitSnapshot = new Promise<ConnectionSnapshot>((resolve) => {
+      resolveQrWait = resolve;
+    });
     const operation = (async () => {
       const state: ConnectionState = reconnecting ? 'RECONNECTING' : 'CONNECTING';
       this.#transition(runtime, state);
@@ -451,6 +458,10 @@ export class ConnectionLifecycleManager {
           if (result.kind === 'QR_WAIT') {
             runtime.qrExpiresAt = result.expiresAt;
             this.#transition(runtime, 'QR_WAIT');
+            if (!qrWaitReturned) {
+              qrWaitReturned = true;
+              resolveQrWait(this.#snapshot(runtime));
+            }
             await this.#waitForQr(result, controller.signal);
             if (generation !== runtime.generation || controller.signal.aborted) return this.#snapshot(runtime);
           }
@@ -517,7 +528,7 @@ export class ConnectionLifecycleManager {
       if (runtime.controller === controller) runtime.controller = undefined;
     });
     runtime.connectPromise = operation;
-    return operation;
+    return Promise.race([operation, qrWaitSnapshot]);
   }
 
   async #waitForQr(attempt: QrConnectAttempt, signal: AbortSignal): Promise<void> {

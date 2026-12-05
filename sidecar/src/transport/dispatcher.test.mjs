@@ -113,6 +113,7 @@ test("JSONL protocol accepts lifecycle operations exposed by the Tauri API", () 
     "GET_CONNECTION_STATE",
     "RECONNECT",
     "DISCONNECT",
+    "ZALO_KILL_SWITCH",
     "PROCESS_CONTENT",
     "CONVERT_AFFILIATE",
   ]) {
@@ -122,6 +123,80 @@ test("JSONL protocol accepts lifecycle operations exposed by the Tauri API", () 
         : envelope(op, `cmd-${op}`, "mock-account-1");
     assert.equal(parseRequestFrame(JSON.stringify(request)).op, op);
   }
+});
+
+test("Zalo kill switch disconnects lifecycle state and release does not reconnect", async () => {
+  const calls = {
+    connect: 0,
+    listen: 0,
+    disconnect: 0,
+    engaged: [],
+    sources: [],
+  };
+  const adapter = {
+    engageKillSwitch() {
+      calls.engaged.push(true);
+    },
+    releaseKillSwitch() {
+      calls.engaged.push(false);
+    },
+    setAuthorizedSourceGroups(groups) {
+      calls.sources = [...groups];
+    },
+  };
+  const driver = {
+    async connect() {
+      calls.connect += 1;
+      return { kind: "CONNECTED" };
+    },
+    async startListening() {
+      calls.listen += 1;
+    },
+    async disconnect() {
+      calls.disconnect += 1;
+    },
+  };
+  const dispatcher = createRpcDispatcher({
+    resolve: () => adapter,
+    resolveLifecycleDriver: () => driver,
+  });
+  const zaloRequest = (op, id, payload = {}) => ({
+    v: 1,
+    id,
+    op,
+    accountId: "zalo-test-1",
+    channel: "ZALO_PERSONAL",
+    sentAt: new Date().toISOString(),
+    payload,
+  });
+
+  await dispatcher(zaloRequest("CONNECT", "zalo-connect"));
+  await dispatcher(
+    zaloRequest("START_LISTENING", "zalo-listen", {
+      source_group_ids: ["consented-group"],
+    }),
+  );
+  const stopped = await dispatcher(
+    zaloRequest("ZALO_KILL_SWITCH", "zalo-kill", { engaged: true }),
+  );
+  assert.equal(stopped.status, "DISCONNECTED");
+  assert.equal(calls.disconnect, 1);
+  assert.deepEqual(calls.engaged, [true]);
+  assert.deepEqual(calls.sources, ["consented-group"]);
+  assert.equal(calls.connect, 1);
+  assert.equal(calls.listen, 1);
+  const state = await dispatcher(
+    zaloRequest("GET_CONNECTION_STATE", "zalo-state"),
+  );
+  assert.equal(state.state, "DISCONNECTED");
+  assert.equal(state.listening, false);
+
+  await dispatcher(
+    zaloRequest("ZALO_KILL_SWITCH", "zalo-release", { engaged: false }),
+  );
+  assert.deepEqual(calls.engaged, [true, false]);
+  assert.equal(calls.connect, 1);
+  assert.equal(calls.listen, 1);
 });
 
 test("JSONL protocol requires scope for connector operations and keeps local conversion accountless", () => {

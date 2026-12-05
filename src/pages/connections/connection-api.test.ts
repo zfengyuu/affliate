@@ -19,16 +19,18 @@ describe("connectionApi", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps ephemeral QR payloads out of the return value", async () => {
+  it("returns only a bounded QR image to the one-time pairing view", async () => {
     const privateQrPayload = "mock-session-token-should-never-render";
+    const qrImage = "data:image/png;base64,c3ludGhldGljLXFy";
     invoke.mockResolvedValue({
-      qr_payload: privateQrPayload,
+      account_id: "account-1",
+      qr_image: qrImage,
       expires_in_seconds: 30,
     });
 
     const result = await connectionApi.getEphemeralQr("account-1");
 
-    expect(result).toEqual({ expiresInSeconds: 30 });
+    expect(result).toEqual({ expiresInSeconds: 30, qrImage });
     expect(JSON.stringify(result)).not.toContain(privateQrPayload);
     expect(invoke).toHaveBeenCalledWith("get_ephemeral_qr", {
       request: { account_id: "account-1" },
@@ -73,6 +75,7 @@ describe("connectionApi", () => {
   it("returns a generic error for invalid QR responses without exposing payload text", async () => {
     const privateQrPayload = "secret-in-invalid-response";
     invoke.mockResolvedValue({
+      account_id: "account-1",
       qr_payload: privateQrPayload,
       expires_in_seconds: 0,
     });

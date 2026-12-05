@@ -887,12 +887,12 @@ export function OnboardingPage() {
                 />
                 <span>
                   <span className="block text-sm font-medium">
-                    Zalo cá nhân · chưa khả dụng
+                    Zalo cá nhân thử nghiệm · không nằm trong thiết lập MOCK
                   </span>
                   <span className="mt-1 block text-sm text-muted-foreground">
-                    API chưa chính thức; thiết lập live bị khóa ở đây và được bỏ
-                    qua cho đến khi đủ điều kiện. Không nhập tài khoản hoặc mã
-                    QR trong trình hướng dẫn.
+                    API chưa chính thức; thiết lập live bị khóa trong
+                    onboarding. Connector mặc định tắt; không nhập tài khoản
+                    hoặc mã QR tại đây.
                   </span>
                 </span>
               </label>

@@ -63,6 +63,7 @@ pub fn run() {
             commands::automation::set_sender_gate,
             commands::automation::cancel_all_jobs,
             commands::list_accounts,
+            commands::create_zalo_personal_test_account,
             commands::start_login,
             commands::start_listening,
             commands::reconnect_account,
@@ -142,11 +143,63 @@ pub fn run() {
                 let executable = resolve_sidecar_executable(app.handle())?;
                 let mut config = sidecar::SidecarConfig::new(executable);
                 config.args.push("--ipc-jsonl".into());
+                let experimental_zalo_enabled = std::env::var(
+                    "BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL",
+                )
+                .is_ok_and(|value| value == "1");
+                config.environment.push((
+                    std::ffi::OsString::from("BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL"),
+                    std::ffi::OsString::from(if experimental_zalo_enabled {
+                        "1"
+                    } else {
+                        "0"
+                    }),
+                ));
+                let zalo_kill_switch_engaged = tauri::async_runtime::block_on(async {
+                    let stored: Result<Option<String>, _> = sqlx::query_scalar(
+                        "SELECT json_value FROM app_settings WHERE key = 'is_paused'",
+                    )
+                    .fetch_optional(&database)
+                    .await;
+                    match stored {
+                        Ok(Some(value)) => serde_json::from_str::<bool>(&value).unwrap_or(true),
+                        Ok(None) => false,
+                        Err(_) => true,
+                    }
+                });
+                config.environment.push((
+                    std::ffi::OsString::from("BONBON_ZALO_KILL_SWITCH_ENGAGED"),
+                    std::ffi::OsString::from(if zalo_kill_switch_engaged {
+                        "1"
+                    } else {
+                        "0"
+                    }),
+                ));
                 let manager = std::sync::Arc::new(
                     sidecar::SidecarManager::spawn(config).map_err(std::io::Error::other)?,
                 );
                 let sidecar_handle = manager.handle();
                 app.manage(sidecar::SidecarState(sidecar_handle.clone()));
+                let event_worker_running = std::sync::Arc::new(
+                    std::sync::atomic::AtomicBool::new(true),
+                );
+                let _event_worker = sidecar::events::spawn_event_worker(
+                    database.clone(),
+                    sidecar_handle.clone(),
+                    event_worker_running.clone(),
+                );
+                let stop_event_worker = event_worker_running.clone();
+                app.handle()
+                    .state::<desktop::DesktopState>()
+                    .shutdown
+                    .register_worker(move || {
+                        let running = stop_event_worker.clone();
+                        async move {
+                            running.store(false, std::sync::atomic::Ordering::Release);
+                            Ok(())
+                        }
+                    })
+                    .map_err(std::io::Error::other)?;
                 let sender_worker = queue::sender::SenderWorker::start(
                     database,
                     std::sync::Arc::new(queue::sender::SidecarProviderSender::new(sidecar_handle)),

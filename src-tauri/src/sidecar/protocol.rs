@@ -69,6 +69,7 @@ impl RpcRequest {
                 | "SEND_MESSAGE"
                 | "HEALTH"
                 | "GET_EPHEMERAL_QR"
+                | "ZALO_KILL_SWITCH"
                 | "PROCESS_CONTENT"
                 | "CONVERT_AFFILIATE"
         ) {

@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-12-01T21:08:56+07:00",
+  "last_updated": "2026-12-05T20:15:45+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -842,12 +842,23 @@
       "blocker": null
     },
     "P04-T08": {
-      "status": "TODO",
-      "started_at": null,
+      "status": "IN_PROGRESS",
+      "started_at": "2026-12-05T19:55:00+07:00",
       "finished_at": null,
       "commit": null,
-      "test_results": [],
-      "evidence": [],
+      "test_results": [
+        "corepack pnpm test -> PASS: 24 files, 290/290 tests",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 46/46",
+        "corepack pnpm test:e2e -> PASS: 26/26; corepack pnpm test:security -> PASS: 11/11",
+        "corepack pnpm typecheck; corepack pnpm --filter @bonbon/sidecar typecheck; corepack pnpm lint; corepack pnpm --filter @bonbon/sidecar lint -> PASS",
+        "TAURI_CONFIG={bundle.externalBin:[]} cargo test --lib --offline -> PASS: 139/139; cargo check --lib --offline -> PASS (external sidecar packaging omitted)",
+        "esbuild sidecar bundle -> PASS; JSON/diff checks and scoped Prettier/rustfmt checks -> PASS"
+      ],
+      "evidence": [
+        "Live zca-js adapter and app integration are implemented on agents/p04-t08-personal-adapter; BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL is default OFF, and persisted global pause initializes the adapter kill switch.",
+        "Offline tests cover default-off/no-client construction, group authorization, dispatcher kill switch, lifecycle and queue behavior; manual checks are in docs/test-reports/P04-T08-MANUAL.md.",
+        "No Zalo account, QR, live network request, listener, or message send was used. Manual live acceptance and independent review remain outstanding; task stays IN_PROGRESS."
+      ],
       "blocker": null
     },
     "P04-T09": {

@@ -16,6 +16,7 @@ export type QrSessionView = {
   accountName: string;
   expiresAt: number;
   generation: number;
+  qrImage?: string;
 };
 
 type QrDialogProps = {
@@ -25,6 +26,7 @@ type QrDialogProps = {
   refreshing: boolean;
   error: string;
   onRefresh: () => void;
+  onExpire?: () => void;
   onOpenChange: (open: boolean) => void;
 };
 
@@ -41,6 +43,7 @@ export function QrDialog({
   refreshing,
   error,
   onRefresh,
+  onExpire,
   onOpenChange,
 }: QrDialogProps) {
   const [now, setNow] = useState(() => Date.now());
@@ -55,6 +58,10 @@ export function QrDialog({
     ? Math.max(0, Math.ceil((session.expiresAt - now) / 1000))
     : 0;
   const expired = Boolean(session) && remaining === 0;
+
+  useEffect(() => {
+    if (expired && session?.qrImage) onExpire?.();
+  }, [expired, onExpire, session?.qrImage]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -92,11 +99,22 @@ export function QrDialog({
           </div>
         ) : session && !expired ? (
           <div className="space-y-4 text-center">
-            <QrPreview generation={session.generation} />
-            <p className="text-sm font-medium">Mã QR mô phỏng</p>
+            {session.qrImage ? (
+              <img
+                alt="Mã QR ghép nối Zalo cá nhân dùng một lần"
+                className="mx-auto size-56 rounded-xl border border-border bg-white p-3 shadow-sm"
+                src={session.qrImage}
+              />
+            ) : (
+              <QrPreview generation={session.generation} />
+            )}
+            <p className="text-sm font-medium">
+              {session.qrImage ? "Quét bằng ứng dụng Zalo" : "Mã QR mô phỏng"}
+            </p>
             <p className="text-xs leading-5 text-muted-foreground">
-              Bản xem trước này không thể quét để đăng nhập. Mã thật không được
-              hiển thị trong giao diện thử nghiệm.
+              {session.qrImage
+                ? "Ảnh QR chỉ tồn tại tạm thời trên màn hình. Không chụp hoặc chia sẻ mã này."
+                : "Bản xem trước này không thể quét để đăng nhập."}
             </p>
             <p className="text-sm tabular-nums" role="status">
               Còn {formatRemaining(remaining)}

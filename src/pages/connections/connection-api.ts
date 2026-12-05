@@ -46,16 +46,9 @@ const connectionSnapshotSchema = z.object({
 
 const qrResponseSchema = z.union([
   z.object({
-    qr_payload: z.string().min(1).max(10_000),
-    expires_in_seconds: z.number().int().positive().max(600),
-  }),
-  z.object({
-    qrPayload: z.string().min(1).max(10_000),
-    expiresInSeconds: z.number().int().positive().max(600),
-  }),
-  z.object({
-    qrData: z.string().min(1).max(10_000),
-    expiresInSeconds: z.number().int().positive().max(600),
+    account_id: z.string().min(1).max(128),
+    qr_image: z.string().startsWith("data:image/png;base64,").max(100_000),
+    expires_in_seconds: z.number().int().positive().max(100),
   }),
 ]);
 
@@ -96,6 +89,18 @@ function snapshotSchemaFor(accountId: string) {
 }
 
 export const connectionApi = {
+  async createZaloPersonalTestAccount(
+    displayName: string,
+  ): Promise<ChannelAccount> {
+    try {
+      return await tauriClient.createZaloPersonalTestAccount({
+        display_name: displayName,
+      });
+    } catch {
+      throw new ConnectionApiError("Không thể tạo tài khoản Zalo thử nghiệm.");
+    }
+  },
+
   async listAccounts(): Promise<ChannelAccount[]> {
     try {
       const accounts = await tauriClient.listAccounts();
@@ -156,7 +161,7 @@ export const connectionApi = {
 
   async getEphemeralQr(
     accountId: string,
-  ): Promise<{ expiresInSeconds: number }> {
+  ): Promise<{ expiresInSeconds: number; qrImage: string }> {
     let result: unknown;
     try {
       result = await invoke<unknown>("get_ephemeral_qr", {
@@ -171,12 +176,12 @@ export const connectionApi = {
       throw new ConnectionApiError("Connector chưa cấp được mã ghép nối.");
     }
 
-    // Keep the one-time payload inside this call. It never reaches React state, DOM, logs or storage.
-    const expiresInSeconds =
-      "expires_in_seconds" in parsed.data
-        ? parsed.data.expires_in_seconds
-        : parsed.data.expiresInSeconds;
-    return { expiresInSeconds };
+    // This one-time image is used only as an <img> source, then discarded when the dialog
+    // closes or expires. It is never written to browser storage or logs.
+    return {
+      expiresInSeconds: parsed.data.expires_in_seconds,
+      qrImage: parsed.data.qr_image,
+    };
   },
 
   async logoutAccount(accountId: string): Promise<void> {

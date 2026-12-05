@@ -25,9 +25,10 @@ use crate::{
     channels::{ConnectionSnapshot, ConnectionState},
     db::audit::{AuditError, AuditStore, HistoryFilters, HistoryQuery},
     db::repositories::{
-        AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
+        AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile, ChannelType,
+        DiscoveredGroup,
         AffiliateProfileListFilter, AffiliateProfileRepository, GroupListFilter, GroupRepository,
-        GroupRole, NewAffiliateProfile, PageRequest, RepositoryError, UpdateAccount,
+        GroupRole, NewAccount, NewAffiliateProfile, PageRequest, RepositoryError, UpdateAccount,
         UpdateAffiliateProfile, UpdateGroupPermission, UtcTimestamp,
     },
     queue::{self, ManualResolution, QueueError},
@@ -926,15 +927,61 @@ pub struct PausedRequest {
     paused: bool,
 }
 
+async fn apply_zalo_kill_switch(
+    db: &SqlitePool,
+    sidecar: &SidecarState,
+    engaged: bool,
+) -> IpcResult<()> {
+    let account_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM accounts WHERE channel = 'ZALO_PERSONAL' AND is_test_account = 1 ORDER BY id",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(|_| AppError::new("INTERNAL_ERROR", "Không thể đọc tài khoản thử Zalo.", false))?;
+    let handle = sidecar.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        for account_id in account_ids {
+            let response = handle
+                .request(
+                    "ZALO_KILL_SWITCH",
+                    Some(&account_id),
+                    Some("ZALO_PERSONAL"),
+                    json!({ "engaged": engaged }),
+                    None,
+                )
+                .map_err(|_| ())?;
+            if !response.ok {
+                return Err(());
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|_| AppError::unavailable("Không thể dừng kết nối Zalo thử."))?
+    .map_err(|_| AppError::unavailable("Không thể dừng kết nối Zalo thử."))
+}
+
 #[tauri::command]
 pub async fn set_kill_switch(
     request: PausedRequest,
     db: State<'_, SqlitePool>,
     sender: State<'_, queue::sender::SenderControl>,
+    sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
-    queue::sender::set_pause_state(&db, &sender, request.paused)
-        .await
-        .map_err(queue_error)?;
+    if request.paused {
+        // Persist the global pause before disconnecting connectors: outbound sending remains
+        // fail-closed even if the child process is temporarily unavailable.
+        queue::sender::set_pause_state(&db, &sender, true)
+            .await
+            .map_err(queue_error)?;
+        apply_zalo_kill_switch(&db, &sidecar, true).await?;
+    } else {
+        // Release the adapter latch first. It stays disconnected until the user reconnects.
+        apply_zalo_kill_switch(&db, &sidecar, false).await?;
+        queue::sender::set_pause_state(&db, &sender, false)
+            .await
+            .map_err(queue_error)?;
+    }
     get_app_status(db).await
 }
 
@@ -945,6 +992,38 @@ pub async fn list_accounts(db: State<'_, SqlitePool>) -> IpcResult<Vec<Value>> {
         .await
         .map_err(repo_error)?;
     Ok(accounts.items.into_iter().map(account_json).collect())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatePersonalZaloTestAccountRequest {
+    display_name: String,
+}
+
+#[tauri::command]
+pub async fn create_zalo_personal_test_account(
+    request: CreatePersonalZaloTestAccountRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_text(&request.display_name, 200, "display name")?;
+    if request.display_name.trim().is_empty() {
+        return Err(AppError::validation("Hãy đặt tên cho tài khoản thử nghiệm."));
+    }
+    let account = AccountRepository::new((*db).clone())
+        .create(NewAccount {
+            id: format!("zalo-test-{}", Uuid::new_v4().simple()),
+            channel: ChannelType::ZaloPersonal,
+            external_account_id: None,
+            display_name: request.display_name,
+            status: AccountStatus::Disconnected,
+            is_test_account: true,
+            secret_ref: None,
+            last_heartbeat: None,
+            last_error: None,
+        })
+        .await
+        .map_err(repo_error)?;
+    Ok(account_json(account))
 }
 
 #[derive(Deserialize)]
@@ -975,6 +1054,11 @@ async fn load_connection_account(
     if account.channel.as_db_value() != request.channel {
         return Err(AppError::validation(
             "Kênh kết nối không khớp với tài khoản đã lưu.",
+        ));
+    }
+    if account.channel == ChannelType::ZaloPersonal && !account.is_test_account {
+        return Err(AppError::validation(
+            "Connector Zalo cá nhân chỉ nhận tài khoản được đánh dấu thử nghiệm.",
         ));
     }
     Ok(account)
@@ -1031,6 +1115,16 @@ async fn lifecycle_request(
     account_id: &str,
     channel: &str,
 ) -> IpcResult<ConnectionSnapshot> {
+    lifecycle_request_with_payload(sidecar, operation, account_id, channel, json!({})).await
+}
+
+async fn lifecycle_request_with_payload(
+    sidecar: &SidecarState,
+    operation: &'static str,
+    account_id: &str,
+    channel: &str,
+    payload: Value,
+) -> IpcResult<ConnectionSnapshot> {
     let handle: SidecarHandle = sidecar.0.clone();
     let account_id = account_id.to_owned();
     let channel = channel.to_owned();
@@ -1039,7 +1133,7 @@ async fn lifecycle_request(
             operation,
             Some(&account_id),
             Some(&channel),
-            json!({}),
+            payload,
             None,
         )
     })
@@ -1107,11 +1201,29 @@ pub async fn start_listening(
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
     let account = load_connection_account(&db, &request).await?;
-    let snapshot = lifecycle_request(
+    let source_group_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT group_id FROM group_permissions \
+         WHERE account_id = ? AND channel = ? \
+           AND role IN ('SOURCE', 'BIDIRECTIONAL') AND enabled = 1 \
+           AND expires_at IS NOT NULL AND julianday(expires_at) > julianday('now') \
+         ORDER BY group_id LIMIT 5001",
+    )
+    .bind(&account.id)
+    .bind(account.channel.as_db_value())
+    .fetch_all(&*db)
+    .await
+    .map_err(|_| AppError::unavailable("Không thể tải quyền nhóm nguồn hiện tại."))?;
+    if source_group_ids.len() > 5_000 {
+        return Err(AppError::validation(
+            "Số nhóm được phép vượt giới hạn listener an toàn.",
+        ));
+    }
+    let snapshot = lifecycle_request_with_payload(
         &sidecar,
         "START_LISTENING",
         &request.account_id,
         &request.channel,
+        json!({ "source_group_ids": source_group_ids }),
     )
     .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;
@@ -1175,11 +1287,79 @@ pub struct AccountIdRequest {
 }
 
 #[tauri::command]
-pub async fn get_ephemeral_qr(request: AccountIdRequest) -> IpcResult<Value> {
+pub async fn get_ephemeral_qr(
+    request: AccountIdRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<Value> {
     validate_id(&request.account_id)?;
-    Err(AppError::unavailable(
-        "Không có bộ kết nối đang chạy để cấp mã ghép nối.",
-    ))
+    let account = AccountRepository::new((*db).clone())
+        .get(&request.account_id)
+        .await
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
+    if account.channel != ChannelType::ZaloPersonal || !account.is_test_account {
+        return Err(AppError::validation(
+            "Mã ghép nối chỉ khả dụng cho tài khoản Zalo thử nghiệm.",
+        ));
+    }
+
+    let handle = sidecar.0.clone();
+    let account_id = request.account_id.clone();
+    let channel = account.channel.as_db_value().to_owned();
+    let response = tauri::async_runtime::spawn_blocking(move || {
+        handle.request(
+            "GET_EPHEMERAL_QR",
+            Some(&account_id),
+            Some(&channel),
+            json!({}),
+            None,
+        )
+    })
+    .await
+    .map_err(|_| AppError::unavailable("Không thể lấy mã ghép nối tạm thời."))?
+    .map_err(|_| AppError::unavailable("Không thể liên hệ tiến trình kết nối."))?;
+    if !response.ok {
+        return Err(AppError::unavailable(
+            "Mã ghép nối chưa sẵn sàng hoặc connector đang tắt.",
+        ));
+    }
+    let result = response.result.ok_or_else(|| {
+        AppError::new(
+            "INVALID_CONNECTOR_RESPONSE",
+            "Tiến trình kết nối trả về mã không hợp lệ.",
+            false,
+        )
+    })?;
+    let image = result
+        .get("qr_image")
+        .and_then(Value::as_str)
+        .filter(|image| {
+            image.starts_with("data:image/png;base64,") && image.len() <= 100_000
+        })
+        .ok_or_else(|| {
+            AppError::new(
+                "INVALID_CONNECTOR_RESPONSE",
+                "Tiến trình kết nối trả về mã không hợp lệ.",
+                false,
+            )
+        })?;
+    let expires_in_seconds = result
+        .get("expires_in_seconds")
+        .and_then(Value::as_u64)
+        .filter(|seconds| (1..=100).contains(seconds))
+        .ok_or_else(|| {
+            AppError::new(
+                "INVALID_CONNECTOR_RESPONSE",
+                "Tiến trình kết nối trả về thời hạn không hợp lệ.",
+                false,
+            )
+        })?;
+    Ok(json!({
+        "account_id": request.account_id,
+        "qr_image": image,
+        "expires_in_seconds": expires_in_seconds,
+    }))
 }
 
 #[tauri::command]
@@ -1236,11 +1416,98 @@ pub async fn logout_account(
 }
 
 #[tauri::command]
-pub async fn sync_groups(request: AccountIdRequest) -> IpcResult<Vec<Value>> {
+pub async fn sync_groups(
+    request: AccountIdRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+) -> IpcResult<Vec<Value>> {
     validate_id(&request.account_id)?;
-    Err(AppError::unavailable(
-        "Đồng bộ nhóm chưa khả dụng vì connector chưa được triển khai.",
-    ))
+    let account = AccountRepository::new((*db).clone())
+        .get(&request.account_id)
+        .await
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
+    if account.channel != ChannelType::ZaloPersonal || !account.is_test_account {
+        return Err(AppError::validation(
+            "Đồng bộ nhóm hiện chỉ mở cho tài khoản Zalo thử nghiệm.",
+        ));
+    }
+
+    let handle = sidecar.0.clone();
+    let account_id = account.id.clone();
+    let channel = account.channel.as_db_value().to_owned();
+    let response = tauri::async_runtime::spawn_blocking(move || {
+        handle.request(
+            "LIST_GROUPS",
+            Some(&account_id),
+            Some(&channel),
+            json!({}),
+            None,
+        )
+    })
+    .await
+    .map_err(|_| AppError::unavailable("Không thể đồng bộ nhóm."))?
+    .map_err(|_| AppError::unavailable("Không thể liên hệ tiến trình kết nối."))?;
+    if !response.ok {
+        return Err(AppError::unavailable(
+            "Không thể tải nhóm. Hãy kiểm tra kết nối Zalo thử nghiệm.",
+        ));
+    }
+    let ack = response.result.ok_or_else(|| {
+        AppError::new(
+            "INVALID_CONNECTOR_RESPONSE",
+            "Connector trả về danh sách nhóm không hợp lệ.",
+            false,
+        )
+    })?;
+    if ack.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(AppError::unavailable(
+            "Connector không thể liệt kê nhóm tài khoản.",
+        ));
+    }
+    let rows = ack
+        .get("data")
+        .and_then(|data| data.get("groups"))
+        .and_then(Value::as_array)
+        .filter(|rows| rows.len() <= 5_000)
+        .ok_or_else(|| {
+            AppError::new(
+                "INVALID_CONNECTOR_RESPONSE",
+                "Connector trả về danh sách nhóm không hợp lệ.",
+                false,
+            )
+        })?;
+    let mut discovered = Vec::with_capacity(rows.len());
+    let mut seen = std::collections::HashSet::with_capacity(rows.len());
+    for row in rows {
+        let group_id = row
+            .get("group_id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty() && value.trim() == *value)
+            .ok_or_else(|| AppError::validation("Connector trả về mã nhóm không hợp lệ."))?;
+        let group_name = row
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty() && value.trim() == *value)
+            .ok_or_else(|| AppError::validation("Connector trả về tên nhóm không hợp lệ."))?;
+        validate_text(group_id, 512, "group ID")?;
+        validate_text(group_name, 200, "group name")?;
+        if !seen.insert(group_id.to_owned()) {
+            return Err(AppError::validation(
+                "Connector trả về nhóm trùng mã; không lưu thay đổi nào.",
+            ));
+        }
+        discovered.push(DiscoveredGroup {
+            group_id: group_id.to_owned(),
+            group_name: group_name.to_owned(),
+        });
+    }
+
+    let synced = GroupRepository::new((*db).clone())
+        .sync_discovered(&account.id, account.channel, &discovered)
+        .await
+        .map_err(repo_error)?;
+    Ok(synced.into_iter().map(group_json).collect())
 }
 
 #[derive(Deserialize)]

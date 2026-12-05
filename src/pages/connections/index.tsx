@@ -106,6 +106,7 @@ export function ConnectionsPage() {
   });
   const [loading, setLoading] = useState(isDesktopWebView);
   const [refreshing, setRefreshing] = useState(false);
+  const [creatingPersonalAccount, setCreatingPersonalAccount] = useState(false);
   const [busyAccountId, setBusyAccountId] = useState("");
   const [permissionGranted, setPermissionGranted] = useState(false);
   const [error, setError] = useState("");
@@ -234,11 +235,35 @@ export function ConnectionsPage() {
           ...current,
           expiresAt: Date.now() + response.expiresInSeconds * 1000,
           generation: current.generation + 1,
+          qrImage: response.qrImage,
         };
       });
     } catch (reason) {
-      if (requestId === qrRequestIdRef.current)
+      const account = accounts.find((item) => item.id === accountId);
+      if (!initial && account && requestId === qrRequestIdRef.current) {
+        try {
+          const snapshot = await connectionApi.reconnect(requestFor(account));
+          if (requestId !== qrRequestIdRef.current) return;
+          applySnapshot(snapshot);
+          if (snapshot.state !== "QR_WAIT") throw reason;
+          const response = await connectionApi.getEphemeralQr(accountId);
+          if (requestId !== qrRequestIdRef.current) return;
+          setQrSession((current) => {
+            if (!current || current.accountId !== accountId) return current;
+            return {
+              ...current,
+              expiresAt: Date.now() + response.expiresInSeconds * 1000,
+              generation: current.generation + 1,
+              qrImage: response.qrImage,
+            };
+          });
+        } catch (refreshError) {
+          if (requestId === qrRequestIdRef.current)
+            setQrError(errorMessage(refreshError));
+        }
+      } else if (requestId === qrRequestIdRef.current) {
         setQrError(errorMessage(reason));
+      }
     } finally {
       if (requestId === qrRequestIdRef.current) {
         setQrLoading(false);
@@ -253,6 +278,7 @@ export function ConnectionsPage() {
       accountName: account.display_name,
       expiresAt: 0,
       generation: 0,
+      qrImage: undefined,
     });
     setQrOpen(true);
     await refreshQr(account.id, true);
@@ -266,6 +292,12 @@ export function ConnectionsPage() {
     setQrError("");
     setQrLoading(false);
     setQrRefreshing(false);
+  }
+
+  function clearExpiredQrImage() {
+    setQrSession((current) =>
+      current ? { ...current, qrImage: undefined } : current,
+    );
   }
 
   async function runAccountAction(
@@ -334,6 +366,24 @@ export function ConnectionsPage() {
     }
   }
 
+  async function createPersonalZaloTestAccount() {
+    if (!desktop || creatingPersonalAccount) return;
+    setCreatingPersonalAccount(true);
+    setError("");
+    setStatusMessage("");
+    try {
+      await connectionApi.createZaloPersonalTestAccount(
+        `Zalo cá nhân thử nghiệm ${new Date().toLocaleString("vi-VN")}`,
+      );
+      await refreshConnections(true);
+      setStatusMessage("Đã tạo tài khoản Zalo thử nghiệm cục bộ.");
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setCreatingPersonalAccount(false);
+    }
+  }
+
   return (
     <div className="space-y-6" data-testid="connections-page">
       <header className="space-y-2">
@@ -377,18 +427,38 @@ export function ConnectionsPage() {
                   được lưu vào trình duyệt.
                 </CardDescription>
               </div>
-              <Button
-                disabled={refreshing || loading}
-                onClick={() => void refreshConnections(true)}
-                type="button"
-                variant="outline"
-              >
-                <RefreshCw
-                  aria-hidden="true"
-                  className={refreshing ? "animate-spin" : ""}
-                />
-                {refreshing ? "Đang làm mới…" : "Làm mới trạng thái"}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={!desktop || creatingPersonalAccount || loading}
+                  onClick={() => void createPersonalZaloTestAccount()}
+                  type="button"
+                  variant="outline"
+                >
+                  {creatingPersonalAccount
+                    ? "Đang tạo tài khoản…"
+                    : "Thêm tài khoản Zalo thử nghiệm"}
+                </Button>
+                <Button
+                  disabled={refreshing || loading}
+                  onClick={() => void refreshConnections(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={refreshing ? "animate-spin" : ""}
+                  />
+                  {refreshing ? "Đang làm mới…" : "Làm mới trạng thái"}
+                </Button>
+              </div>
+              <p className="text-xs leading-5 text-muted-foreground sm:max-w-2xl">
+                Zalo cá nhân mặc định tắt. Chỉ bật cho lượt chạy thử bằng cách
+                khởi chạy ứng dụng desktop với biến môi trường{" "}
+                <code className="rounded bg-muted px-1 py-0.5">
+                  BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL=1
+                </code>
+                . Không dùng tài khoản thật hoặc nhóm chưa được cho phép.
+              </p>
               <div className="flex items-start gap-3 sm:max-w-md">
                 <input
                   checked={permissionGranted}
@@ -474,6 +544,7 @@ export function ConnectionsPage() {
       <QrDialog
         error={qrError}
         loading={qrLoading}
+        onExpire={clearExpiredQrImage}
         onOpenChange={closeQr}
         onRefresh={() => {
           if (qrSession) void refreshQr(qrSession.accountId);

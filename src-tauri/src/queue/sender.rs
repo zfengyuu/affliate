@@ -201,16 +201,36 @@ impl ProviderSender for SidecarProviderSender {
         );
         match response {
             Ok(response) if response.ok => {
-                let external_message_id = response.result.and_then(|result| {
-                    result
-                        .get("message_id")
-                        .or_else(|| result.get("messageId"))
-                        .or_else(|| result.get("external_message_id"))
+                let Some(result) = response.result else {
+                    return ProviderOutcome::Ambiguous;
+                };
+                if result.get("ok").and_then(Value::as_bool) == Some(false) {
+                    let code = result
+                        .get("error")
+                        .and_then(|error| error.get("code"))
                         .and_then(Value::as_str)
-                        .map(str::to_owned)
-                });
-                ProviderOutcome::Acknowledged {
-                    external_message_id,
+                        .unwrap_or_default();
+                    return match code {
+                        "ACCOUNT_WARNING" | "ACCOUNT_RESTRICTED" | "AUTH_EXPIRED" => {
+                            ProviderOutcome::AccountWarning
+                        }
+                        // Provider adapters may have accepted the send before the ACK failed.
+                        // Never automatically retry an outcome the provider cannot prove.
+                        _ => ProviderOutcome::Ambiguous,
+                    };
+                }
+                let data = result.get("data").unwrap_or(&result);
+                let external_message_id = data
+                    .get("message_id")
+                    .or_else(|| data.get("messageId"))
+                    .or_else(|| data.get("external_message_id"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                match external_message_id {
+                    Some(external_message_id) => ProviderOutcome::Acknowledged {
+                        external_message_id: Some(external_message_id),
+                    },
+                    None => ProviderOutcome::Ambiguous,
                 }
             }
             Ok(response) => {
