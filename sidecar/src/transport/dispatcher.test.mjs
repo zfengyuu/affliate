@@ -269,14 +269,14 @@ test("an older START_LISTENING cannot restore revoked Zalo source grants", async
       source_grants: [],
     }),
   );
-  assert.equal(revoked.updated, true);
+  assert.deepEqual(revoked, { updated: true, source_revision: 2 });
   await dispatcher(request("CONNECT", {}));
   await dispatcher(request("START_LISTENING", stale));
   assert.deepEqual(listenerGroups, [[]]);
   assert.deepEqual(applied, [[]]);
 
   const replayed = await dispatcher(request("ZALO_SOURCE_GRANTS", stale));
-  assert.equal(replayed.updated, false);
+  assert.deepEqual(replayed, { updated: false, source_revision: 2 });
   assert.deepEqual(applied, [[]]);
   await assert.rejects(
     dispatcher(request("ZALO_SOURCE_GRANTS", { source_grants: [] })),

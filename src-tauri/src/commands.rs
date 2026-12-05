@@ -1257,36 +1257,38 @@ async fn zalo_source_grants(db: &SqlitePool, account_id: &str) -> IpcResult<Valu
     Ok(payload)
 }
 
-async fn refresh_zalo_source_grants(db: &SqlitePool, sidecar: &SidecarState, account_id: &str) {
+fn zalo_source_sync_error() -> AppError {
+    AppError::new(
+        "ZALO_SOURCE_SYNC_UNCONFIRMED",
+        "Quyền nhóm đã lưu. Chưa xác nhận cập nhật quyền hoặc dừng listener Zalo.",
+        true,
+    )
+}
+
+async fn refresh_zalo_source_grants(
+    db: &SqlitePool,
+    sidecar: &SidecarState,
+    account_id: &str,
+) -> IpcResult<()> {
     let handle = sidecar.0.clone();
     // Reserve the revision before the database snapshot so a delayed START cannot
     // publish stale consent after this update.
-    let Ok(revision) = handle.next_zalo_source_revision() else {
-        return;
+    let Some(revision) = handle
+        .active_zalo_source_revision()
+        .map_err(|_| zalo_source_sync_error())?
+    else {
+        return Ok(());
     };
     let payload = zalo_source_grants(db, account_id)
         .await
         .unwrap_or_else(|_| json!({ "source_grants": [] }));
     let account_id = account_id.to_owned();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        let result = handle.request_with_zalo_source_revision(
-            "ZALO_SOURCE_GRANTS",
-            &account_id,
-            payload,
-            revision,
-        );
-        if !result.is_ok_and(|response| response.ok) {
-            // Persisted revocations still take effect at the Rust event worker.
-            let _ = handle.request(
-                "DISCONNECT",
-                Some(&account_id),
-                Some("ZALO_PERSONAL"),
-                json!({}),
-                None,
-            );
-        }
+    tauri::async_runtime::spawn_blocking(move || {
+        handle.sync_zalo_source_grants(&account_id, payload, revision)
     })
-    .await;
+    .await
+    .map_err(|_| zalo_source_sync_error())?
+    .map_err(|_| zalo_source_sync_error())
 }
 
 #[tauri::command]
@@ -1681,7 +1683,7 @@ pub async fn set_group_permission(
     let account_id = request.account_id.clone();
     let updated = set_group_permission_inner(&db, request).await?;
     if updated.get("channel").and_then(Value::as_str) == Some("ZALO_PERSONAL") {
-        refresh_zalo_source_grants(&db, &sidecar, &account_id).await;
+        refresh_zalo_source_grants(&db, &sidecar, &account_id).await?;
     }
     Ok(updated)
 }

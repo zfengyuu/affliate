@@ -19,11 +19,18 @@ input.on('line', (line) => {
   }
 
   if (request.payload?.crash === true) process.exit(17);
+  const result = { operation: request.op, payload: request.payload, pid: process.pid };
+  if (mode === 'zalo-grants-ack' && request.op === 'ZALO_SOURCE_GRANTS') {
+    result.updated = true;
+    if (!request.payload.omitFixtureAck) {
+      result.source_revision = request.payload.source_revision;
+    }
+  }
   const respond = () => process.stdout.write(`${JSON.stringify({
       v: 1,
       requestId: request.id,
       ok: true,
-      result: { operation: request.op, payload: request.payload, pid: process.pid },
+      result,
     })}\n`);
   if (Number.isFinite(request.payload?.delayMs)) setTimeout(respond, request.payload.delayMs);
   else respond();

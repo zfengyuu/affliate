@@ -229,7 +229,11 @@ export function createRpcDispatcher(
     }
     if (request.op === "ZALO_SOURCE_GRANTS") {
       if (!isZalo) throw new Error("INVALID_CHANNEL");
-      return { updated: applyZaloSourceSnapshot(accountId, request.payload) };
+      const updated = applyZaloSourceSnapshot(accountId, request.payload);
+      return {
+        updated,
+        source_revision: zaloSourceSnapshots.get(accountId)?.revision,
+      };
     }
     if (request.op === "CONNECT" || request.op === "RECONNECT") {
       const channel = requiredChannel(request);

@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError},
     },
@@ -34,6 +34,7 @@ const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const DEFAULT_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
 const DEFAULT_RESTART_DELAY: Duration = Duration::from_millis(250);
 const DEFAULT_STOP_TIMEOUT: Duration = Duration::from_secs(2);
+const RETIRE_CONFIRMATION_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone)]
 pub enum SidecarError {
@@ -108,6 +109,7 @@ enum WriterCommand {
 
 struct Session {
     generation: u64,
+    retiring: Arc<AtomicBool>,
     writer: SyncSender<WriterCommand>,
     pending: Mutex<HashMap<String, PendingCall>>,
     expired: Mutex<HashSet<String>>,
@@ -116,10 +118,16 @@ struct Session {
     fatal: SyncSender<SidecarError>,
 }
 
+struct SidecarEvent {
+    retiring: Arc<AtomicBool>,
+    value: Value,
+}
+
 struct Shared {
     current: Mutex<Option<Arc<Session>>>,
-    events_tx: SyncSender<Value>,
-    events_rx: Mutex<Receiver<Value>>,
+    current_changed: Condvar,
+    events_tx: SyncSender<SidecarEvent>,
+    events_rx: Mutex<Receiver<SidecarEvent>>,
     stopping: AtomicBool,
     last_heartbeat: Mutex<Option<Instant>>,
     config: SidecarConfig,
@@ -163,6 +171,7 @@ impl SidecarManager {
         let (events_tx, events_rx) = mpsc::sync_channel(config.max_events);
         let shared = Arc::new(Shared {
             current: Mutex::new(None),
+            current_changed: Condvar::new(),
             events_tx,
             events_rx: Mutex::new(events_rx),
             stopping: AtomicBool::new(false),
@@ -264,14 +273,24 @@ impl SidecarHandle {
     }
 
     pub(crate) fn next_zalo_source_revision(&self) -> Result<ZaloSourceRevision, SidecarError> {
+        self.active_zalo_source_revision()?
+            .ok_or(SidecarError::Unavailable)
+    }
+
+    pub(crate) fn active_zalo_source_revision(
+        &self,
+    ) -> Result<Option<ZaloSourceRevision>, SidecarError> {
         let generation = self
             .shared
             .current
             .lock()
             .map_err(|_| SidecarError::Unavailable)?
             .as_ref()
-            .ok_or(SidecarError::Unavailable)?
-            .generation;
+            .map(|session| session.generation);
+        let Some(generation) = generation else {
+            // A published generation is cleared only after the supervisor reaps it.
+            return Ok(None);
+        };
         const MAX_JS_INTEGER: u64 = 9_007_199_254_740_991;
         let previous = self
             .shared
@@ -280,10 +299,10 @@ impl SidecarHandle {
                 (current < MAX_JS_INTEGER).then(|| current + 1)
             })
             .map_err(|_| SidecarError::Unavailable)?;
-        Ok(ZaloSourceRevision {
+        Ok(Some(ZaloSourceRevision {
             counter: previous + 1,
             generation,
-        })
+        }))
     }
 
     pub(crate) fn request_with_zalo_source_revision(
@@ -305,6 +324,69 @@ impl SidecarHandle {
             None,
             Some(revision.generation),
         )
+    }
+
+    pub(crate) fn sync_zalo_source_grants(
+        &self,
+        account_id: &str,
+        payload: Value,
+        revision: ZaloSourceRevision,
+    ) -> Result<(), SidecarError> {
+        let response = self.request_with_zalo_source_revision(
+            "ZALO_SOURCE_GRANTS",
+            account_id,
+            payload,
+            revision,
+        );
+        if response.is_ok_and(|response| {
+            response.ok
+                && response
+                    .result
+                    .as_ref()
+                    .and_then(|result| result.get("source_revision"))
+                    .and_then(Value::as_u64)
+                    .is_some_and(|applied| applied >= revision.counter)
+        }) {
+            return Ok(());
+        }
+
+        // The same bounded request path cannot guarantee a disconnect after a failed
+        // update. Signal the supervisor directly and wait for this child to exit.
+        self.retire_generation(revision.generation)
+    }
+
+    fn retire_generation(&self, generation: u64) -> Result<(), SidecarError> {
+        let current = self
+            .shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?;
+        let Some(session) = current
+            .as_ref()
+            .filter(|session| session.generation == generation)
+        else {
+            return Ok(());
+        };
+        session.retiring.store(true, Ordering::Release);
+        // A full fatal slot already has a stop signal queued. A disconnected
+        // receiver is still subject to the same confirmation below.
+        let _ = session.fatal.try_send(SidecarError::Unavailable);
+        let (current, _) = self
+            .shared
+            .current_changed
+            .wait_timeout_while(current, RETIRE_CONFIRMATION_TIMEOUT, |current| {
+                current
+                    .as_ref()
+                    .is_some_and(|session| session.generation == generation)
+            })
+            .map_err(|_| SidecarError::Unavailable)?;
+        if current
+            .as_ref()
+            .is_some_and(|session| session.generation == generation)
+        {
+            return Err(SidecarError::Timeout);
+        }
+        Ok(())
     }
 
     pub fn request(
@@ -351,6 +433,9 @@ impl SidecarHandle {
                 .pending
                 .lock()
                 .map_err(|_| SidecarError::Unavailable)?;
+            if session.retiring.load(Ordering::Acquire) {
+                return Err(SidecarError::Unavailable);
+            }
             let pending_limit = if operation == "HEALTH" {
                 session.max_pending
             } else {
@@ -437,10 +522,21 @@ impl SidecarHandle {
             .events_rx
             .lock()
             .map_err(|_| SidecarError::Unavailable)?;
-        receiver.recv_timeout(timeout).map_err(|error| match error {
-            RecvTimeoutError::Timeout => SidecarError::Timeout,
-            RecvTimeoutError::Disconnected => SidecarError::Unavailable,
-        })
+        let started = Instant::now();
+        loop {
+            let event = receiver
+                .recv_timeout(timeout.saturating_sub(started.elapsed()))
+                .map_err(|error| match error {
+                    RecvTimeoutError::Timeout => SidecarError::Timeout,
+                    RecvTimeoutError::Disconnected => SidecarError::Unavailable,
+                })?;
+            if !event.retiring.load(Ordering::Acquire) {
+                return Ok(event.value);
+            }
+            if started.elapsed() >= timeout {
+                return Err(SidecarError::Timeout);
+            }
+        }
     }
 
     pub fn heartbeat_interval(&self) -> Duration {
@@ -489,6 +585,7 @@ fn launch_child(shared: &Arc<Shared>) -> Result<Runtime, SidecarError> {
     let (fatal_tx, fatal_rx) = mpsc::sync_channel(1);
     let session = Arc::new(Session {
         generation,
+        retiring: Arc::new(AtomicBool::new(false)),
         writer: writer_tx,
         pending: Mutex::new(HashMap::new()),
         expired: Mutex::new(HashSet::new()),
@@ -578,7 +675,7 @@ fn heartbeat_loop(shared: Arc<Shared>) {
 fn reader_loop(
     stdout: impl Read,
     session: Arc<Session>,
-    events: SyncSender<Value>,
+    events: SyncSender<SidecarEvent>,
     fatal: SyncSender<SidecarError>,
     max_frame_bytes: usize,
 ) {
@@ -618,7 +715,14 @@ fn reader_loop(
                     return;
                 }
             }
-            Ok(SidecarMessage::Event(event)) => {
+            Ok(SidecarMessage::Event(value)) => {
+                if session.retiring.load(Ordering::Acquire) {
+                    continue;
+                }
+                let event = SidecarEvent {
+                    retiring: session.retiring.clone(),
+                    value,
+                };
                 if events.send(event).is_err() {
                     let _ = fatal.try_send(SidecarError::Unavailable);
                     return;
@@ -662,8 +766,7 @@ fn read_limited_line<R: BufRead>(
 
 fn supervise(shared: Arc<Shared>, mut runtime: Runtime) {
     loop {
-        monitor_runtime(&shared, &mut runtime);
-        if shared.stopping.load(Ordering::Acquire) {
+        if !monitor_runtime(&shared, &mut runtime) || shared.stopping.load(Ordering::Acquire) {
             break;
         }
         thread::sleep(shared.config.restart_delay);
@@ -682,7 +785,7 @@ fn supervise(shared: Arc<Shared>, mut runtime: Runtime) {
     }
 }
 
-fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) {
+fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) -> bool {
     while !shared.stopping.load(Ordering::Acquire) {
         if runtime.fatal.try_recv().is_ok() {
             break;
@@ -699,23 +802,27 @@ fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) {
         } else {
             Duration::ZERO
         };
-    loop {
+    let reaped = loop {
         match runtime.child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(_)) => break true,
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
-            Ok(None) => {
+            _ => {
                 let _ = runtime.child.kill();
-                let _ = runtime.child.wait();
-                break;
+                break runtime.child.wait().is_ok();
             }
-            Err(_) => {
-                let _ = runtime.child.kill();
-                let _ = runtime.child.wait();
-                break;
+        }
+    };
+    if reaped {
+        if let Ok(mut current) = shared.current.lock() {
+            if current
+                .as_ref()
+                .is_some_and(|active| active.generation == runtime.session.generation)
+            {
+                *current = None;
+                shared.current_changed.notify_all();
             }
         }
     }
-    clear_session(shared, runtime.session.generation, &runtime.session);
     fail_pending(
         &runtime.session,
         if shared.stopping.load(Ordering::Acquire) {
@@ -724,18 +831,7 @@ fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) {
             SidecarError::Unavailable
         },
     );
-}
-
-fn clear_session(shared: &Arc<Shared>, generation: u64, session: &Arc<Session>) {
-    if let Ok(mut current) = shared.current.lock() {
-        if current
-            .as_ref()
-            .is_some_and(|active| active.generation == generation)
-        {
-            *current = None;
-        }
-    }
-    fail_pending(session, SidecarError::Unavailable);
+    reaped
 }
 
 fn fail_pending(session: &Arc<Session>, error: SidecarError) {
