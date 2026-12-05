@@ -60,3 +60,4 @@ corepack pnpm build
 - A job with an `UNKNOWN` or `UNKNOWN_RESULT` outcome may already have been delivered. Check the provider's official app and delivery records, but do not retry it or assume it failed. The Queue screen has no reconciliation action, so leave the app status unresolved.
 
 For detailed operating guidance, start with [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+See also the [manual test guide](docs/MANUAL_TESTING.md) and [open task snapshot](docs/OPEN_TASKS.md).
