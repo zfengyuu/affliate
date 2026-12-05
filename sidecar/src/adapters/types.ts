@@ -5,7 +5,7 @@ import type {
   ChannelAdapterEvent,
   NormalizedChannelGroup,
 } from '@bonbon/contracts/src/channels.js';
-import type { ChannelStatus } from '@bonbon/contracts/src/enums.js';
+import type { ChannelStatus, ChannelType } from '@bonbon/contracts/src/enums.js';
 import type { IsoUtcTimestamp } from '@bonbon/contracts/src/common.js';
 
 export interface AdapterCommandInput {
@@ -72,6 +72,8 @@ export type AdapterEventHandler = (event: ChannelAdapterEvent) => void | Promise
  * types and transport objects stay private to the implementing adapter.
  */
 export interface ChannelAdapter {
+  readonly accountId: string;
+  readonly channel: ChannelType;
   connect(input: ConnectInput): Promise<AdapterCommandAck<'connect', ConnectionResult>>;
   disconnect(input: DisconnectInput): Promise<AdapterCommandAck<'disconnect', DisconnectionResult>>;
   listGroups(input: ListGroupsInput): Promise<AdapterCommandAck<'listGroups', ListGroupsResult>>;

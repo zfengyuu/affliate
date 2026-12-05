@@ -151,6 +151,14 @@ export class MockChannelAdapter implements ChannelAdapter {
     return this.#sentMessages.map((message) => ({ ...message }));
   }
 
+  get accountId(): string {
+    return this.#accountId;
+  }
+
+  get channel(): typeof MOCK_CHANNEL {
+    return MOCK_CHANNEL;
+  }
+
   async connect(input: ConnectInput): Promise<AdapterCommandAck<'connect', ConnectionResult>> {
     if (!belongsToAccount(input.account_id, this.#accountId)) {
       return failureAck('connect', input.command_id, 'ACCOUNT_MISMATCH', 'Account does not match this mock adapter.', { disposition: 'NEVER' });

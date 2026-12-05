@@ -153,6 +153,48 @@ test("does not dispatch account operations through a foreign adapter or channel"
   assert.equal(result.data.groups.length, 2);
 });
 
+test("an unavailable channel request cannot bind the account before a valid connection", async () => {
+  const accountId = "mock-account-1";
+  const adapter = new MockChannelAdapter({
+    account_id: accountId,
+    groups,
+    messages,
+  });
+  const dispatcher = createRpcDispatcher({
+    resolve: (_accountId, channel) =>
+      channel === "MOCK" ? adapter : undefined,
+  });
+  await assert.rejects(
+    dispatcher({
+      ...envelope("LIST_GROUPS", "wrong-channel", accountId),
+      channel: "ZALO_PERSONAL",
+    }),
+    /CONNECTOR_UNAVAILABLE/,
+  );
+  const connected = await dispatcher(
+    envelope("CONNECT", "connect-right", accountId),
+  );
+  assert.equal(connected.state, "CONNECTED");
+});
+
+test("a rejected first connection cannot claim an adapter owned by another account", async () => {
+  const accountId = "mock-account-1";
+  const adapter = new MockChannelAdapter({
+    account_id: accountId,
+    groups,
+    messages,
+  });
+  const dispatcher = createRpcDispatcher({ resolve: () => adapter });
+  const rejected = await dispatcher(
+    envelope("CONNECT", "foreign-first", "mock-account-2"),
+  );
+  assert.equal(rejected.state, "DEGRADED");
+  const connected = await dispatcher(
+    envelope("CONNECT", "owner-second", accountId),
+  );
+  assert.equal(connected.state, "CONNECTED", connected.lastError?.code);
+});
+
 test("JSONL protocol requires scope for connector operations and keeps local conversion accountless", () => {
   const base = {
     v: 1,

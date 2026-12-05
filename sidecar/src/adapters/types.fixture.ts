@@ -5,6 +5,8 @@ const fixtureTimestamp = '2026-11-18T12:00:00.000Z' as IsoUtcTimestamp;
 
 /** Compile-time fixture: every command must implement the correlated ACK shape. */
 export const adapterContractFixture: ChannelAdapter = {
+  accountId: 'account-01',
+  channel: 'MOCK',
   async connect(input) {
     return {
       command_id: input.command_id,

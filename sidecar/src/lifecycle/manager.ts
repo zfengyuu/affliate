@@ -246,6 +246,7 @@ export class ConnectionLifecycleManager {
   async connect(accountId: string, channel: string, commandId: string): Promise<ConnectionSnapshot> {
     const runtime = this.#runtime(accountId, channel);
     if (runtime.state === 'STOPPED' || this.#stopped) return this.#snapshot(runtime);
+    this.#runtimes.set(accountId, runtime);
     if (runtime.disconnectPromise) {
       await runtime.disconnectPromise;
       return this.connect(accountId, channel, commandId);
@@ -321,6 +322,7 @@ export class ConnectionLifecycleManager {
   async reconnect(accountId: string, channel: string, commandId: string): Promise<ConnectionSnapshot> {
     const runtime = this.#runtime(accountId, channel);
     if (runtime.state === 'STOPPED' || this.#stopped) return this.#snapshot(runtime);
+    this.#runtimes.set(accountId, runtime);
     if (runtime.disconnectPromise) {
       await runtime.disconnectPromise;
       return this.reconnect(accountId, channel, commandId);
@@ -404,6 +406,10 @@ export class ConnectionLifecycleManager {
 
   getConnectionState(accountId: string, channel: string): ConnectionSnapshot {
     return this.#snapshot(this.#runtime(accountId, channel));
+  }
+
+  assertAccountChannel(accountId: string, channel: string): void {
+    this.#findRuntime(accountId, channel);
   }
 
   async stopAll(commandId = 'lifecycle-stop'): Promise<void> {
@@ -573,15 +579,24 @@ export class ConnectionLifecycleManager {
     }
   }
 
-  #runtime(accountId: string, channel: string): Runtime {
+  #findRuntime(accountId: string, channel: string): Runtime | undefined {
     const existing = this.#runtimes.get(accountId);
-    if (existing) {
-      if (existing.channel !== channel) {
-        throw new LifecycleFailure('CHANNEL_MISMATCH', 'The account is already registered to another channel.', 'Use the channel saved for this account.');
-      }
-      return existing;
+    if (!existing || existing.channel === channel) return existing;
+    // An unavailable or foreign adapter can leave an error snapshot without binding a channel.
+    if (
+      existing.driver || existing.connectPromise || existing.reconnectPromise || existing.disconnectPromise
+    ) {
+      throw new LifecycleFailure(
+        'CHANNEL_MISMATCH',
+        'The account is already registered to another channel.',
+        'Use the channel saved for this account.',
+      );
     }
-    const runtime: Runtime = {
+    return undefined;
+  }
+
+  #runtime(accountId: string, channel: string): Runtime {
+    return this.#findRuntime(accountId, channel) ?? {
       accountId,
       channel,
       state: this.#stopped ? 'STOPPED' : 'DISCONNECTED',
@@ -594,8 +609,6 @@ export class ConnectionLifecycleManager {
       updatedAt: new Date().toISOString(),
       generation: 0,
     };
-    this.#runtimes.set(accountId, runtime);
-    return runtime;
   }
 
   #driver(runtime: Runtime): LifecycleDriver {

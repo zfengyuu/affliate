@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { Socket } from "node:net";
 import type { ConnectionSnapshot } from "../../lifecycle/manager.js";
 import type { ChannelAdapterEvent } from "@bonbon/contracts/src/channels.js";
-import { RpcFailure, type RpcRequest } from "../../transport/protocol.js";
+import {
+  DEFAULT_MAX_PENDING,
+  RpcFailure,
+  type RpcRequest,
+} from "../../transport/protocol.js";
 import type { TelegramPollCheckpoint } from "./telegram-adapter.js";
 // @ts-expect-error Source tests use Node type stripping.
 import { createTelegramApi, TelegramAdapter } from "./telegram-adapter.ts";
@@ -30,6 +34,7 @@ export class TelegramCredentials {
     { envelope: Envelope; timer: ReturnType<typeof setTimeout> }
   >();
   readonly #waiting = new Map<string, (envelope?: Envelope) => void>();
+  readonly #expired = new Set<string>();
   #buffer = Buffer.alloc(MAX_FRAME_BYTES);
   #length = 0;
   #closed = false;
@@ -62,12 +67,18 @@ export class TelegramCredentials {
       clearTimeout(timer);
     }
     this.#frames.clear();
+    this.#expired.clear();
     for (const deliver of this.#waiting.values()) deliver();
     this.#waiting.clear();
   }
 
   take(requestId: string): Promise<Envelope> {
     if (this.#closed) return Promise.reject(pipeError());
+    if (this.#expired.has(requestId)) {
+      return Promise.reject(
+        new RpcFailure("TELEGRAM_CREDENTIAL_EXPIRED", true),
+      );
+    }
     const existing = this.#frames.get(requestId);
     if (existing) {
       clearTimeout(existing.timer);
@@ -128,13 +139,23 @@ export class TelegramCredentials {
         deliver({ requestId, accountId, botId, bytes });
         continue;
       }
-      if (this.#frames.size >= MAX_ACCOUNTS || this.#frames.has(requestId)) {
+      if (
+        this.#frames.size >= MAX_ACCOUNTS ||
+        this.#frames.has(requestId) ||
+        this.#expired.has(requestId)
+      ) {
         bytes.fill(0);
         throw pipeError();
       }
       const timer = setTimeout(() => {
         this.#frames.delete(requestId);
         bytes.fill(0);
+        // Keep only the request ID so a queued RPC can distinguish expiry from missing setup.
+        this.#expired.add(requestId);
+        if (this.#expired.size > DEFAULT_MAX_PENDING) {
+          const oldest = this.#expired.values().next();
+          if (!oldest.done) this.#expired.delete(oldest.value);
+        }
       }, TIMEOUT_MS);
       this.#frames.set(requestId, {
         envelope: { requestId, accountId, botId, bytes },

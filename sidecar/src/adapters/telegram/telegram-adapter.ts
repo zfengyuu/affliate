@@ -152,6 +152,14 @@ export class TelegramAdapter implements ChannelAdapter {
     this.#checkpoint = checkpoint;
   }
 
+  get accountId(): string {
+    return this.#accountId;
+  }
+
+  get channel(): typeof CHANNEL {
+    return CHANNEL;
+  }
+
   stage(api: TelegramApi, credential: string): () => void {
     const encoded = encodeURIComponent(credential);
     const client = {

@@ -10,6 +10,7 @@ import {
 } from "./telegram-transport.ts";
 import { createRpcDispatcher } from "../../transport/dispatcher.ts";
 import { encodeEvent } from "../../transport/protocol.ts";
+import { serveStdioTransport } from "../../transport/stdio.ts";
 
 const bot = { id: 42, is_bot: true, first_name: "Fixture" };
 const group = { id: -101, type: "supergroup", title: "Example group" };
@@ -127,6 +128,88 @@ test("private frames are correlated to request and account and public frames rej
     await transport.close();
   }
 });
+
+test(
+  "a private frame that expires behind the IPC queue produces a retryable response",
+  { timeout: 6_000 },
+  async () => {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const credentials = new PassThrough();
+    const busy = deferred();
+    const release = deferred();
+    const responses = new Map();
+    let apiCalls = 0;
+    const transport = createTelegramTransport(
+      async () => assert.fail("no provider event expected"),
+      credentials,
+      () => {
+        apiCalls += 1;
+        return mockApi(() => assert.fail("unexpected provider operation"));
+      },
+    );
+    const dispatch = createRpcDispatcher({ resolve: transport.resolve });
+    const server = serveStdioTransport({
+      input: stdin,
+      output: stdout,
+      maxConcurrent: 1,
+      async handleRequest(request) {
+        if (request.id === "ipc-blocker") {
+          busy.resolve();
+          await release.promise;
+          return {};
+        }
+        return transport.dispatch(request, dispatch);
+      },
+    });
+    stdout.on("data", (line) => {
+      const response = JSON.parse(line);
+      responses.get(response.requestId)?.resolve(response);
+    });
+    function request(id, op) {
+      const response = deferred();
+      responses.set(id, response);
+      stdin.write(
+        JSON.stringify({
+          v: 1,
+          id,
+          op,
+          accountId: account,
+          channel: "TELEGRAM",
+          sentAt: new Date().toISOString(),
+          payload: {},
+        }) + "\n",
+      );
+      return response.promise;
+    }
+    try {
+      const blocker = request("ipc-blocker", "GET_CONNECTION_STATE");
+      await busy.promise;
+      credentials.write(pipeFrame());
+      const queued = request(frameId, "CONNECT");
+      await wait(2_050);
+      release.resolve();
+      await blocker;
+      const expired = await queued;
+      assert.equal(expired.ok, false);
+      assert.equal(expired.error.code, "TELEGRAM_CREDENTIAL_EXPIRED");
+      assert.equal(expired.error.retryable, true);
+      assert.equal(apiCalls, 0);
+
+      const retryId = "req_22345678-1234-1234-1234-123456789abc";
+      credentials.write(pipeFrame({ requestId: retryId }));
+      const retry = await request(retryId, "CONNECT");
+      assert.equal(retry.ok, true);
+      assert.equal(retry.result.state, "CONNECTED");
+      assert.equal(apiCalls, 1);
+    } finally {
+      release.resolve();
+      stdin.end();
+      await server;
+      await transport.close();
+    }
+  },
+);
 
 test(
   "private frames and listener slots are isolated between two fake Telegram accounts",

@@ -140,6 +140,24 @@ test('a lifecycle driver that is already bound cannot be reused by another accou
   assert.equal(manager.getConnectionState('account-a', 'MOCK').state, 'CONNECTED');
 });
 
+test('only a resolved driver binds the account to a channel', async () => {
+  const { driver } = fixtureDriver();
+  const manager = new ConnectionLifecycleManager({
+    resolveDriver: (_accountId, channel) => channel === 'MOCK' ? driver : undefined,
+  });
+  const accountId = 'account-a';
+  assert.equal(manager.getConnectionState(accountId, 'ZALO_PERSONAL').state, 'DISCONNECTED');
+  assert.equal(
+    (await manager.startListening(accountId, 'ZALO_PERSONAL', 'listen-wrong')).lastError.code,
+    'NOT_CONNECTED',
+  );
+  const failed = await manager.connect(accountId, 'ZALO_PERSONAL', 'connect-wrong');
+  assert.equal(failed.lastError.code, 'CONNECTOR_UNAVAILABLE');
+  assert.equal(manager.getConnectionState(accountId, 'ZALO_PERSONAL').lastError.code, 'CONNECTOR_UNAVAILABLE');
+  assert.equal((await manager.connect(accountId, 'MOCK', 'connect-right')).state, 'CONNECTED');
+  assert.throws(() => manager.getConnectionState(accountId, 'ZALO_PERSONAL'), { code: 'CHANNEL_MISMATCH' });
+});
+
 test('expired QR becomes actionable DEGRADED state and reconnect recovers', async () => {
   let connectAttempts = 0;
   const { driver } = fixtureDriver({

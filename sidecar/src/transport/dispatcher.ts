@@ -61,7 +61,6 @@ export function createRpcDispatcher(
   resolver: RpcAdapterResolver,
 ): (request: RpcRequest) => Promise<unknown> {
   const adapters = new Map<string, ChannelAdapter>();
-  const adapterScopes = new WeakMap<ChannelAdapter, string>();
   const resolveAdapter = (
     accountId: string,
     channel: string | undefined,
@@ -71,18 +70,15 @@ export function createRpcDispatcher(
     const existing = adapters.get(key);
     if (existing) return existing;
     const resolved = resolver.resolve(accountId, channel);
-    if (resolved) {
-      const previousScope = adapterScopes.get(resolved);
-      if (previousScope !== undefined && previousScope !== key) {
-        throw new LifecycleFailure(
-          "ACCOUNT_SCOPE_MISMATCH",
-          "The adapter is assigned to another account or channel.",
-          "Check the connector configuration.",
-        );
-      }
-      adapterScopes.set(resolved, key);
-      adapters.set(key, resolved);
+    if (!resolved) return undefined;
+    if (resolved.accountId !== accountId || resolved.channel !== channel) {
+      throw new LifecycleFailure(
+        "ACCOUNT_SCOPE_MISMATCH",
+        "The adapter is assigned to another account or channel.",
+        "Check the connector configuration.",
+      );
     }
+    adapters.set(key, resolved);
     return resolved;
   };
   const resolveDriver =
@@ -150,7 +146,7 @@ export function createRpcDispatcher(
     }
 
     const channel = requiredChannel(request);
-    lifecycle.getConnectionState(accountId, channel);
+    lifecycle.assertAccountChannel(accountId, channel);
     const adapter = resolveAdapter(accountId, channel);
     if (!adapter) throw new Error("CONNECTOR_UNAVAILABLE");
     const base = { account_id: accountId, command_id: request.id };
