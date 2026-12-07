@@ -1,6 +1,6 @@
 # Task chưa hoàn thành
 
-Cập nhật ngày 07-12-2026 (giờ Việt Nam). Đợt bàn giao này theo dõi bốn hạng mục còn mở, gồm 1 BLOCKED, 1 TODO và 2 IN_PROGRESS. [Trạng thái tổng thể của nhánh](../STATUS.json)
+Cập nhật ngày 07-12-2026 (giờ Việt Nam). Trang này theo dõi bốn gate trong đợt bàn giao hiện tại: 1 BLOCKED, 1 TODO và 2 IN_PROGRESS; đây không phải toàn bộ backlog. Tổng theo [STATUS.json](../STATUS.json) và [TASK_BOARD.md](../TASK_BOARD.md) là 58 DONE, 9 TODO và 4 IN_PROGRESS; các task mở khác nằm trong bảng công việc.
 
 ## BLOCKED
 

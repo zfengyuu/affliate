@@ -842,12 +842,15 @@
       "blocker": null
     },
     "P04-T08": {
-      "status": "TODO",
+      "status": "IN_PROGRESS",
       "started_at": null,
       "finished_at": null,
-      "commit": null,
+      "commit": "5be93e80775d219f44b0169c71d14b9a8fd3fd05",
       "test_results": [],
-      "evidence": [],
+      "evidence": [
+        "Personal adapter branch agents/p04-t08-personal-adapter at 5be93e80775d219f44b0169c71d14b9a8fd3fd05; adapter remains default-off and safe manual/MOCK acceptance is pending.",
+        "Real Zalo accounts, QR, SDK/API calls, and live sends are outside the authorized scope; manual checklist: docs/test-reports/P04-T08-MANUAL.md on the P04 branch."
+      ],
       "blocker": null
     },
     "P04-T09": {

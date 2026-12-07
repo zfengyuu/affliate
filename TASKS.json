@@ -915,8 +915,8 @@
       ],
       "phase": "P04",
       "priority": "P1",
-      "status": "TODO",
-      "notes": "Unofficial API; can cause account suspension. Do not automate bypass of enforcement or capchas."
+      "status": "IN_PROGRESS",
+      "notes": "Unofficial API; can cause account suspension. Do not automate bypass of enforcement or capchas. Tracked on agents/p04-t08-personal-adapter at 5be93e80775d219f44b0169c71d14b9a8fd3fd05. Adapter remains default-off; safe manual/MOCK acceptance is pending. Real Zalo accounts, QR, SDK/API calls, and live sends are outside the authorized scope."
     },
     {
       "id": "P04-T09",
