@@ -4,6 +4,7 @@
 //! a process restart never removes or retries a queued database job implicitly.
 
 mod protocol;
+pub mod events;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -12,7 +13,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError},
     },
@@ -44,6 +45,7 @@ const TELEGRAM_REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const DEFAULT_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
 const DEFAULT_RESTART_DELAY: Duration = Duration::from_millis(250);
 const DEFAULT_STOP_TIMEOUT: Duration = Duration::from_secs(2);
+const RETIRE_CONFIRMATION_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone)]
 pub enum SidecarError {
@@ -79,6 +81,8 @@ pub struct SidecarConfig {
     pub executable: PathBuf,
     pub args: Vec<OsString>,
     pub environment: Vec<(OsString, OsString)>,
+    pub zalo_pause_latch: Option<Arc<AtomicBool>>,
+    pub zalo_personal_enabled: bool,
     pub max_frame_bytes: usize,
     pub max_pending: usize,
     pub max_events: usize,
@@ -92,10 +96,13 @@ pub struct SidecarConfig {
 
 impl SidecarConfig {
     pub fn new(executable: impl Into<PathBuf>) -> Self {
+        let executable = resolve_executable(executable.into());
         Self {
-            executable: executable.into(),
+            executable,
             args: Vec::new(),
             environment: Vec::new(),
+            zalo_pause_latch: None,
+            zalo_personal_enabled: false,
             max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
             max_pending: DEFAULT_MAX_PENDING,
             max_events: DEFAULT_MAX_EVENTS,
@@ -107,6 +114,29 @@ impl SidecarConfig {
             telegram_credentials: false,
         }
     }
+}
+
+fn resolve_executable(executable: PathBuf) -> PathBuf {
+    if executable.is_absolute() || executable.components().count() > 1 {
+        return executable;
+    }
+    let Some(search_path) = std::env::var_os("PATH") else {
+        return executable;
+    };
+    for directory in std::env::split_paths(&search_path) {
+        let candidate = directory.join(&executable);
+        if candidate.is_file() {
+            return candidate;
+        }
+        #[cfg(windows)]
+        {
+            let candidate = candidate.with_extension("exe");
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    executable
 }
 
 struct PendingCall {
@@ -129,6 +159,7 @@ enum WriterCommand {
 
 struct Session {
     generation: u64,
+    retiring: Arc<AtomicBool>,
     writer: SyncSender<WriterCommand>,
     #[cfg(target_os = "macos")]
     telegram_credentials: bool,
@@ -139,14 +170,28 @@ struct Session {
     fatal: SyncSender<SidecarError>,
 }
 
+struct SidecarEvent {
+    generation: u64,
+    retiring: Arc<AtomicBool>,
+    value: Value,
+}
+
 struct Shared {
     current: Mutex<Option<Arc<Session>>>,
-    events_tx: SyncSender<(u64, Value)>,
-    events_rx: Mutex<Receiver<(u64, Value)>>,
+    current_changed: Condvar,
+    events_tx: SyncSender<SidecarEvent>,
+    events_rx: Mutex<Receiver<SidecarEvent>>,
     stopping: AtomicBool,
     last_heartbeat: Mutex<Option<Instant>>,
     config: SidecarConfig,
     generation: AtomicU64,
+    zalo_source_revision: AtomicU64,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ZaloSourceRevision {
+    counter: u64,
+    generation: u64,
 }
 
 pub struct SidecarManager {
@@ -179,12 +224,14 @@ impl SidecarManager {
         let (events_tx, events_rx) = mpsc::sync_channel(config.max_events);
         let shared = Arc::new(Shared {
             current: Mutex::new(None),
+            current_changed: Condvar::new(),
             events_tx,
             events_rx: Mutex::new(events_rx),
             stopping: AtomicBool::new(false),
             last_heartbeat: Mutex::new(None),
             config,
             generation: AtomicU64::new(0),
+            zalo_source_revision: AtomicU64::new(0),
         });
 
         let runtime = launch_child(&shared)?;
@@ -255,6 +302,190 @@ impl Drop for SidecarManager {
 }
 
 impl SidecarHandle {
+    pub(crate) fn set_zalo_paused(&self, engaged: bool) -> Result<(), SidecarError> {
+        if engaged {
+            if let Some(latch) = &self.shared.config.zalo_pause_latch {
+                latch.store(true, Ordering::Release);
+            }
+        }
+        // When Zalo is disabled, pausing it must never retire the shared child
+        // that may still be serving Telegram.
+        if !self.shared.config.zalo_personal_enabled {
+            if !engaged {
+                if let Some(latch) = &self.shared.config.zalo_pause_latch {
+                    latch.store(false, Ordering::Release);
+                }
+            }
+            return Ok(());
+        }
+        if self.shared.stopping.load(Ordering::Acquire) {
+            return Err(SidecarError::Stopped);
+        }
+        let session = self
+            .shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?
+            .clone();
+        let Some(session) = session else {
+            // The prior child has already been reaped. A replacement starts paused.
+            return if engaged {
+                Ok(())
+            } else {
+                Err(SidecarError::Unavailable)
+            };
+        };
+        let result = self
+            .request_in_generation(
+                "ZALO_KILL_SWITCH",
+                None,
+                None,
+                serde_json::json!({ "engaged": engaged }),
+                None,
+                Some(session.generation),
+            )
+            .and_then(|response| {
+                if response.ok
+                    && response
+                        .result
+                        .as_ref()
+                        .and_then(|state| state.get("engaged"))
+                        .and_then(Value::as_bool)
+                        == Some(engaged)
+                {
+                    return Ok(());
+                }
+                Err(SidecarError::Response(
+                    "Zalo pause state was not confirmed".to_owned(),
+                ))
+            });
+
+        if engaged && result.is_err() {
+            // Even if the child exited during the RPC, its buffered events still
+            // belong to this session and must be discarded.
+            session.retiring.store(true, Ordering::Release);
+            return self.retire_generation(session.generation);
+        }
+        result
+    }
+
+    pub(crate) fn next_zalo_source_revision(&self) -> Result<ZaloSourceRevision, SidecarError> {
+        self.active_zalo_source_revision()?
+            .ok_or(SidecarError::Unavailable)
+    }
+
+    pub(crate) fn active_zalo_source_revision(
+        &self,
+    ) -> Result<Option<ZaloSourceRevision>, SidecarError> {
+        let generation = self
+            .shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?
+            .as_ref()
+            .map(|session| session.generation);
+        let Some(generation) = generation else {
+            // A published generation is cleared only after the supervisor reaps it.
+            return Ok(None);
+        };
+        const MAX_JS_INTEGER: u64 = 9_007_199_254_740_991;
+        let previous = self
+            .shared
+            .zalo_source_revision
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                (current < MAX_JS_INTEGER).then(|| current + 1)
+            })
+            .map_err(|_| SidecarError::Unavailable)?;
+        Ok(Some(ZaloSourceRevision {
+            counter: previous + 1,
+            generation,
+        }))
+    }
+
+    pub(crate) fn request_with_zalo_source_revision(
+        &self,
+        operation: &str,
+        account_id: &str,
+        mut payload: Value,
+        revision: ZaloSourceRevision,
+    ) -> Result<RpcResponse, SidecarError> {
+        let object = payload.as_object_mut().ok_or_else(|| {
+            SidecarError::Response("Zalo source grant payload must be an object".to_owned())
+        })?;
+        object.insert("source_revision".to_owned(), revision.counter.into());
+        self.request_in_generation(
+            operation,
+            Some(account_id),
+            Some("ZALO_PERSONAL"),
+            payload,
+            None,
+            Some(revision.generation),
+        )
+    }
+
+    pub(crate) fn sync_zalo_source_grants(
+        &self,
+        account_id: &str,
+        payload: Value,
+        revision: ZaloSourceRevision,
+    ) -> Result<(), SidecarError> {
+        let response = self.request_with_zalo_source_revision(
+            "ZALO_SOURCE_GRANTS",
+            account_id,
+            payload,
+            revision,
+        );
+        if response.is_ok_and(|response| {
+            response.ok
+                && response
+                    .result
+                    .as_ref()
+                    .and_then(|result| result.get("source_revision"))
+                    .and_then(Value::as_u64)
+                    .is_some_and(|applied| applied >= revision.counter)
+        }) {
+            return Ok(());
+        }
+
+        // The same bounded request path cannot guarantee a disconnect after a failed
+        // update. Signal the supervisor directly and wait for this child to exit.
+        self.retire_generation(revision.generation)
+    }
+
+    fn retire_generation(&self, generation: u64) -> Result<(), SidecarError> {
+        let current = self
+            .shared
+            .current
+            .lock()
+            .map_err(|_| SidecarError::Unavailable)?;
+        let Some(session) = current
+            .as_ref()
+            .filter(|session| session.generation == generation)
+        else {
+            return Ok(());
+        };
+        session.retiring.store(true, Ordering::Release);
+        // A full fatal slot already has a stop signal queued. A disconnected
+        // receiver is still subject to the same confirmation below.
+        let _ = session.fatal.try_send(SidecarError::Unavailable);
+        let (current, _) = self
+            .shared
+            .current_changed
+            .wait_timeout_while(current, RETIRE_CONFIRMATION_TIMEOUT, |current| {
+                current
+                    .as_ref()
+                    .is_some_and(|session| session.generation == generation)
+            })
+            .map_err(|_| SidecarError::Unavailable)?;
+        if current
+            .as_ref()
+            .is_some_and(|session| session.generation == generation)
+        {
+            return Err(SidecarError::Timeout);
+        }
+        Ok(())
+    }
+
     pub fn request(
         &self,
         operation: &str,
@@ -263,9 +494,7 @@ impl SidecarHandle {
         payload: Value,
         timeout: Option<Duration>,
     ) -> Result<RpcResponse, SidecarError> {
-        let session = self.current_session()?;
-        let request = RpcRequest::new(operation, account_id, channel, payload);
-        self.request_in_session(&session, request, timeout)
+        self.request_in_generation(operation, account_id, channel, payload, timeout, None)
     }
 
     fn current_session(&self) -> Result<Arc<Session>, SidecarError> {
@@ -278,6 +507,23 @@ impl SidecarHandle {
             .map_err(|_| SidecarError::Unavailable)?
             .clone()
             .ok_or(SidecarError::Unavailable)
+    }
+
+    fn request_in_generation(
+        &self,
+        operation: &str,
+        account_id: Option<&str>,
+        channel: Option<&str>,
+        payload: Value,
+        timeout: Option<Duration>,
+        generation: Option<u64>,
+    ) -> Result<RpcResponse, SidecarError> {
+        let session = self.current_session()?;
+        if generation.is_some_and(|expected| expected != session.generation) {
+            return Err(SidecarError::Unavailable);
+        }
+        let request = RpcRequest::new(operation, account_id, channel, payload);
+        self.request_in_session(&session, request, timeout)
     }
 
     #[cfg(target_os = "macos")]
@@ -314,7 +560,6 @@ impl SidecarHandle {
         self.enqueue_request(&session, request, command, Some(TELEGRAM_REQUEST_TIMEOUT))
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn is_current_generation(&self, generation: u64) -> bool {
         self.current_session()
             .is_ok_and(|session| session.generation == generation)
@@ -336,6 +581,7 @@ impl SidecarHandle {
         let Some(session) = current else {
             return Ok(());
         };
+        session.retiring.store(true, Ordering::Release);
         let _ = session.fatal.try_send(SidecarError::Unavailable);
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -359,7 +605,6 @@ impl SidecarHandle {
         }
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn acknowledge_telegram_event(
         &self,
         generation: u64,
@@ -416,6 +661,9 @@ impl SidecarHandle {
                 .pending
                 .lock()
                 .map_err(|_| SidecarError::Unavailable)?;
+            if session.retiring.load(Ordering::Acquire) {
+                return Err(SidecarError::Unavailable);
+            }
             let pending_limit = if request.op == "HEALTH" {
                 session.max_pending
             } else {
@@ -509,10 +757,23 @@ impl SidecarHandle {
             .events_rx
             .lock()
             .map_err(|_| SidecarError::Unavailable)?;
-        receiver.recv_timeout(timeout).map_err(|error| match error {
-            RecvTimeoutError::Timeout => SidecarError::Timeout,
-            RecvTimeoutError::Disconnected => SidecarError::Unavailable,
-        })
+        let started = Instant::now();
+        loop {
+            let event = receiver
+                .recv_timeout(timeout.saturating_sub(started.elapsed()))
+                .map_err(|error| match error {
+                    RecvTimeoutError::Timeout => SidecarError::Timeout,
+                    RecvTimeoutError::Disconnected => SidecarError::Unavailable,
+                })?;
+            if !event.retiring.load(Ordering::Acquire)
+                && self.is_current_generation(event.generation)
+            {
+                return Ok((event.generation, event.value));
+            }
+            if started.elapsed() >= timeout {
+                return Err(SidecarError::Timeout);
+            }
+        }
     }
 
     pub fn heartbeat_interval(&self) -> Duration {
@@ -522,20 +783,35 @@ impl SidecarHandle {
 
 fn launch_child(shared: &Arc<Shared>) -> Result<Runtime, SidecarError> {
     let mut command = Command::new(&shared.config.executable);
+    command.env_clear();
     command
         .args(&shared.config.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (key, value) in &shared.config.environment {
-        command.env(key, value);
-    }
     #[cfg(target_os = "macos")]
     let telegram_pipes = if shared.config.telegram_credentials {
         Some(configure_telegram_pipe(&mut command)?)
     } else {
         None
     };
+    // Never inherit ambient environment. Only the opt-in Zalo flag explicitly
+    // supplied by Rust may cross the process boundary.
+    for (key, value) in &shared.config.environment {
+        if matches!(key.to_str(), Some("BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL")) {
+            command.env(key, value);
+        }
+    }
+    if let Some(latch) = &shared.config.zalo_pause_latch {
+        command.env(
+            "BONBON_ZALO_KILL_SWITCH_ENGAGED",
+            if latch.load(Ordering::Acquire) {
+                "1"
+            } else {
+                "0"
+            },
+        );
+    }
     let mut child = command
         .spawn()
         .map_err(|error| SidecarError::Io(error.to_string()))?;
@@ -562,6 +838,7 @@ fn launch_child(shared: &Arc<Shared>) -> Result<Runtime, SidecarError> {
     let (fatal_tx, fatal_rx) = mpsc::sync_channel(1);
     let session = Arc::new(Session {
         generation,
+        retiring: Arc::new(AtomicBool::new(false)),
         writer: writer_tx,
         #[cfg(target_os = "macos")]
         telegram_credentials: telegram_pipe.is_some(),
@@ -687,7 +964,7 @@ fn heartbeat_loop(shared: Arc<Shared>) {
 fn reader_loop(
     stdout: impl Read,
     session: Arc<Session>,
-    events: SyncSender<(u64, Value)>,
+    events: SyncSender<SidecarEvent>,
     fatal: SyncSender<SidecarError>,
     max_frame_bytes: usize,
 ) {
@@ -727,8 +1004,16 @@ fn reader_loop(
                     return;
                 }
             }
-            Ok(SidecarMessage::Event(event)) => {
-                if events.send((session.generation, event)).is_err() {
+            Ok(SidecarMessage::Event(value)) => {
+                if session.retiring.load(Ordering::Acquire) {
+                    continue;
+                }
+                let event = SidecarEvent {
+                    generation: session.generation,
+                    retiring: session.retiring.clone(),
+                    value,
+                };
+                if events.send(event).is_err() {
                     let _ = fatal.try_send(SidecarError::Unavailable);
                     return;
                 }
@@ -771,19 +1056,21 @@ fn read_limited_line<R: BufRead>(
 
 fn supervise(shared: Arc<Shared>, mut runtime: Runtime) {
     loop {
-        monitor_runtime(&shared, &mut runtime);
-        if shared.stopping.load(Ordering::Acquire) {
+        if !monitor_runtime(&shared, &mut runtime) || shared.stopping.load(Ordering::Acquire) {
             break;
         }
         thread::sleep(shared.config.restart_delay);
         if shared.stopping.load(Ordering::Acquire) {
             break;
         }
+        // Publish the child under the same lock used to capture a pause target.
+        // A pause either sees this child or its latch is set before launch reads it.
+        let Ok(mut current) = shared.current.lock() else {
+            break;
+        };
         match launch_child(&shared) {
             Ok(restarted) => {
-                if let Ok(mut current) = shared.current.lock() {
-                    *current = Some(restarted.session.clone());
-                }
+                *current = Some(restarted.session.clone());
                 runtime = restarted;
             }
             Err(_) => continue,
@@ -791,7 +1078,7 @@ fn supervise(shared: Arc<Shared>, mut runtime: Runtime) {
     }
 }
 
-fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) {
+fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) -> bool {
     while !shared.stopping.load(Ordering::Acquire) {
         if runtime.fatal.try_recv().is_ok() {
             break;
@@ -808,23 +1095,27 @@ fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) {
         } else {
             Duration::ZERO
         };
-    loop {
+    let reaped = loop {
         match runtime.child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(_)) => break true,
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
-            Ok(None) => {
+            _ => {
                 let _ = runtime.child.kill();
-                let _ = runtime.child.wait();
-                break;
+                break runtime.child.wait().is_ok();
             }
-            Err(_) => {
-                let _ = runtime.child.kill();
-                let _ = runtime.child.wait();
-                break;
+        }
+    };
+    if reaped {
+        if let Ok(mut current) = shared.current.lock() {
+            if current
+                .as_ref()
+                .is_some_and(|active| active.generation == runtime.session.generation)
+            {
+                *current = None;
+                shared.current_changed.notify_all();
             }
         }
     }
-    clear_session(shared, runtime.session.generation, &runtime.session);
     fail_pending(
         &runtime.session,
         if shared.stopping.load(Ordering::Acquire) {
@@ -833,18 +1124,7 @@ fn monitor_runtime(shared: &Arc<Shared>, runtime: &mut Runtime) {
             SidecarError::Unavailable
         },
     );
-}
-
-fn clear_session(shared: &Arc<Shared>, generation: u64, session: &Arc<Session>) {
-    if let Ok(mut current) = shared.current.lock() {
-        if current
-            .as_ref()
-            .is_some_and(|active| active.generation == generation)
-        {
-            *current = None;
-        }
-    }
-    fail_pending(session, SidecarError::Unavailable);
+    reaped
 }
 
 fn fail_pending(session: &Arc<Session>, error: SidecarError) {

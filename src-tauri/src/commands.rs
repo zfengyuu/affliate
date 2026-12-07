@@ -27,13 +27,14 @@ use crate::{
     db::audit::{AuditError, AuditQuery, AuditStore, HistoryFilters, HistoryQuery},
     db::repositories::{
         Account, AccountListFilter, AccountRepository, AccountStatus, AffiliateProfile,
-        AffiliateProfileListFilter, AffiliateProfileRepository, ChannelType, GroupListFilter,
-        GroupRepository, GroupRole, NewAffiliateProfile, PageRequest, RepositoryError,
+        AffiliateProfileListFilter, AffiliateProfileRepository, ChannelType, DiscoveredGroup,
+        GroupListFilter, GroupRepository, GroupRole, NewAccount, NewAffiliateProfile, PageRequest,
+        RepositoryError,
         UpdateAffiliateProfile, UpdateGroupPermission, UtcTimestamp,
     },
     queue::{self, ManualResolution, QueueError},
     security::SecretService,
-    sidecar::{SidecarHandle, SidecarState},
+    sidecar::{SidecarHandle, SidecarState, ZaloSourceRevision},
 };
 
 const MAX_TEXT: usize = 4_000;
@@ -102,6 +103,9 @@ fn queue_error(error: QueueError) -> AppError {
         ),
         QueueError::Conflict => {
             AppError::validation("ID công việc đã tồn tại hoặc dữ liệu liên kết không hợp lệ.")
+        }
+        QueueError::ConnectorPauseUnconfirmed => {
+            AppError::unavailable("Không thể xác nhận dừng kết nối Zalo thử.")
         }
         QueueError::InvalidInput => AppError::validation("Dữ liệu công việc không hợp lệ."),
         QueueError::UnauthorizedDestination => {
@@ -956,15 +960,39 @@ pub struct PausedRequest {
     paused: bool,
 }
 
+async fn apply_zalo_kill_switch(sidecar: &SidecarState, engaged: bool) -> IpcResult<()> {
+    let handle = sidecar.0.clone();
+    tauri::async_runtime::spawn_blocking(move || handle.set_zalo_paused(engaged))
+        .await
+        .map_err(|_| AppError::unavailable("Không thể xác nhận dừng kết nối Zalo thử."))?
+        .map_err(|_| AppError::unavailable("Không thể xác nhận dừng kết nối Zalo thử."))
+}
+
 #[tauri::command]
 pub async fn set_kill_switch(
     request: PausedRequest,
     db: State<'_, SqlitePool>,
     sender: State<'_, queue::sender::SenderControl>,
+    sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
-    queue::sender::set_pause_state(&db, &sender, request.paused)
-        .await
-        .map_err(queue_error)?;
+    let _change = sender.lock_pause_changes().await;
+    if request.paused {
+        // Keep Rust fail-closed even when persisting the pause or notifying the child fails.
+        let (persisted, notified) = tokio::join!(
+            queue::sender::set_pause_state(&db, &sender, true),
+            apply_zalo_kill_switch(&sidecar, true),
+        );
+        persisted.map_err(queue_error)?;
+        notified?;
+    } else if sender.is_paused() {
+        // Finish any send that triggered a pause before releasing the adapter latch.
+        sender.wait_for_active_send().await;
+        apply_zalo_kill_switch(&sidecar, false).await?;
+        if let Err(error) = queue::sender::set_pause_state(&db, &sender, false).await {
+            apply_zalo_kill_switch(&sidecar, true).await?;
+            return Err(queue_error(error));
+        }
+    }
     get_app_status(db).await
 }
 
@@ -979,9 +1007,75 @@ pub async fn list_accounts(db: State<'_, SqlitePool>) -> IpcResult<Vec<Value>> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct CreatePersonalZaloTestAccountRequest {
+    display_name: String,
+    expected_user_id: String,
+}
+
+#[tauri::command]
+pub async fn create_zalo_personal_test_account(
+    request: CreatePersonalZaloTestAccountRequest,
+    db: State<'_, SqlitePool>,
+) -> IpcResult<Value> {
+    validate_text(&request.display_name, 200, "display name")?;
+    if request.display_name.trim().is_empty() {
+        return Err(AppError::validation("Hãy đặt tên cho tài khoản thử nghiệm."));
+    }
+    let expected_user_id = validate_zalo_user_id(&request.expected_user_id)?;
+    let account = AccountRepository::new((*db).clone())
+        .create(NewAccount {
+            id: format!("zalo-test-{}", Uuid::new_v4().simple()),
+            channel: ChannelType::ZaloPersonal,
+            external_account_id: Some(expected_user_id.to_owned()),
+            display_name: request.display_name,
+            status: AccountStatus::Disconnected,
+            is_test_account: true,
+            secret_ref: None,
+            last_heartbeat: None,
+            last_error: None,
+        })
+        .await
+        .map_err(repo_error)?;
+    Ok(account_json(account))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LoginRequest {
     channel: String,
     account_id: String,
+}
+
+fn validate_zalo_user_id(user_id: &str) -> IpcResult<&str> {
+    if user_id.is_empty()
+        || user_id.len() > 64
+        || !user_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AppError::new(
+            "ZALO_IDENTITY_REQUIRED",
+            "Hãy dùng hồ sơ thử nghiệm có mã người dùng Zalo hợp lệ để ghép nối.",
+            false,
+        ));
+    }
+    Ok(user_id)
+}
+
+fn zalo_connection_payload(
+    account: &crate::db::repositories::Account,
+    sender: &queue::sender::SenderControl,
+) -> IpcResult<Value> {
+    if account.channel != ChannelType::ZaloPersonal {
+        return Ok(json!({}));
+    }
+    if sender.is_paused() {
+        return Err(AppError::new(
+            "KILL_SWITCH_ACTIVE",
+            "Bỏ tạm dừng trước khi kết nối tài khoản thử.",
+            false,
+        ));
+    }
+    let expected = validate_zalo_user_id(account.external_account_id.as_deref().unwrap_or(""))?;
+    Ok(json!({ "expected_user_id": expected }))
 }
 
 fn validate_login_request(request: &LoginRequest) -> IpcResult<()> {
@@ -1002,6 +1096,11 @@ async fn load_connection_account(db: &SqlitePool, request: &LoginRequest) -> Ipc
     if account.channel.as_db_value() != request.channel {
         return Err(AppError::validation(
             "Kênh kết nối không khớp với tài khoản đã lưu.",
+        ));
+    }
+    if account.channel == ChannelType::ZaloPersonal && !account.is_test_account {
+        return Err(AppError::validation(
+            "Connector Zalo cá nhân chỉ nhận tài khoản được đánh dấu thử nghiệm.",
         ));
     }
     Ok(account)
@@ -1050,12 +1149,24 @@ async fn persist_connection_snapshot(
         .last_error
         .as_ref()
         .map(|error| format!("{}: {}", error.code, error.message));
-    let updated = AccountRepository::new(db.clone())
-        .update_connection_status(
-            account,
-            account_status_for_connection(snapshot.state, account.channel),
-            last_error.as_deref(),
+    let status = if account.channel == ChannelType::ZaloPersonal {
+        let paused = sqlx::query_scalar::<_, bool>(
+            "SELECT COALESCE((SELECT json_value FROM app_settings WHERE key = 'is_paused'), 'false') = 'true'",
         )
+        .fetch_one(db)
+        .await
+        // If pause state cannot be read, never persist an active Zalo state.
+        .unwrap_or(true);
+        if paused {
+            AccountStatus::Disconnected
+        } else {
+            account_status_for_connection(snapshot.state, account.channel)
+        }
+    } else {
+        account_status_for_connection(snapshot.state, account.channel)
+    };
+    let updated = AccountRepository::new(db.clone())
+        .update_connection_status(account, status, last_error.as_deref())
         .await
         .map_err(repo_error)?;
     if !updated {
@@ -1068,12 +1179,14 @@ async fn connect_requested_account(
     db: &SqlitePool,
     sidecar: &SidecarState,
     secrets: &SecretService,
+    sender: &queue::sender::SenderControl,
     request: &LoginRequest,
     operation: &'static str,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(request)?;
     let _account_operation = ACCOUNT_OPERATIONS.lock_account(&request.account_id).await;
     let account = load_connection_account(db, request).await?;
+    let payload = zalo_connection_payload(&account, sender)?;
     let snapshot = if account.channel == ChannelType::Telegram {
         #[cfg(target_os = "macos")]
         {
@@ -1118,7 +1231,15 @@ async fn connect_requested_account(
             ));
         }
     } else {
-        lifecycle_request(sidecar, operation, &request.account_id, &request.channel).await?
+        lifecycle_request_with_payload(
+            sidecar,
+            operation,
+            &request.account_id,
+            &request.channel,
+            payload,
+            None,
+        )
+        .await?
     };
     persist_connection_snapshot(db, &account, &snapshot).await?;
     Ok(snapshot)
@@ -1130,17 +1251,26 @@ async fn lifecycle_request(
     account_id: &str,
     channel: &str,
 ) -> IpcResult<ConnectionSnapshot> {
+    lifecycle_request_with_payload(sidecar, operation, account_id, channel, json!({}), None).await
+}
+
+async fn lifecycle_request_with_payload(
+    sidecar: &SidecarState,
+    operation: &'static str,
+    account_id: &str,
+    channel: &str,
+    payload: Value,
+    source_revision: Option<ZaloSourceRevision>,
+) -> IpcResult<ConnectionSnapshot> {
     let handle: SidecarHandle = sidecar.0.clone();
     let account_id = account_id.to_owned();
     let channel = channel.to_owned();
     let response = tauri::async_runtime::spawn_blocking(move || {
-        handle.request(
-            operation,
-            Some(&account_id),
-            Some(&channel),
-            json!({}),
-            None,
-        )
+        if let Some(revision) = source_revision {
+            handle.request_with_zalo_source_revision(operation, &account_id, payload, revision)
+        } else {
+            handle.request(operation, Some(&account_id), Some(&channel), payload, None)
+        }
     })
     .await
     .map_err(|_| AppError::unavailable("Tiến trình kết nối không phản hồi. Hãy thử lại."))?
@@ -1207,8 +1337,66 @@ pub async fn start_login(
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
     secrets: State<'_, SecretService>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<ConnectionSnapshot> {
-    connect_requested_account(&db, &sidecar, &secrets, &request, "CONNECT").await
+    connect_requested_account(&db, &sidecar, &secrets, &sender, &request, "CONNECT").await
+}
+
+async fn zalo_source_grants(db: &SqlitePool, account_id: &str) -> IpcResult<Value> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT group_id, expires_at FROM group_permissions
+         WHERE account_id = ? AND channel = 'ZALO_PERSONAL'
+           AND role IN ('SOURCE', 'BIDIRECTIONAL') AND enabled = 1
+           AND julianday(expires_at) > julianday('now')
+         ORDER BY group_id LIMIT 5001",
+    )
+    .bind(account_id)
+    .fetch_all(db)
+    .await
+    .map_err(|_| AppError::unavailable("Không thể tải quyền nhóm nguồn hiện tại."))?;
+    let grants = rows
+        .into_iter()
+        .map(|(group_id, expires_at)| json!({ "group_id": group_id, "expires_at": expires_at }))
+        .collect::<Vec<_>>();
+    let payload = json!({ "source_grants": grants });
+    if grants.len() > 5_000 || payload.to_string().len() > 192 * 1024 {
+        return Err(AppError::validation("Danh sách quyền nhóm nguồn quá lớn."));
+    }
+    Ok(payload)
+}
+
+fn zalo_source_sync_error() -> AppError {
+    AppError::new(
+        "ZALO_SOURCE_SYNC_UNCONFIRMED",
+        "Quyền nhóm đã lưu. Chưa xác nhận cập nhật quyền hoặc dừng listener Zalo.",
+        true,
+    )
+}
+
+async fn refresh_zalo_source_grants(
+    db: &SqlitePool,
+    sidecar: &SidecarState,
+    account_id: &str,
+) -> IpcResult<()> {
+    let handle = sidecar.0.clone();
+    // Reserve the revision before the database snapshot so a delayed START cannot
+    // publish stale consent after this update.
+    let Some(revision) = handle
+        .active_zalo_source_revision()
+        .map_err(|_| zalo_source_sync_error())?
+    else {
+        return Ok(());
+    };
+    let payload = zalo_source_grants(db, account_id)
+        .await
+        .unwrap_or_else(|_| json!({ "source_grants": [] }));
+    let account_id = account_id.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        handle.sync_zalo_source_grants(&account_id, payload, revision)
+    })
+    .await
+    .map_err(|_| zalo_source_sync_error())?
+    .map_err(|_| zalo_source_sync_error())
 }
 
 #[tauri::command]
@@ -1216,15 +1404,27 @@ pub async fn start_listening(
     request: LoginRequest,
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<ConnectionSnapshot> {
     validate_login_request(&request)?;
     let _account_operation = ACCOUNT_OPERATIONS.lock_account(&request.account_id).await;
     let account = load_connection_account(&db, &request).await?;
-    let snapshot = lifecycle_request(
+    let (payload, source_revision) = if account.channel == ChannelType::ZaloPersonal {
+        zalo_connection_payload(&account, &sender)?;
+        let revision = sidecar.0.next_zalo_source_revision().map_err(|_| {
+            AppError::unavailable("Không thể đồng bộ quyền nhóm nguồn với tiến trình kết nối.")
+        })?;
+        (zalo_source_grants(&db, &account.id).await?, Some(revision))
+    } else {
+        (json!({}), None)
+    };
+    let snapshot = lifecycle_request_with_payload(
         &sidecar,
         "START_LISTENING",
         &request.account_id,
         &request.channel,
+        payload,
+        source_revision,
     )
     .await?;
     persist_connection_snapshot(&db, &account, &snapshot).await?;
@@ -1237,8 +1437,9 @@ pub async fn reconnect_account(
     db: State<'_, SqlitePool>,
     sidecar: State<'_, SidecarState>,
     secrets: State<'_, SecretService>,
+    sender: State<'_, queue::sender::SenderControl>,
 ) -> IpcResult<ConnectionSnapshot> {
-    connect_requested_account(&db, &sidecar, &secrets, &request, "RECONNECT").await
+    connect_requested_account(&db, &sidecar, &secrets, &sender, &request, "RECONNECT").await
 }
 
 #[tauri::command]
@@ -1292,11 +1493,81 @@ pub struct AccountIdRequest {
 }
 
 #[tauri::command]
-pub async fn get_ephemeral_qr(request: AccountIdRequest) -> IpcResult<Value> {
+pub async fn get_ephemeral_qr(
+    request: AccountIdRequest,
+    db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
+    sender: State<'_, queue::sender::SenderControl>,
+) -> IpcResult<Value> {
     validate_id(&request.account_id)?;
-    Err(AppError::unavailable(
-        "Không có bộ kết nối đang chạy để cấp mã ghép nối.",
-    ))
+    let account = AccountRepository::new((*db).clone())
+        .get(&request.account_id)
+        .await
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
+    if account.channel != ChannelType::ZaloPersonal || !account.is_test_account {
+        return Err(AppError::validation(
+            "Mã ghép nối chỉ khả dụng cho tài khoản Zalo thử nghiệm.",
+        ));
+    }
+
+    zalo_connection_payload(&account, &sender)?;
+    let handle = sidecar.0.clone();
+    let account_id = request.account_id.clone();
+    let channel = account.channel.as_db_value().to_owned();
+    let response = tauri::async_runtime::spawn_blocking(move || {
+        handle.request(
+            "GET_EPHEMERAL_QR",
+            Some(&account_id),
+            Some(&channel),
+            json!({}),
+            None,
+        )
+    })
+    .await
+    .map_err(|_| AppError::unavailable("Không thể lấy mã ghép nối tạm thời."))?
+    .map_err(|_| AppError::unavailable("Không thể liên hệ tiến trình kết nối."))?;
+    if !response.ok {
+        return Err(AppError::unavailable(
+            "Mã ghép nối chưa sẵn sàng hoặc connector đang tắt.",
+        ));
+    }
+    let result = response.result.ok_or_else(|| {
+        AppError::new(
+            "INVALID_CONNECTOR_RESPONSE",
+            "Tiến trình kết nối trả về mã không hợp lệ.",
+            false,
+        )
+    })?;
+    let image = result
+        .get("qr_image")
+        .and_then(Value::as_str)
+        .filter(|image| {
+            image.starts_with("data:image/png;base64,") && image.len() <= 100_000
+        })
+        .ok_or_else(|| {
+            AppError::new(
+                "INVALID_CONNECTOR_RESPONSE",
+                "Tiến trình kết nối trả về mã không hợp lệ.",
+                false,
+            )
+        })?;
+    let expires_in_seconds = result
+        .get("expires_in_seconds")
+        .and_then(Value::as_u64)
+        .filter(|seconds| (1..=100).contains(seconds))
+        .ok_or_else(|| {
+            AppError::new(
+                "INVALID_CONNECTOR_RESPONSE",
+                "Tiến trình kết nối trả về thời hạn không hợp lệ.",
+                false,
+            )
+        })?;
+    Ok(json!({
+        "account_id": request.account_id,
+        "qr_image": image,
+        "expires_in_seconds": expires_in_seconds,
+    }))
 }
 
 #[tauri::command]
@@ -1353,15 +1624,16 @@ pub async fn logout_account(
 pub async fn sync_groups(
     request: AccountIdRequest,
     db: State<'_, SqlitePool>,
+    sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Vec<Value>> {
     validate_id(&request.account_id)?;
     let account = AccountRepository::new((*db).clone())
         .get(&request.account_id)
         .await
-        .map_err(repo_error)?;
-    if account.is_some_and(|account| account.channel == ChannelType::Telegram) {
-        // Discovery is push-based. The inbound worker persists membership changes,
-        // so refresh reads that canonical set instead of treating a cache as consent.
+        .map_err(repo_error)?
+        .ok_or_else(|| AppError::validation("Không tìm thấy tài khoản."))?;
+    if account.channel == ChannelType::Telegram {
+        // Telegram discovery is push-based; the inbound worker maintains the canonical set.
         return list_groups(
             ListGroupsRequest {
                 account_id: Some(request.account_id),
@@ -1371,9 +1643,81 @@ pub async fn sync_groups(
         )
         .await;
     }
-    Err(AppError::unavailable(
-        "Đồng bộ nhóm chưa khả dụng vì connector chưa được triển khai.",
-    ))
+    if account.channel != ChannelType::ZaloPersonal || !account.is_test_account {
+        return Err(AppError::validation(
+            "Đồng bộ nhóm hiện chỉ mở cho tài khoản Zalo thử nghiệm.",
+        ));
+    }
+
+    let handle = sidecar.0.clone();
+    let account_id = account.id.clone();
+    let channel = account.channel.as_db_value().to_owned();
+    let response = tauri::async_runtime::spawn_blocking(move || {
+        handle.request("LIST_GROUPS", Some(&account_id), Some(&channel), json!({}), None)
+    })
+    .await
+    .map_err(|_| AppError::unavailable("Không thể đồng bộ nhóm."))?
+    .map_err(|_| AppError::unavailable("Không thể liên hệ tiến trình kết nối."))?;
+    if !response.ok {
+        return Err(AppError::unavailable(
+            "Không thể tải nhóm. Hãy kiểm tra kết nối Zalo thử nghiệm.",
+        ));
+    }
+    let ack = response.result.ok_or_else(|| {
+        AppError::new(
+            "INVALID_CONNECTOR_RESPONSE",
+            "Connector trả về danh sách nhóm không hợp lệ.",
+            false,
+        )
+    })?;
+    if ack.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(AppError::unavailable(
+            "Connector không thể liệt kê nhóm tài khoản.",
+        ));
+    }
+    let rows = ack
+        .get("data")
+        .and_then(|data| data.get("groups"))
+        .and_then(Value::as_array)
+        .filter(|rows| rows.len() <= 5_000)
+        .ok_or_else(|| {
+            AppError::new(
+                "INVALID_CONNECTOR_RESPONSE",
+                "Connector trả về danh sách nhóm không hợp lệ.",
+                false,
+            )
+        })?;
+    let mut discovered = Vec::with_capacity(rows.len());
+    let mut seen = std::collections::HashSet::with_capacity(rows.len());
+    for row in rows {
+        let group_id = row
+            .get("group_id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty() && value.trim() == *value)
+            .ok_or_else(|| AppError::validation("Connector trả về mã nhóm không hợp lệ."))?;
+        let group_name = row
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty() && value.trim() == *value)
+            .ok_or_else(|| AppError::validation("Connector trả về tên nhóm không hợp lệ."))?;
+        validate_text(group_id, 512, "group ID")?;
+        validate_text(group_name, 200, "group name")?;
+        if !seen.insert(group_id.to_owned()) {
+            return Err(AppError::validation(
+                "Connector trả về nhóm trùng mã; không lưu thay đổi nào.",
+            ));
+        }
+        discovered.push(DiscoveredGroup {
+            group_id: group_id.to_owned(),
+            group_name: group_name.to_owned(),
+        });
+    }
+
+    let synced = GroupRepository::new((*db).clone())
+        .sync_discovered(&account.id, account.channel, &discovered)
+        .await
+        .map_err(repo_error)?;
+    Ok(synced.into_iter().map(group_json).collect())
 }
 
 #[derive(Deserialize)]
@@ -1442,8 +1786,14 @@ pub async fn set_group_permission(
     request: SetGroupPermissionRequest,
     db: State<'_, SqlitePool>,
     sender: State<'_, queue::sender::SenderControl>,
+    sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
-    set_group_permission_inner(&db, &sender, request).await
+    let account_id = request.account_id.clone();
+    let updated = set_group_permission_inner(&db, &sender, request).await?;
+    if updated.get("channel").and_then(Value::as_str) == Some("ZALO_PERSONAL") {
+        refresh_zalo_source_grants(&db, &sidecar, &account_id).await?;
+    }
+    Ok(updated)
 }
 
 pub(crate) async fn set_group_permission_inner(
@@ -2648,7 +2998,7 @@ async fn restore_database_quiesced(
     app_data_dir: &Path,
     backup_id: &str,
     sidecar: &SidecarHandle,
-    inbound: &crate::pipeline::ingest::telegram::Worker,
+    inbound: &crate::pipeline::ingest::sidecar_events::Worker,
     sender: &queue::sender::SenderControl,
     reports: &crate::reports::ReportOperations,
 ) -> IpcResult<u64> {
@@ -2694,7 +3044,7 @@ pub async fn restore_database(
         &app_data_dir,
         &request.backup_id,
         &app.state::<SidecarState>().0,
-        &app.state::<crate::pipeline::ingest::telegram::Worker>(),
+        &app.state::<crate::pipeline::ingest::sidecar_events::Worker>(),
         &sender,
         &reports,
     )
@@ -3145,7 +3495,7 @@ mod tests {
     #[test]
     fn restore_with_shopee_credential_preserves_sender_and_sidecar() {
         use crate::{
-            pipeline::ingest::telegram::Worker,
+            pipeline::ingest::sidecar_events::Worker,
             queue::sender::SenderControl,
             reports::ReportOperations,
             sidecar::{SidecarConfig, SidecarManager},
@@ -3245,7 +3595,7 @@ mod tests {
     fn restore_waits_for_telegram_preflight_and_retires_live_listener() {
         use crate::{
             groups::record_telegram_poll_checkpoint,
-            pipeline::{ingest::telegram::Worker, permissions::check_source_permission},
+            pipeline::{ingest::sidecar_events::Worker, permissions::check_source_permission},
             queue::{
                 QueueJob, QueueState,
                 sender::{ProviderOutcome, ProviderSender, SenderControl},

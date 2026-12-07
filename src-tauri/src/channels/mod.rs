@@ -103,6 +103,21 @@ mod tests {
     }
 
     #[test]
+    fn zalo_kill_switch_requires_global_scope() {
+        let payload = serde_json::json!({"engaged": true});
+        let request =
+            crate::sidecar::SidecarRequest::new("ZALO_KILL_SWITCH", None, None, payload.clone());
+        assert!(request.encode(256 * 1024).is_ok());
+        let scoped = crate::sidecar::SidecarRequest::new(
+            "ZALO_KILL_SWITCH",
+            Some("account-1"),
+            Some("ZALO_PERSONAL"),
+            payload,
+        );
+        assert!(scoped.encode(256 * 1024).is_err());
+    }
+
+    #[test]
     fn sidecar_protocol_accepts_lifecycle_operations() {
         for operation in [
             "CONNECT",
@@ -110,6 +125,7 @@ mod tests {
             "GET_CONNECTION_STATE",
             "RECONNECT",
             "DISCONNECT",
+            "ZALO_SOURCE_GRANTS",
         ] {
             let request = crate::sidecar::SidecarRequest::new(
                 operation,

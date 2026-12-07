@@ -68,6 +68,7 @@ export const TAURI_COMMANDS = {
   GET_APP_STATUS: "get_app_status",
   SET_KILL_SWITCH: "set_kill_switch",
   LIST_ACCOUNTS: "list_accounts",
+  CREATE_ZALO_PERSONAL_TEST_ACCOUNT: "create_zalo_personal_test_account",
   START_LOGIN: "start_login",
   GET_EPHEMERAL_QR: "get_ephemeral_qr",
   LOGOUT_ACCOUNT: "logout_account",
@@ -149,6 +150,10 @@ export interface IpcCommandSchema {
     request: void;
     response: ChannelAccount[];
   };
+  [TAURI_COMMANDS.CREATE_ZALO_PERSONAL_TEST_ACCOUNT]: {
+    request: { display_name: string; expected_user_id: string };
+    response: ChannelAccount;
+  };
   [TAURI_COMMANDS.START_LOGIN]: {
     request: { channel: ChannelType; account_id: string };
     response: { session_started: boolean; qr_required: boolean };
@@ -157,7 +162,8 @@ export interface IpcCommandSchema {
     request: { account_id: string };
     response: {
       account_id: string;
-      qr_payload: string;
+      /** One-time image data, held in UI memory and cleared when the dialog closes. */
+      qr_image: string;
       expires_in_seconds: number;
     };
   };

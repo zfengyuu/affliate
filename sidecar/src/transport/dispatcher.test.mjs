@@ -113,11 +113,13 @@ test("JSONL protocol accepts lifecycle operations exposed by the Tauri API", () 
     "GET_CONNECTION_STATE",
     "RECONNECT",
     "DISCONNECT",
+    "ZALO_KILL_SWITCH",
+    "ZALO_SOURCE_GRANTS",
     "PROCESS_CONTENT",
     "CONVERT_AFFILIATE",
   ]) {
     const request =
-      op === "CONVERT_AFFILIATE"
+      op === "CONVERT_AFFILIATE" || op === "ZALO_KILL_SWITCH"
         ? envelope(op, `cmd-${op}`, undefined)
         : envelope(op, `cmd-${op}`, "mock-account-1");
     assert.equal(parseRequestFrame(JSON.stringify(request)).op, op);
@@ -193,6 +195,184 @@ test("a rejected first connection cannot claim an adapter owned by another accou
     envelope("CONNECT", "owner-second", accountId),
   );
   assert.equal(connected.state, "CONNECTED", connected.lastError?.code);
+});
+
+test("Zalo kill switch disconnects lifecycle state and release does not reconnect", async () => {
+  const calls = {
+    connect: 0,
+    listen: 0,
+    disconnect: 0,
+    engaged: [],
+    sources: [],
+  };
+  const adapter = {
+    accountId: "zalo-test-1",
+    channel: "ZALO_PERSONAL",
+    engageKillSwitch() {
+      calls.engaged.push(true);
+    },
+    releaseKillSwitch() {
+      calls.engaged.push(false);
+    },
+    setAuthorizedSourceGroups(groups) {
+      calls.sources = [...groups];
+    },
+  };
+  const driver = {
+    async connect() {
+      calls.connect += 1;
+      return { kind: "CONNECTED" };
+    },
+    async startListening() {
+      calls.listen += 1;
+    },
+    async disconnect() {
+      calls.disconnect += 1;
+    },
+  };
+  const dispatcher = createRpcDispatcher({
+    resolve: () => adapter,
+    resolveLifecycleDriver: () => driver,
+  });
+  const zaloRequest = (op, id, payload = {}) => ({
+    v: 1,
+    id,
+    op,
+    accountId: "zalo-test-1",
+    channel: "ZALO_PERSONAL",
+    sentAt: new Date().toISOString(),
+    payload,
+  });
+
+  const globalPause = (engaged) => ({
+    v: 1,
+    id: "zalo-pause",
+    op: "ZALO_KILL_SWITCH",
+    payload: { engaged },
+  });
+  await assert.rejects(
+    dispatcher(zaloRequest("ZALO_KILL_SWITCH", "invalid", { engaged: true })),
+    /INVALID_ACCOUNT_SCOPE/,
+  );
+  await dispatcher(zaloRequest("CONNECT", "zalo-connect"));
+  await dispatcher(
+    zaloRequest("START_LISTENING", "zalo-listen", {
+      source_revision: 1,
+      source_grants: [
+        { group_id: "consented-group", expires_at: "2030-01-01T00:00:00Z" },
+      ],
+    }),
+  );
+  await dispatcher(
+    zaloRequest("ZALO_SOURCE_GRANTS", "revoked", {
+      source_revision: 2,
+      source_grants: [],
+    }),
+  );
+  const pendingStop = dispatcher(globalPause(true));
+  await assert.rejects(
+    dispatcher({
+      ...zaloRequest("CONNECT", "late-account"),
+      accountId: "created-after-pause",
+    }),
+    /KILL_SWITCH_ACTIVE/,
+  );
+  await assert.rejects(
+    dispatcher(zaloRequest("GET_EPHEMERAL_QR", "while-paused")),
+    /KILL_SWITCH_ACTIVE/,
+  );
+  await assert.rejects(
+    dispatcher(zaloRequest("RECONNECT", "while-paused")),
+    /KILL_SWITCH_ACTIVE/,
+  );
+  const stopped = await pendingStop;
+  assert.equal(stopped.status, "DISCONNECTED");
+  assert.equal(calls.disconnect, 1);
+  assert.deepEqual(calls.engaged, [true]);
+  assert.deepEqual(calls.sources, []);
+  assert.equal(calls.connect, 1);
+  assert.equal(calls.listen, 1);
+  const state = await dispatcher(
+    zaloRequest("GET_CONNECTION_STATE", "zalo-state"),
+  );
+  assert.equal(state.state, "DISCONNECTED");
+  assert.equal(state.listening, false);
+
+  await dispatcher(globalPause(false));
+  assert.deepEqual(calls.engaged, [true, false]);
+  assert.equal(calls.connect, 1);
+  assert.equal(calls.listen, 1);
+});
+
+test("an older START_LISTENING cannot restore revoked Zalo source grants", async () => {
+  const applied = [];
+  const listenerGroups = [];
+  let grants = [];
+  const adapter = {
+    accountId: "fixture-zalo",
+    channel: "ZALO_PERSONAL",
+    setAuthorizedSourceGroups(groups) {
+      applied.push(groups);
+      grants = groups;
+    },
+  };
+  const dispatcher = createRpcDispatcher({
+    resolve: () => adapter,
+    resolveLifecycleDriver: () => ({
+      async connect() {
+        return { kind: "CONNECTED" };
+      },
+      async startListening() {
+        listenerGroups.push(grants.map(({ group_id }) => group_id));
+      },
+    }),
+  });
+  const request = (op, payload) => ({
+    ...envelope(op, "fixture-request", "fixture-zalo", payload),
+    channel: "ZALO_PERSONAL",
+  });
+  const stale = {
+    source_revision: 1,
+    source_grants: [
+      { group_id: "revoked", expires_at: "2030-01-01T00:00:00Z" },
+    ],
+  };
+  // The revocation arrives before the account has even resolved an adapter.
+  const revoked = await dispatcher(
+    request("ZALO_SOURCE_GRANTS", {
+      source_revision: 2,
+      source_grants: [],
+    }),
+  );
+  assert.deepEqual(revoked, { updated: true, source_revision: 2 });
+  await dispatcher(request("CONNECT", {}));
+  await dispatcher(request("START_LISTENING", stale));
+  assert.deepEqual(listenerGroups, [[]]);
+  assert.deepEqual(applied, [[]]);
+
+  const replayed = await dispatcher(request("ZALO_SOURCE_GRANTS", stale));
+  assert.deepEqual(replayed, { updated: false, source_revision: 2 });
+  assert.deepEqual(applied, [[]]);
+  await assert.rejects(
+    dispatcher(request("ZALO_SOURCE_GRANTS", { source_grants: [] })),
+    /INVALID_SOURCE_REVISION/,
+  );
+});
+
+test("a dispatcher starting paused rejects Zalo login without resolving an adapter", async () => {
+  const dispatcher = createRpcDispatcher({
+    zaloInitiallyPaused: true,
+    resolve: () => assert.fail("the resolver should not be invoked"),
+  });
+  const request = {
+    ...envelope("CONNECT", "initially-paused", "new-zalo"),
+    channel: "ZALO_PERSONAL",
+  };
+  await assert.rejects(dispatcher(request), /KILL_SWITCH_ACTIVE/);
+  await assert.rejects(
+    dispatcher({ ...request, op: "RECONNECT" }),
+    /KILL_SWITCH_ACTIVE/,
+  );
 });
 
 test("JSONL protocol requires scope for connector operations and keeps local conversion accountless", () => {

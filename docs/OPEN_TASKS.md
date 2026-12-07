@@ -29,11 +29,11 @@ Cập nhật ngày 07-12-2026 (giờ Việt Nam). Trang này theo dõi bốn gat
 
 ### P08-T04 — Tách phiên và vòng đời listener theo tài khoản
 
-- Trạng thái: IN_PROGRESS; mã đã commit trên nhánh agents/p08-t04-multi-account.
+- Trạng thái: IN_PROGRESS. Nhánh nguồn P08 giữ nguyên; candidate tích hợp riêng `agents/p08-p04-integration-candidate` lấy P08 base `b5ef57e` và P04 source `5be93e8`.
 - Hai bản sửa trước nằm ở `46fc618` và `acdaa4a`. Linus đã duyệt bản sửa quá tải P2 ở `a21ff6d`. Bản sửa P3 ở `54e1572` báo lỗi hết hạn cho phép thử lại ngay khi yêu cầu chờ khung xác thực quá lâu. [Kết quả kiểm thử](../.openbot/reports/P08-T04.md)
-- Linus đã duyệt P2/P3. Alan đã duyệt bảo mật qua đọc mã. Vera đã kiểm thử độc lập offline và xác nhận hành vi đạt. Cả ba kết quả áp dụng cho HEAD `4b9e529e1c6275efc42e0860362e833f2dd6ef5a`.
-- Còn Vera kiểm tra lại hồ sơ và người dùng nghiệm thu thủ công với MOCK.
-- Phạm vi hiện tại: adapter giả lập và kiểm thử offline; không dùng tài khoản, API hoặc credential thật. Adapter Zalo cá nhân vẫn tắt.
+- Linus/Alan/Vera đã duyệt trước đó nhánh nguồn P08 tại `4b9e529`; Vera xác nhận đồng bộ metadata tại `b5ef57e`. Candidate tích hợp đã qua offline suites (Rust 199/199, sidecar 75/75, UI 324/324, E2E 26/26, security 11/11), nhưng review tích hợp của Linus/Alan và Vera QA trên đúng HEAD vẫn chờ.
+- Còn nghiệm thu thủ công an toàn bằng MOCK. App ARM64 và sidecar khởi chạy, nhưng UI chưa kiểm tra trực quan được vì màn hình bị khóa; x64 runtime và bản ký cũng chưa kiểm tra.
+- Phạm vi hiện tại là fake/mock và kiểm thử offline; không dùng tài khoản, credential, QR, API/SDK hay gửi tin thật. Adapter Zalo cá nhân vẫn tắt. [Báo cáo candidate tích hợp](../.openbot/reports/P08-P04-integration-candidate.md)
 
 ## Ngoài gate hiện tại
 

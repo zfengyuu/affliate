@@ -74,6 +74,7 @@ pub enum QueueError {
     NotFound,
     InvalidTransition { current: QueueState },
     StaleLease,
+    ConnectorPauseUnconfirmed,
 }
 
 impl fmt::Display for QueueError {
@@ -95,6 +96,9 @@ impl fmt::Display for QueueError {
                 )
             }
             Self::StaleLease => formatter.write_str("queue lease is stale or no longer owned"),
+            Self::ConnectorPauseUnconfirmed => {
+                formatter.write_str("Zalo connector shutdown could not be confirmed")
+            }
         }
     }
 }

@@ -11,6 +11,8 @@ import { runStdioTransport } from "../sidecar/src/transport/stdio.js";
 import { processMessageContent } from "../packages/affiliate-core/src/message-processor.ts";
 import { resolveShopeeShortLink } from "../packages/affiliate-core/src/resolver.ts";
 import { convertAffiliateLink } from "../packages/affiliate-core/src/converters/index.ts";
+import type { ChannelAdapterEvent } from "../packages/contracts/src/channels.ts";
+import { ZaloPersonalAdapter } from "../sidecar/src/adapters/zalo-personal/live-adapter.ts";
 
 export interface SmokeResult {
   status: "ok" | "error";
@@ -21,7 +23,7 @@ export interface SmokeResult {
     ws: boolean;
     qrcode: boolean;
   };
-  qr_sample_len: number;
+  qr_generated: false;
   timestamp: string;
   error?: string;
 }
@@ -38,15 +40,6 @@ export async function runSmokeCheck(): Promise<SmokeResult> {
     );
   }
 
-  // Verify runtime QR code generation works in memory
-  const testDataUrl = await QRCode.toDataURL(
-    "https://bonbon.local/smoke-test",
-    {
-      errorCorrectionLevel: "M",
-      margin: 1,
-    },
-  );
-
   return {
     status: "ok",
     target: process.arch,
@@ -56,7 +49,8 @@ export async function runSmokeCheck(): Promise<SmokeResult> {
       ws: isWsOk,
       qrcode: isQrOk,
     },
-    qr_sample_len: testDataUrl.length,
+    // Packaging checks module availability without generating a QR payload.
+    qr_generated: false,
     timestamp: new Date().toISOString(),
   };
 }
@@ -81,33 +75,53 @@ async function main() {
 
   try {
     if (args.includes("--ipc-jsonl")) {
+      const zaloEnabled =
+        process.env.BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL === "1";
+      const writeChannelEvent = (event: ChannelAdapterEvent) => {
+        // Both providers use one bounded, provider-neutral event contract.
+        const kind =
+          event.event_type === "MESSAGE_RECEIVED"
+            ? "MESSAGE"
+            : event.event_type;
+        const frame = encodeEvent({
+          v: 1,
+          eventId: event.event_id,
+          accountId: event.account_id,
+          channel: event.channel,
+          kind,
+          occurredAt: event.occurred_at,
+          payload: event.payload,
+        });
+        return new Promise<void>((resolve, reject) => {
+          process.stdout.write(frame, (error) =>
+            error ? reject(error) : resolve(),
+          );
+        });
+      };
       const telegram = createTelegramTransport(
-        (event) =>
-          new Promise<void>((resolve, reject) => {
-            const kind =
-              event.event_type === "MESSAGE_RECEIVED"
-                ? "MESSAGE"
-                : event.event_type;
-            const frame = encodeEvent({
-              v: 1,
-              eventId: event.event_id,
-              accountId: event.account_id,
-              channel: event.channel,
-              kind,
-              occurredAt: event.occurred_at,
-              payload: event.payload,
-            });
-            process.stdout.write(frame, (error) =>
-              error ? reject(error) : resolve(),
-            );
-          }),
+        writeChannelEvent,
         args.includes("--telegram-credential-pipe")
           ? openTelegramCredentialPipe()
           : undefined,
       );
       const dispatcher = createRpcDispatcher({
-        resolve: telegram.resolve,
-        onChannelEvent: telegram.onEvent,
+        zaloInitiallyPaused:
+          process.env.BONBON_ZALO_KILL_SWITCH_ENGAGED === "1",
+        resolve: (accountId, channel) =>
+          channel === "ZALO_PERSONAL"
+            ? new ZaloPersonalAdapter({ accountId, enabled: zaloEnabled })
+            : telegram.resolve(accountId, channel),
+        resolveLifecycleDriver: (_accountId, _channel, adapter) =>
+          adapter instanceof ZaloPersonalAdapter
+            ? adapter.createLifecycleDriver()
+            : undefined,
+        getEphemeralQr: (input, adapter) => {
+          if (!(adapter instanceof ZaloPersonalAdapter)) {
+            throw new Error("UNSUPPORTED_OPERATION:GET_EPHEMERAL_QR");
+          }
+          return adapter.getEphemeralQr(input);
+        },
+        onChannelEvent: writeChannelEvent,
         processContent: (content) =>
           processMessageContent(content, {
             resolveShortLink: resolveShopeeShortLink,

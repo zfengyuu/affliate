@@ -1638,11 +1638,11 @@ mod tests {
     }
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) mod telegram {
+pub(crate) mod sidecar_events {
     use std::{sync::Arc, time::Duration};
 
     use serde::Deserialize;
+    use serde_json::Value;
     use sqlx::SqlitePool;
     use tokio::sync::{Mutex, watch};
 
@@ -1689,6 +1689,7 @@ pub(crate) mod telegram {
             text: String,
             sent_at: String,
             is_from_self: bool,
+            sender_name: Option<String>,
         },
     }
 
@@ -1706,7 +1707,7 @@ pub(crate) mod telegram {
         !number.starts_with('0') && number.len() <= 16 && number.parse::<u64>().is_ok()
     }
 
-    async fn handle_event(
+    async fn handle_telegram_event(
         pool: &SqlitePool,
         sender: &SenderControl,
         handle: &SidecarHandle,
@@ -1799,6 +1800,7 @@ pub(crate) mod telegram {
                 text,
                 sent_at,
                 is_from_self,
+                sender_name,
             } => {
                 if !group_id_is_valid(&group_id)
                     || !message_id.parse::<u64>().is_ok_and(|id| id > 0)
@@ -1811,7 +1813,7 @@ pub(crate) mod telegram {
                     group_id,
                     external_message_id: message_id,
                     sender_id,
-                    sender_name: None,
+                    sender_name,
                     sender_is_self: is_from_self,
                     sender_is_bot: false,
                     channel: ChannelType::Telegram,
@@ -1827,6 +1829,32 @@ pub(crate) mod telegram {
                     .map(|_| ())
                     .map_err(|_| ())
             }
+        }
+    }
+
+    async fn handle_event(
+        pool: &SqlitePool,
+        sender: &SenderControl,
+        handle: &SidecarHandle,
+        generation: u64,
+        value: Value,
+    ) {
+        if !handle.is_current_generation(generation) {
+            return;
+        }
+        match value.get("channel").and_then(Value::as_str) {
+            Some("TELEGRAM") => {
+                if let Ok(event) = serde_json::from_value::<Event>(value) {
+                    let _ = handle_telegram_event(pool, sender, handle, generation, event).await;
+                }
+            }
+            Some("ZALO_PERSONAL") => {
+                let _ = crate::sidecar::events::ingest_personal_zalo_event(
+                    pool, sender, handle, generation, &value,
+                )
+                .await;
+            }
+            _ => (),
         }
     }
 
@@ -1859,11 +1887,8 @@ pub(crate) mod telegram {
                             if *stopped.borrow() {
                                 break;
                             }
-                            if let Ok(event) = serde_json::from_value(raw) {
-                                // Replays after a failed ingest or ACK retain their provider ID.
-                                let _ =
-                                    handle_event(&pool, &sender, &handle, generation, event).await;
-                            }
+                            // Replays after a failed ingest or ACK retain their provider ID.
+                            handle_event(&pool, &sender, &handle, generation, raw).await;
                         }
                         Ok(Err(SidecarError::Timeout)) => (),
                         _ => break,
@@ -1885,7 +1910,7 @@ pub(crate) mod telegram {
             let _ = self.stop.send(true);
             if let Some(task) = self.task.lock().await.take() {
                 task.await
-                    .map_err(|_| "Telegram inbound worker did not stop.".to_owned())?;
+                    .map_err(|_| "Sidecar event worker did not stop.".to_owned())?;
             }
             Ok(())
         }

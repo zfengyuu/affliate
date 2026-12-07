@@ -22,6 +22,8 @@ export const SIDECAR_OPERATIONS = {
   ACK_TELEGRAM_EVENT: "ACK_TELEGRAM_EVENT",
   HEALTH: "HEALTH",
   GET_EPHEMERAL_QR: "GET_EPHEMERAL_QR",
+  ZALO_KILL_SWITCH: "ZALO_KILL_SWITCH",
+  ZALO_SOURCE_GRANTS: "ZALO_SOURCE_GRANTS",
   CONVERT_AFFILIATE: "CONVERT_AFFILIATE",
 } as const;
 export type SidecarOperation =
@@ -56,16 +58,22 @@ interface RpcRequestEnvelope<P = unknown> {
 }
 
 /**
- * Account-scoped connector operations require both accountId and channel. Affiliate conversion
- * is local and deliberately accountless. HEALTH remains accountless for the existing supervisor
- * heartbeat protocol; other operations cannot omit their scope.
+ * Account-scoped connector operations require both accountId and channel. Local affiliate
+ * conversion and the process-wide Zalo kill switch are accountless. HEALTH may be accountless.
  */
 export type RpcRequest<P = unknown> = RpcRequestEnvelope<P> &
   (
-    | { op: "CONVERT_AFFILIATE"; accountId?: never; channel?: never }
+    | {
+        op: "CONVERT_AFFILIATE" | "ZALO_KILL_SWITCH";
+        accountId?: never;
+        channel?: never;
+      }
     | { op: "HEALTH"; accountId?: string; channel?: ChannelType }
     | {
-        op: Exclude<SidecarOperation, "CONVERT_AFFILIATE" | "HEALTH">;
+        op: Exclude<
+          SidecarOperation,
+          "CONVERT_AFFILIATE" | "ZALO_KILL_SWITCH" | "HEALTH"
+        >;
         accountId: string;
         channel: ChannelType;
       }

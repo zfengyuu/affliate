@@ -346,6 +346,10 @@ const requestSchemas: { [K in CommandName]: z.ZodType<Request<K>> } = {
   [TAURI_COMMANDS.GET_APP_STATUS]: z.undefined(),
   [TAURI_COMMANDS.SET_KILL_SWITCH]: z.object({ paused: z.boolean() }),
   [TAURI_COMMANDS.LIST_ACCOUNTS]: z.undefined(),
+  [TAURI_COMMANDS.CREATE_ZALO_PERSONAL_TEST_ACCOUNT]: z.object({
+    display_name: z.string().trim().min(1).max(200),
+    expected_user_id: z.string().regex(/^[0-9]{1,64}$/),
+  }),
   [TAURI_COMMANDS.START_LOGIN]: z.object({ channel, account_id: id }),
   [TAURI_COMMANDS.GET_EPHEMERAL_QR]: z.object({ account_id: id }),
   [TAURI_COMMANDS.LOGOUT_ACCOUNT]: z.object({ account_id: id }),
@@ -583,14 +587,15 @@ const responseSchemas: { [K in CommandName]: z.ZodType<Response<K>> } = {
   [TAURI_COMMANDS.GET_APP_STATUS]: appStatus,
   [TAURI_COMMANDS.SET_KILL_SWITCH]: appStatus,
   [TAURI_COMMANDS.LIST_ACCOUNTS]: z.array(account),
+  [TAURI_COMMANDS.CREATE_ZALO_PERSONAL_TEST_ACCOUNT]: account,
   [TAURI_COMMANDS.START_LOGIN]: z.object({
     session_started: z.boolean(),
     qr_required: z.boolean(),
   }),
   [TAURI_COMMANDS.GET_EPHEMERAL_QR]: z.object({
     account_id: id,
-    qr_payload: z.string().min(1).max(10_000),
-    expires_in_seconds: z.number().int().positive(),
+    qr_image: z.string().startsWith("data:image/png;base64,").max(100_000),
+    expires_in_seconds: z.number().int().positive().max(100),
   }),
   [TAURI_COMMANDS.LOGOUT_ACCOUNT]: z.object({ success: z.boolean() }),
   [TAURI_COMMANDS.SYNC_GROUPS]: z.array(group),
@@ -784,6 +789,9 @@ export function createTauriClient(
     setKillSwitch: (request: Request<typeof TAURI_COMMANDS.SET_KILL_SWITCH>) =>
       call(TAURI_COMMANDS.SET_KILL_SWITCH, request),
     listAccounts: () => call(TAURI_COMMANDS.LIST_ACCOUNTS, undefined),
+    createZaloPersonalTestAccount: (
+      request: Request<typeof TAURI_COMMANDS.CREATE_ZALO_PERSONAL_TEST_ACCOUNT>,
+    ) => call(TAURI_COMMANDS.CREATE_ZALO_PERSONAL_TEST_ACCOUNT, request),
     startLogin: (request: Request<typeof TAURI_COMMANDS.START_LOGIN>) =>
       call(TAURI_COMMANDS.START_LOGIN, request),
     getEphemeralQr: (

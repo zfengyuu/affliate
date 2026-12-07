@@ -59,6 +59,10 @@ const safeErrorLabels: Record<string, string> = {
   CONNECTOR_UNAVAILABLE: "Connector hiện chưa khả dụng.",
   DISCONNECT_INCOMPLETE: "Chưa xác nhận được listener đã dừng.",
   INVALID_CONNECTOR_RESPONSE: "Connector trả về trạng thái không hợp lệ.",
+  ZALO_IDENTITY_MISMATCH:
+    "Tài khoản ghép nối không khớp mã người dùng của hồ sơ thử nghiệm.",
+  ZALO_IDENTITY_REQUIRED: "Hồ sơ thử nghiệm cần có mã người dùng Zalo.",
+  KILL_SWITCH_ACTIVE: "Ứng dụng đang tạm dừng.",
   SECRET_STORE_LOCKED: "Kho bảo mật cục bộ chưa sẵn sàng.",
   TELEGRAM_SETUP_REQUIRED: "Hãy cấu hình mã bot Telegram trong Terminal.",
   TELEGRAM_IDENTITY_MISMATCH: "Mã bot không khớp với tài khoản Telegram.",

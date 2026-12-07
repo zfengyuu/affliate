@@ -350,7 +350,7 @@ describe("OnboardingPage", () => {
 
     await user.click(screen.getByRole("button", { name: /Bước 3 trên 6/ }));
     const zalo = screen.getByRole("radio", {
-      name: /Zalo cá nhân · chưa khả dụng/,
+      name: /Zalo cá nhân thử nghiệm · không nằm trong thiết lập MOCK/,
     }) as HTMLInputElement;
     expect(zalo.disabled).toBe(true);
     expect(

@@ -34,6 +34,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
 // A delayed Telegram RPC must stop accepting new sends before Rust can time out and release its permission lock.
 const TELEGRAM_DISPATCH_WINDOW_MS: i64 = 10_000;
+const ZALO_DISPATCH_WINDOW_MS: i64 = 1_000;
 const LEASE_TTL_MS: i64 = 60_000;
 const MAX_CANDIDATES: i64 = 64;
 const MIN_PACING_SECONDS: u64 = 10;
@@ -46,6 +47,7 @@ const SETTING_IS_PAUSED: &str = "is_paused";
 pub struct SenderControl {
     enabled: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
+    pause_changes: Arc<tokio::sync::Mutex<()>>,
     slot: Arc<Semaphore>,
     destination_permissions: Arc<tokio::sync::Mutex<()>>,
     scan_cursor: Arc<Mutex<Option<CandidateCursor>>>,
@@ -69,6 +71,7 @@ impl SenderControl {
         Self {
             enabled: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(true)),
+            pause_changes: Arc::new(tokio::sync::Mutex::new(())),
             slot: Arc::new(Semaphore::new(1)),
             destination_permissions: Arc::new(tokio::sync::Mutex::new(())),
             scan_cursor: Arc::new(Mutex::new(None)),
@@ -97,11 +100,23 @@ impl SenderControl {
         self.enabled.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire)
     }
 
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn pause_latch(&self) -> Arc<AtomicBool> {
+        self.paused.clone()
+    }
+
+    pub(crate) async fn lock_pause_changes(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.pause_changes.lock().await
+    }
+
     fn pause_now(&self) {
         self.paused.store(true, Ordering::Release);
     }
 
-    async fn wait_for_active_send(&self) {
+    pub(crate) async fn wait_for_active_send(&self) {
         if let Ok(permit) = self.slot.clone().acquire_owned().await {
             drop(permit);
         }
@@ -200,10 +215,17 @@ pub enum ProviderOutcome {
     TelegramMembershipRequired,
     /// The exact Telegram consent expired or was absent before sending.
     TelegramConsentRequired,
+    /// Rust authorization was missing or expired before an SDK send began.
+    NotDispatched,
     /// The account returned a warning, with no reliable delivery disposition.
     AccountWarning,
     /// Timeout, reconnect, or any response that cannot prove delivery or non-delivery.
     Ambiguous,
+}
+
+pub struct ZaloDispatchAuthorization {
+    expected_user_id: String,
+    not_after_ms: i64,
 }
 
 pub trait ProviderSender: Send + Sync + 'static {
@@ -212,6 +234,16 @@ pub trait ProviderSender: Send + Sync + 'static {
         job: &QueueJob,
         telegram: Option<(TelegramSendPermission, i64)>,
     ) -> ProviderOutcome;
+    fn send_zalo(
+        &self,
+        job: &QueueJob,
+        _authorization: &ZaloDispatchAuthorization,
+    ) -> ProviderOutcome {
+        self.send(job, None)
+    }
+    fn pause_connectors(&self) -> Result<(), SidecarError> {
+        Ok(())
+    }
 }
 
 #[derive(Clone)]
@@ -226,6 +258,10 @@ impl SidecarProviderSender {
 }
 
 impl ProviderSender for SidecarProviderSender {
+    fn pause_connectors(&self) -> Result<(), SidecarError> {
+        self.sidecar.set_zalo_paused(true)
+    }
+
     fn send(
         &self,
         job: &QueueJob,
@@ -241,6 +277,33 @@ impl ProviderSender for SidecarProviderSender {
             payload["consent_expires_at_ms"] = json!(permission.expires_at_ms);
             payload["dispatch_before_ms"] = json!(dispatch_before_ms);
         }
+        self.send_payload(job, payload)
+    }
+
+    fn send_zalo(
+        &self,
+        job: &QueueJob,
+        authorization: &ZaloDispatchAuthorization,
+    ) -> ProviderOutcome {
+        if current_time_ms() >= authorization.not_after_ms {
+            return ProviderOutcome::NotDispatched;
+        }
+        let payload = json!({
+            "group_id": job.destination_group_id,
+            "thread_id": job.destination_group_id,
+            "text": job.payload_text,
+            "idempotency_key": job.id,
+            "zalo_authorization": {
+                "expected_user_id": authorization.expected_user_id,
+                "not_after_ms": authorization.not_after_ms,
+            }
+        });
+        self.send_payload(job, payload)
+    }
+}
+
+impl SidecarProviderSender {
+    fn send_payload(&self, job: &QueueJob, payload: Value) -> ProviderOutcome {
         let response = self.sidecar.request(
             "SEND_MESSAGE",
             Some(&job.destination_account_id),
@@ -250,19 +313,38 @@ impl ProviderSender for SidecarProviderSender {
         );
         match response {
             Ok(response) if response.ok => {
-                let external_message_id = response.result.and_then(|result| {
-                    result
-                        .get("message_id")
-                        .or_else(|| result.get("messageId"))
-                        .or_else(|| result.get("external_message_id"))
+                let Some(result) = response.result else {
+                    return ProviderOutcome::Ambiguous;
+                };
+                if result.get("ok").and_then(Value::as_bool) == Some(false) {
+                    let code = result
+                        .get("error")
+                        .and_then(|error| error.get("code"))
                         .and_then(Value::as_str)
-                        .map(str::to_owned)
-                });
+                        .unwrap_or_default();
+                    return match code {
+                        "ZALO_SEND_NOT_AUTHORIZED" => ProviderOutcome::NotDispatched,
+                        "ACCOUNT_WARNING" | "ACCOUNT_RESTRICTED" | "AUTH_EXPIRED" => {
+                            ProviderOutcome::AccountWarning
+                        }
+                        _ => ProviderOutcome::Ambiguous,
+                    };
+                }
+                let data = result.get("data").unwrap_or(&result);
+                let external_message_id = data
+                    .get("message_id")
+                    .or_else(|| data.get("messageId"))
+                    .or_else(|| data.get("external_message_id"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
                 if job.destination_channel == "TELEGRAM"
                     && !external_message_id
                         .as_deref()
                         .is_some_and(|id| id.parse::<u64>().is_ok_and(|value| value > 0))
                 {
+                    return ProviderOutcome::Ambiguous;
+                }
+                if job.destination_channel == "ZALO_PERSONAL" && external_message_id.is_none() {
                     return ProviderOutcome::Ambiguous;
                 }
                 ProviderOutcome::Acknowledged {
@@ -273,6 +355,9 @@ impl ProviderSender for SidecarProviderSender {
                 let code = response.error.map(|error| error.code).unwrap_or_default();
                 match code.as_str() {
                     "PROVIDER_429_NOT_SENT" => ProviderOutcome::RateLimitedNotDelivered,
+                    "ZALO_SEND_NOT_AUTHORIZED" if job.destination_channel == "ZALO_PERSONAL" => {
+                        ProviderOutcome::NotDispatched
+                    }
                     "NOT_CONNECTED" | "TELEGRAM_POLL_NOT_READY"
                         if job.destination_channel == "TELEGRAM" =>
                     {
@@ -343,7 +428,7 @@ impl SenderWorker {
                 if *stop_rx.borrow() {
                     break;
                 }
-                if let Err(_error) = process_next_with_clock(
+                match process_next_with_clock(
                     &pool,
                     &control,
                     provider.clone(),
@@ -351,8 +436,14 @@ impl SenderWorker {
                 )
                 .await
                 {
-                    // Do not log provider payloads, credentials, or free-form account errors.
-                    log::warn!("queue sender iteration failed; queue remains durable");
+                    Err(QueueError::ConnectorPauseUnconfirmed) => {
+                        log::warn!("connector shutdown could not be confirmed; sending remains paused");
+                    }
+                    Err(_) => {
+                        // Do not log provider payloads, credentials, or free-form account errors.
+                        log::warn!("queue sender iteration failed; queue remains durable");
+                    }
+                    Ok(_) => {}
                 }
             }
         });
@@ -397,7 +488,7 @@ pub async fn set_pause_state(
     if paused {
         control.pause_now();
     }
-    let write_result = store_bool_setting(pool, SETTING_IS_PAUSED, paused).await;
+    let write_result = store_pause_state(pool, paused).await;
     if paused {
         control.wait_for_active_send().await;
     }
@@ -495,7 +586,31 @@ pub(super) async fn process_next_with_clock(
         }
 
         let job_id = lease.job.id.clone();
-        let (provider_outcome, now_ms) = match tokio::task::spawn_blocking({
+        let (provider_outcome, now_ms) = if lease.job.destination_channel == "ZALO_PERSONAL" {
+            match dispatch_leased_zalo_job(pool, control, provider.clone(), &lease.job).await? {
+                DispatchOutcome::Provider(outcome) => (outcome, current_time_ms()),
+                DispatchOutcome::Paused => {
+                    release_unsent_lease(pool, lease, current_time_ms()).await?;
+                    return Ok(SendStep::GateClosed);
+                }
+                DispatchOutcome::NotReady => {
+                    release_unsent_lease(pool, lease, current_time_ms()).await?;
+                    continue;
+                }
+                DispatchOutcome::PermissionDenied => {
+                    mark_confirmed_failure(
+                        pool,
+                        &lease.job.id,
+                        &lease.token,
+                        "DESTINATION_PERMISSION_REVOKED",
+                        current_time_ms(),
+                    )
+                    .await?;
+                    return Ok(SendStep::Failed { job_id });
+                }
+            }
+        } else {
+            match tokio::task::spawn_blocking({
             let provider = provider.clone();
             let control = control.clone();
             let claim = claim.clone();
@@ -590,6 +705,7 @@ pub(super) async fn process_next_with_clock(
                 return Err(error);
             }
             Err(_) => (ProviderOutcome::Ambiguous, unix_millis(clock())),
+            }
         };
 
         match provider_outcome {
@@ -620,31 +736,257 @@ pub(super) async fn process_next_with_clock(
                 mark_confirmed_failure(pool, &lease.job.id, &lease.token, reason, now_ms).await?;
                 return Ok(SendStep::Failed { job_id });
             }
-            ProviderOutcome::RateLimitedNotDelivered => {
+            ProviderOutcome::NotDispatched => {
                 mark_confirmed_failure(
+                    pool,
+                    &lease.job.id,
+                    &lease.token,
+                    "ZALO_SEND_NOT_AUTHORIZED",
+                    now_ms,
+                )
+                .await?;
+                return Ok(SendStep::Failed { job_id });
+            }
+            ProviderOutcome::RateLimitedNotDelivered => {
+                let recorded = mark_confirmed_failure(
                     pool,
                     &lease.job.id,
                     &lease.token,
                     "PROVIDER_429_NOT_DELIVERED",
                     now_ms,
                 )
-                .await?;
-                persist_account_warning(pool, control, lease, "PROVIDER_429").await?;
+                .await;
+                pause_on_warning(pool, control, lease, provider.clone(), "PROVIDER_429").await?;
+                recorded?;
                 return Ok(SendStep::Failed { job_id });
             }
             ProviderOutcome::AccountWarning => {
-                mark_unknown(pool, lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await?;
-                persist_account_warning(pool, control, lease, "ACCOUNT_WARNING").await?;
+                let recorded =
+                    mark_unknown(pool, lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await;
+                pause_on_warning(pool, control, lease, provider.clone(), "ACCOUNT_WARNING").await?;
+                recorded?;
                 return Ok(SendStep::Unknown { job_id });
             }
             ProviderOutcome::Ambiguous => {
-                mark_unknown(pool, lease, "SEND_OUTCOME_UNKNOWN", now_ms).await?;
-                persist_account_warning(pool, control, lease, "SEND_OUTCOME_UNKNOWN").await?;
+                let recorded = mark_unknown(pool, lease, "SEND_OUTCOME_UNKNOWN", now_ms).await;
+                pause_on_warning(
+                    pool,
+                    control,
+                    lease,
+                    provider.clone(),
+                    "SEND_OUTCOME_UNKNOWN",
+                )
+                .await?;
+                recorded?;
                 return Ok(SendStep::Unknown { job_id });
             }
         }
     }
     Ok(SendStep::NoEligibleJob)
+}
+
+enum DispatchOutcome {
+    Provider(ProviderOutcome),
+    Paused,
+    NotReady,
+    PermissionDenied,
+}
+
+async fn dispatch_leased_zalo_job(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    provider: Arc<dyn ProviderSender>,
+    job: &QueueJob,
+) -> Result<DispatchOutcome, QueueError> {
+    let task = tokio::spawn(dispatch_zalo_job(
+        pool.clone(),
+        control.clone(),
+        provider,
+        job.clone(),
+    ));
+    task.await
+        .unwrap_or(Ok(DispatchOutcome::Provider(ProviderOutcome::Ambiguous)))
+}
+
+async fn dispatch_zalo_job(
+    pool: SqlitePool,
+    control: SenderControl,
+    provider: Arc<dyn ProviderSender>,
+    job: QueueJob,
+) -> Result<DispatchOutcome, QueueError> {
+    if !control.can_send() {
+        return Ok(DispatchOutcome::Paused);
+    }
+    // Hold a SQLite write reservation through the bounded authorization window so
+    // revoke, expiry, identity edits and group changes cannot race a queued send.
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let Some(mut authorization) = read_zalo_destination_authorization(&mut transaction, &job).await?
+    else {
+        return Ok(DispatchOutcome::PermissionDenied);
+    };
+    let Some(schedule) = dispatch_schedule(&pool, &job).await? else {
+        return Ok(DispatchOutcome::NotReady);
+    };
+    let dispatch_at = OffsetDateTime::now_utc();
+    if !schedule.allows_dispatch(dispatch_at) {
+        return Ok(DispatchOutcome::NotReady);
+    }
+    authorization.not_after_ms =
+        schedule.limit_dispatch_window(dispatch_at, authorization.not_after_ms);
+    if current_time_ms() >= authorization.not_after_ms {
+        return Ok(DispatchOutcome::PermissionDenied);
+    }
+
+    let deadline = authorization.not_after_ms;
+    let mut dispatch = tokio::task::spawn_blocking(move || {
+        if !control.can_send() {
+            return DispatchOutcome::Paused;
+        }
+        if current_time_ms() >= authorization.not_after_ms {
+            return DispatchOutcome::Provider(ProviderOutcome::NotDispatched);
+        }
+        DispatchOutcome::Provider(provider.send_zalo(&job, &authorization))
+    });
+    let expired = wait_for_zalo_admission_expiry(deadline);
+    tokio::pin!(expired);
+    let outcome = tokio::select! {
+        result = &mut dispatch => {
+            let outcome = result.unwrap_or(DispatchOutcome::Provider(ProviderOutcome::Ambiguous));
+            if matches!(outcome, DispatchOutcome::Provider(ProviderOutcome::Ambiguous)) {
+                // A lost reply may leave a frame queued in the child; keep the grant lock
+                // until every frame from this admission window is too old to start.
+                expired.await;
+            }
+            outcome
+        }
+        () = &mut expired => {
+            // The child enforces the same deadline before SDK dispatch. Release the DB
+            // lock at that point while still collecting the already-started RPC result.
+            drop(transaction);
+            return Ok(dispatch.await.unwrap_or(DispatchOutcome::Provider(ProviderOutcome::Ambiguous)));
+        }
+    };
+    drop(transaction);
+    Ok(outcome)
+}
+
+async fn wait_for_zalo_admission_expiry(not_after_ms: i64) {
+    loop {
+        let remaining_ms = not_after_ms.saturating_sub(current_time_ms());
+        if remaining_ms <= 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(remaining_ms as u64)).await;
+    }
+}
+
+async fn read_zalo_destination_authorization(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    job: &QueueJob,
+) -> Result<Option<ZaloDispatchAuthorization>, sqlx::Error> {
+    let grant: Option<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT a.external_account_id, gp.role, gp.authorized_at, gp.expires_at
+         FROM accounts AS a
+         JOIN group_permissions AS gp ON gp.account_id = a.id AND gp.channel = a.channel
+         JOIN routes AS route ON route.id = ? AND route.enabled = 1
+           AND route.destination_channel = a.channel AND route.destination_group_id = gp.group_id
+         WHERE a.id = ? AND a.channel = 'ZALO_PERSONAL' AND a.status = 'ONLINE'
+           AND a.is_test_account = 1 AND length(a.external_account_id) BETWEEN 1 AND 64
+           AND a.external_account_id NOT GLOB '*[^0-9]*'
+           AND gp.group_id = ? AND gp.role IN ('DESTINATION', 'BIDIRECTIONAL') AND gp.enabled = 1
+           AND gp.authorized_at IS NOT NULL AND length(trim(gp.notes)) > 0",
+    )
+    .bind(&job.route_id)
+    .bind(&job.destination_account_id)
+    .bind(&job.destination_group_id)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some((expected_user_id, role, granted_at, expires_at)) = grant else {
+        return Ok(None);
+    };
+    let Ok(granted_at) = OffsetDateTime::parse(&granted_at, &Rfc3339) else {
+        return Ok(None);
+    };
+    let approvals: Vec<String> = sqlx::query_scalar(
+        "SELECT created_at FROM activity_events WHERE job_id = ?
+           AND event_type = 'JOB_STATUS_TRANSITION' AND cause = 'review_approved'",
+    )
+    .bind(&job.id)
+    .fetch_all(&mut **transaction)
+    .await?;
+    let approved_at = approvals
+        .iter()
+        .filter_map(|at| OffsetDateTime::parse(at, &Rfc3339).ok())
+        .max();
+    let now = OffsetDateTime::now_utc();
+    if granted_at > now || approved_at.is_none_or(|at| granted_at > at) {
+        return Ok(None);
+    }
+
+    let mut not_after_ms = current_time_ms().saturating_add(ZALO_DISPATCH_WINDOW_MS);
+    if let Some(expires_at) = expires_at {
+        let Ok(expires_at) = OffsetDateTime::parse(&expires_at, &Rfc3339) else {
+            return Ok(None);
+        };
+        if expires_at <= now {
+            return Ok(None);
+        }
+        let expires_ms = expires_at.unix_timestamp_nanos().div_euclid(1_000_000);
+        if let Ok(expires_ms) = i64::try_from(expires_ms) {
+            not_after_ms = not_after_ms.min(expires_ms);
+        }
+    } else if role == "BIDIRECTIONAL" {
+        return Ok(None);
+    }
+    Ok(Some(ZaloDispatchAuthorization {
+        expected_user_id,
+        not_after_ms,
+    }))
+}
+
+async fn pause_on_warning(
+    pool: &SqlitePool,
+    control: &SenderControl,
+    lease: &QueueLease,
+    provider: Arc<dyn ProviderSender>,
+    reason: &str,
+) -> Result<(), QueueError> {
+    control.pause_now();
+    let (persisted, notified) = tokio::join!(
+        persist_account_warning(pool, control, lease, reason),
+        tokio::task::spawn_blocking(move || provider.pause_connectors()),
+    );
+    if matches!(notified, Ok(Ok(()))) {
+        return persisted;
+    }
+    if record_unconfirmed_connector_pause(pool, &lease.job.id)
+        .await
+        .is_err()
+    {
+        log::warn!("could not record connector shutdown confirmation failure");
+    }
+    Err(QueueError::ConnectorPauseUnconfirmed)
+}
+
+async fn record_unconfirmed_connector_pause(
+    pool: &SqlitePool,
+    job_id: &str,
+) -> Result<(), QueueError> {
+    let now = format_timestamp(current_time_ms())?;
+    let mut transaction = pool.begin().await?;
+    record_job_event_tx(
+        &mut transaction,
+        job_id,
+        "ACCOUNT_WARNING",
+        "Connector shutdown could not be confirmed. Sending remains paused.",
+        "connector_pause_unconfirmed",
+        "send",
+        "WARN",
+        &now,
+    )
+    .await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1006,7 +1348,7 @@ async fn persist_account_warning(
         .bind(&lease.job.destination_account_id)
         .execute(&mut *transaction)
         .await?;
-    write_bool_setting_tx(&mut transaction, SETTING_IS_PAUSED, true, &now).await?;
+    write_pause_state_tx(&mut transaction, true, &now).await?;
     record_job_event_tx(
         &mut transaction,
         &lease.job.id,
@@ -1019,6 +1361,31 @@ async fn persist_account_warning(
     )
     .await?;
     transaction.commit().await?;
+    Ok(())
+}
+
+async fn store_pause_state(pool: &SqlitePool, paused: bool) -> Result<(), QueueError> {
+    let now = format_timestamp(current_time_ms())?;
+    let mut transaction = pool.begin().await?;
+    write_pause_state_tx(&mut transaction, paused, &now).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+async fn write_pause_state_tx(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    paused: bool,
+    now: &str,
+) -> Result<(), QueueError> {
+    write_bool_setting_tx(transaction, SETTING_IS_PAUSED, paused, now).await?;
+    if paused {
+        sqlx::query(
+            "UPDATE accounts SET status = 'DISCONNECTED' WHERE channel = 'ZALO_PERSONAL'
+             AND status IN ('ONLINE', 'CONNECTING', 'QR_REQUIRED')",
+        )
+        .execute(&mut **transaction)
+        .await?;
+    }
     Ok(())
 }
 
@@ -1077,11 +1444,12 @@ mod tests {
     };
 
     use sqlx::{SqlitePool, query_scalar};
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
     use uuid::Uuid;
 
     use crate::queue::{
-        NewQueueJob, QueueState, approve_pending_job, create_pending_job, enqueue_approved_job,
-        get_job,
+        NewQueueJob, QueueState, approve_pending_job, create_pending_job, current_time_ms,
+        enqueue_approved_job, format_timestamp, get_job,
     };
 
     use super::{
@@ -1205,6 +1573,51 @@ mod tests {
             .expect("mark fixture job sent for rate history");
     }
 
+    async fn seed_zalo_job_and_grant(
+        pool: &SqlitePool,
+        id: &str,
+        created_at_ms: i64,
+        external_user: &str,
+        role: &str,
+        enabled: bool,
+        authorized_at: &str,
+    ) {
+        let account_id = format!("account-{id}");
+        let route_id = format!("route-{id}");
+        seed_destination(pool, &account_id, id, &route_id, 10).await;
+        seed_job(pool, id, &account_id, id, &route_id, created_at_ms).await;
+        sqlx::query("UPDATE accounts SET channel='ZALO_PERSONAL',external_account_id=? WHERE id=?")
+            .bind(external_user)
+            .bind(&account_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE routes SET destination_channel='ZALO_PERSONAL' WHERE id=?")
+            .bind(&route_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE jobs SET destination_channel='ZALO_PERSONAL' WHERE id=?")
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO group_permissions
+             (id,channel,account_id,group_id,group_name,role,enabled,authorized_at,notes)
+             VALUES(?,'ZALO_PERSONAL',?,?, 'Fixture group', ?, ?, ?, 'fixture approval')",
+        )
+        .bind(format!("grant-{id}"))
+        .bind(&account_id)
+        .bind(id)
+        .bind(role)
+        .bind(i64::from(enabled))
+        .bind(authorized_at)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
     #[derive(Clone)]
     struct FakeSender {
         outcomes: Arc<Mutex<VecDeque<ProviderOutcome>>>,
@@ -1281,6 +1694,156 @@ mod tests {
             }],
             Duration::ZERO,
         ))
+    }
+
+    #[tokio::test]
+    async fn zalo_dispatch_rechecks_the_current_account_group_and_approval_grant() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let now = current_time_ms();
+        let grant_time = format_timestamp(now - 30_000).unwrap();
+        let ids = ["revoked", "regranted", "source-only", "other-account", "allowed"];
+        for (offset, id) in ids.into_iter().enumerate() {
+            let created = now - 20_000 + offset as i64 * 1_000;
+            let exact_regrant = OffsetDateTime::from_unix_timestamp_nanos(
+                i128::from(created + 1) * 1_000_000 + 200_000,
+            )
+            .unwrap()
+            .format(&Rfc3339)
+            .unwrap();
+            let role = if id == "source-only" { "SOURCE" } else { "DESTINATION" };
+            let external_user = format!("100{offset}");
+            seed_zalo_job_and_grant(
+                pool,
+                id,
+                created,
+                &external_user,
+                role,
+                id != "revoked",
+                if id == "regranted" { &exact_regrant } else { &grant_time },
+            )
+            .await;
+        }
+        sqlx::query("UPDATE group_permissions SET account_id='account-revoked' WHERE id='grant-other-account'")
+            .execute(pool).await.unwrap();
+
+        let control = SenderControl::fail_closed();
+        enable_sender(pool, &control).await;
+        let provider = Arc::new(FakeSender::new(
+            [ProviderOutcome::Acknowledged { external_message_id: None }],
+            Duration::ZERO,
+        ));
+        for id in ["revoked", "regranted", "source-only", "other-account"] {
+            assert_eq!(
+                process_next(pool, &control, provider.clone(), now).await.unwrap(),
+                SendStep::Failed { job_id: id.to_owned() },
+            );
+            assert_eq!(provider.calls(), 0);
+            assert_eq!(get_job(pool, id).await.unwrap().status, QueueState::Failed);
+        }
+        assert_eq!(
+            process_next(pool, &control, provider.clone(), now).await.unwrap(),
+            SendStep::Sent { job_id: "allowed".to_owned() },
+        );
+        assert_eq!(provider.calls(), 1);
+    }
+
+    struct BlockingZaloSender {
+        admitted: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+        complete: Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl ProviderSender for BlockingZaloSender {
+        fn send(
+            &self,
+            _job: &super::QueueJob,
+            _telegram: Option<(super::TelegramSendPermission, i64)>,
+        ) -> ProviderOutcome {
+            panic!("Zalo must use the authorized dispatch path")
+        }
+
+        fn send_zalo(
+            &self,
+            _job: &super::QueueJob,
+            authorization: &super::ZaloDispatchAuthorization,
+        ) -> ProviderOutcome {
+            assert_eq!(authorization.expected_user_id, "123");
+            self.admitted
+                .lock()
+                .unwrap()
+                .take()
+                .unwrap()
+                .send(())
+                .unwrap();
+            self.complete
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            ProviderOutcome::Acknowledged {
+                external_message_id: None,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn zalo_dispatch_holds_the_current_grant_through_the_bounded_admission_window() {
+        let database = TestDatabase::new().await;
+        let pool = &database.pool;
+        let now = current_time_ms();
+        let granted_at = format_timestamp(now - 30_000).unwrap();
+        seed_zalo_job_and_grant(
+            pool,
+            "in-flight",
+            now - 20_000,
+            "123",
+            "DESTINATION",
+            true,
+            &granted_at,
+        )
+        .await;
+        let control = SenderControl::fail_closed();
+        enable_sender(pool, &control).await;
+        let mut revoker = pool.acquire().await.unwrap();
+        sqlx::query("PRAGMA busy_timeout = 0")
+            .execute(&mut *revoker)
+            .await
+            .unwrap();
+        let (admitted, wait_for_admission) = tokio::sync::oneshot::channel();
+        let (allow_completion, complete) = std::sync::mpsc::channel();
+        let provider = Arc::new(BlockingZaloSender {
+            admitted: Mutex::new(Some(admitted)),
+            complete: Mutex::new(complete),
+        });
+        let worker = tokio::spawn({
+            let pool = pool.clone();
+            let control = control.clone();
+            async move { process_next(&pool, &control, provider, now).await }
+        });
+        tokio::time::timeout(Duration::from_secs(5), wait_for_admission)
+            .await
+            .unwrap()
+            .unwrap();
+        let revoke = "UPDATE group_permissions SET enabled=0 WHERE id='grant-in-flight'";
+        assert!(sqlx::query(revoke).execute(&mut *revoker).await.is_err());
+        sqlx::query("PRAGMA busy_timeout = 2500")
+            .execute(&mut *revoker)
+            .await
+            .unwrap();
+        assert_eq!(
+            sqlx::query(revoke)
+                .execute(&mut *revoker)
+                .await
+                .unwrap()
+                .rows_affected(),
+            1
+        );
+        assert!(!worker.is_finished());
+        allow_completion.send(()).unwrap();
+        assert_eq!(
+            worker.await.unwrap().unwrap(),
+            SendStep::Sent { job_id: "in-flight".to_owned() },
+        );
     }
 
     #[tokio::test]

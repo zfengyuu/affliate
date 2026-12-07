@@ -97,6 +97,7 @@ pub fn run() {
             commands::automation::set_sender_gate,
             commands::automation::cancel_all_jobs,
             commands::list_accounts,
+            commands::create_zalo_personal_test_account,
             commands::start_login,
             commands::start_listening,
             commands::reconnect_account,
@@ -189,6 +190,16 @@ pub fn run() {
                 let executable = resolve_sidecar_executable(app.handle())?;
                 let mut config = sidecar::SidecarConfig::new(executable);
                 config.args.push("--ipc-jsonl".into());
+                let experimental_zalo_enabled = std::env::var(
+                    "BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL",
+                )
+                .is_ok_and(|value| value == "1");
+                config.zalo_personal_enabled = experimental_zalo_enabled;
+                config.environment.push((
+                    std::ffi::OsString::from("BONBON_ENABLE_UNOFFICIAL_ZALO_PERSONAL"),
+                    std::ffi::OsString::from(if experimental_zalo_enabled { "1" } else { "0" }),
+                ));
+                config.zalo_pause_latch = Some(sender_control.pause_latch());
                 #[cfg(target_os = "macos")]
                 {
                     config.telegram_credentials =
@@ -199,14 +210,12 @@ pub fn run() {
                 );
                 let sidecar_handle = manager.handle();
                 app.manage(sidecar::SidecarState(sidecar_handle.clone()));
-                #[cfg(target_os = "macos")]
-                let telegram_inbound = pipeline::ingest::telegram::Worker::start(
+                let sidecar_inbound = pipeline::ingest::sidecar_events::Worker::start(
                     database.clone(),
                     sidecar_handle.clone(),
                     sender_control.clone(),
                 );
-                #[cfg(target_os = "macos")]
-                app.manage(telegram_inbound.clone());
+                app.manage(sidecar_inbound.clone());
                 let sender_worker = queue::sender::SenderWorker::start(
                     database,
                     std::sync::Arc::new(queue::sender::SidecarProviderSender::new(sidecar_handle)),
@@ -221,12 +230,11 @@ pub fn run() {
                         async move { sender.stop().await }
                     })
                     .map_err(std::io::Error::other)?;
-                #[cfg(target_os = "macos")]
                 app.handle()
                     .state::<desktop::DesktopState>()
                     .shutdown
                     .register_worker(move || {
-                        let worker = telegram_inbound.clone();
+                        let worker = sidecar_inbound.clone();
                         async move { worker.stop().await }
                     })
                     .map_err(std::io::Error::other)?;

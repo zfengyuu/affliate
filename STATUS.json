@@ -24,9 +24,7 @@
       "started_at": "2026-11-16T19:20:09+07:00",
       "finished_at": "2026-11-16T19:23:53+07:00",
       "commit": null,
-      "test_results": [
-        "python3 .openbot/reports/check_p00_t02.py -> 4/4 PASS"
-      ],
+      "test_results": ["python3 .openbot/reports/check_p00_t02.py -> 4/4 PASS"],
       "evidence": [
         "docs/research/AFFINEX_MATRIX.md",
         ".openbot/reports/check_p00_t02.py",
@@ -1638,14 +1636,17 @@
         "Focused Rust overload admission, expired writer pair, and retryable Tauri result: 3/3 PASS.",
         "Offline Rust library 187/187; app/UI 323/323; sidecar 57/57; E2E 26/26; security 11/11.",
         "Cargo check, app and sidecar typecheck/lint, scoped Prettier, JSON and Git checks PASS.",
-        "Vera independent offline behavior tests PASS at 4b9e529e1c6275efc42e0860362e833f2dd6ef5a: Rust 187/187, sidecar 57/57, app/UI 323/323, E2E 26/26, security 11/11. Whole-repo cargo fmt --check reported formatting differences."
+        "Vera independent offline behavior tests PASS at 4b9e529e1c6275efc42e0860362e833f2dd6ef5a: Rust 187/187, sidecar 57/57, app/UI 323/323, E2E 26/26, security 11/11. Whole-repo cargo fmt --check reported formatting differences.",
+        "Separate integrated candidate agents/p08-p04-integration-candidate is based on P08 HEAD b5ef57e64073d77069271fec6cb663c247ae91a6 and P04 source 5be93e80775d219f44b0169c71d14b9a8fd3fd05; source branches remain unchanged.",
+        "Integrated offline fake-only verification: Rust 199/199, sidecar 75/75, app/UI 324/324, E2E 26/26, security 11/11; typecheck/lint/build and ARM64 package sidecar IPC smoke pass with Zalo opt-in OFF and no QR generation.",
+        "Integrated Linus/Alan reviews, Vera exact-HEAD QA/package smoke, and safe manual acceptance remain pending. App and bundled sidecar processes started; locked screen prevented UI tree inspection. x64 runtime and signed distribution remain unverified. No real account, credentials, QR, SDK/API request, or send used. See .openbot/reports/P08-P04-integration-candidate.md."
       ],
       "evidence": [
         "Linus P2 PASS at a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e, reviewed HEAD b9544431bcf8d86350426845d4f59513e1c94463. Follow-up 54e15723e616d1fc97ee557919762efdb7fe15eb returns a retryable expiry on the first timed-out public request waiting for its private frame.",
         "Only the overflowing request is rejected, with retryable TELEGRAM_CREDENTIAL_BACKPRESSURE. Pending requests and another fake listener stay active. New work is accepted on the same transport after the queue drains.",
         "Rust admits private and public frames together; rejected or expired queued pairs write neither half. Buffered private data stays off public IPC.",
-        "Linus P2 and P3 PASS at 4b9e529e1c6275efc42e0860362e833f2dd6ef5a; sidecar 57/57 and typecheck PASS. Alan static security review PASS at the same HEAD with no P1/P2 findings.",
-        "Vera offline behavior PASS. Vera documentation recheck and user manual acceptance remain pending. Offline fake adapters only; personal Zalo default OFF. See .openbot/reports/P08-T04.md."
+        "Linus P2 and P3 PASS at 4b9e529e1c6275efc42e0860362e833f2dd6ef5a; sidecar 57/57 and typecheck PASS. Alan static security review PASS at the same HEAD with no P1/P2 findings. Vera metadata recheck PASS at b5ef57e64073d77069271fec6cb663c247ae91a6.",
+        "Vera offline behavior PASS at source HEAD 4b9e529e1c6275efc42e0860362e833f2dd6ef5a. Integrated-code review/QA and safe manual acceptance are pending on the separate candidate branch. Offline fake adapters only; personal Zalo default OFF. See .openbot/reports/P08-T04.md and .openbot/reports/P08-P04-integration-candidate.md."
       ],
       "blocker": null
     },
