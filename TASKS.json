@@ -1985,7 +1985,7 @@
       "phase": "P08",
       "priority": "P3",
       "status": "IN_PROGRESS",
-      "notes": "2026-12-07: P2 overload follow-up a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e, on agents/p08-t04-multi-account. The scoped sidecar/mod.rs change admits the Telegram private/public pair before any write, avoiding orphan frames on host rejection. Offline fake-only: Rust 187/187, sidecar 56/56, app/UI 323/323, E2E 26/26, security 11/11. Linus re-review, Alan security review, and Vera QA pending. Personal Zalo default OFF. See .openbot/reports/P08-T04.md."
+      "notes": "Linus P2 PASS at a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e (reviewed HEAD b9544431bcf8d86350426845d4f59513e1c94463). Follow-up 54e15723e616d1fc97ee557919762efdb7fe15eb reports retryable expiry when the public request times out waiting for its private frame. The scoped sidecar/mod.rs change admits the Telegram private/public pair before any write, avoiding orphan frames on host rejection. Offline fake-only: Rust 187/187, sidecar 57/57, app/UI 323/323, E2E 26/26, security 11/11. P3 Linus re-review, Alan security review, and Vera QA pending. Personal Zalo default OFF. See .openbot/reports/P08-T04.md."
     },
     {
       "id": "P06-T06A",

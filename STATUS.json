@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-12-07T14:50:10+07:00",
+  "last_updated": "2026-12-07T14:54:11+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -1629,15 +1629,15 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-12-05T18:19:51+07:00",
       "finished_at": null,
-      "commit": "a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e",
+      "commit": "54e15723e616d1fc97ee557919762efdb7fe15eb",
       "test_results": [
-        "Focused fake Telegram credential queue and waiter regression tests: 2/2 PASS.",
+        "Focused fake Telegram credential queue, waiter, and expiry regression tests: 4/4 PASS.",
         "Focused Rust overload admission, expired writer pair, and retryable Tauri result: 3/3 PASS.",
-        "Offline Rust library 187/187; app/UI 323/323; sidecar 56/56; E2E 26/26; security 11/11.",
+        "Offline Rust library 187/187; app/UI 323/323; sidecar 57/57; E2E 26/26; security 11/11.",
         "Cargo check, app and sidecar typecheck/lint, scoped Prettier, JSON and Git checks PASS."
       ],
       "evidence": [
-        "Implementation a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e on agents/p08-t04-multi-account; Linus P2 follow-up from 27ca548345415b9929f9797f61479d04a1f46596.",
+        "Linus P2 PASS at a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e, reviewed HEAD b9544431bcf8d86350426845d4f59513e1c94463. Follow-up 54e15723e616d1fc97ee557919762efdb7fe15eb returns a retryable expiry on the first timed-out public request waiting for its private frame.",
         "Only the overflowing request is rejected, with retryable TELEGRAM_CREDENTIAL_BACKPRESSURE. Pending requests and another fake listener stay active. New work is accepted on the same transport after the queue drains.",
         "Rust admits private and public frames together; rejected or expired queued pairs write neither half. Buffered private data stays off public IPC.",
         "Details in .openbot/reports/P08-T04.md. Offline fake adapters only; personal Zalo default OFF. Awaiting Linus re-review, Alan security review, and Vera QA."

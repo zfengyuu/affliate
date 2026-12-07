@@ -31,7 +31,7 @@ Cập nhật ngày 07-12-2026 (giờ Việt Nam). Trang này theo dõi bốn h�
 ### P08-T04 — Tách phiên và vòng đời listener theo tài khoản
 
 - Trạng thái: IN_PROGRESS; mã đã commit trên nhánh agents/p08-t04-multi-account.
-- Hai bản sửa trước nằm ở `46fc618` và `acdaa4a`. Bản sửa quá tải Telegram ở `a21ff6d` chỉ từ chối yêu cầu mới khi hàng đợi đầy và giữ các phiên còn lại. [Kết quả kiểm thử](../.openbot/reports/P08-T04.md)
+- Hai bản sửa trước nằm ở `46fc618` và `acdaa4a`. Linus đã duyệt bản sửa quá tải P2 ở `a21ff6d`. Bản sửa P3 ở `54e1572` báo lỗi hết hạn cho phép thử lại ngay khi yêu cầu chờ khung xác thực quá lâu. [Kết quả kiểm thử](../.openbot/reports/P08-T04.md)
 - Còn lại: review Linus → Alan → Vera, xử lý finding nếu có, rồi đồng bộ bằng chứng và trạng thái tích hợp.
 - Phạm vi hiện tại: adapter giả lập và kiểm thử offline; không dùng tài khoản, API hoặc credential thật. Adapter Zalo cá nhân vẫn tắt.
 
