@@ -1,15 +1,8 @@
 # Task chưa hoàn thành
 
-Cập nhật ngày 07-12-2026 (giờ Việt Nam). Trang này theo dõi bốn hạng mục còn mở trong đợt bàn giao. [Trạng thái tổng thể của nhánh](../STATUS.json)
+Cập nhật ngày 07-12-2026 (giờ Việt Nam). Đợt bàn giao này theo dõi bốn hạng mục còn mở, gồm 1 BLOCKED, 1 TODO và 2 IN_PROGRESS. [Trạng thái tổng thể của nhánh](../STATUS.json)
 
 ## BLOCKED
-
-### P04-T08 — Adapter Zalo tài khoản cá nhân
-
-- Trạng thái: BLOCKED; giữ adapter cá nhân ở chế độ tắt.
-- Lý do: chưa có văn bản của Zalo cho phép đúng luồng dùng tài khoản cá nhân để đọc và gửi tin nhóm. Người dùng đã chọn không gửi email xin xác nhận; chưa có chấp thuận bằng văn bản.
-- Điều kiện tiếp tục: có văn bản cho phép chính xác luồng này, hoặc chủ dự án duyệt đổi phạm vi sang API OA chính thức.
-- Không thử bằng tài khoản Zalo thật hay tìm cách bật adapter bị tắt.
 
 ### P04-T10 — Telegram Bot API
 
@@ -28,11 +21,18 @@ Cập nhật ngày 07-12-2026 (giờ Việt Nam). Trang này theo dõi bốn h�
 
 ## IN_PROGRESS
 
+### P04-T08 — Adapter Zalo tài khoản cá nhân
+
+- Trạng thái IN_PROGRESS theo nhánh `agents/p04-t08-personal-adapter` tại `5be93e80775d219f44b0169c71d14b9a8fd3fd05`. Adapter mặc định tắt. Bản sửa tạm dừng P2 đã đạt kiểm thử offline.
+- Còn nghiệm thu thủ công an toàn. Kiểm tra adapter mặc định tắt và công tắc dừng gửi với luồng MOCK.
+- Người dùng đã duyệt triển khai trong phạm vi offline khi chưa có văn bản của Zalo. Tài khoản thật, QR, API và gửi tin thật chưa được cấp phép. [Checklist trên nhánh P04](https://github.com/zfengyuu/affliate/blob/5be93e80775d219f44b0169c71d14b9a8fd3fd05/docs/test-reports/P04-T08-MANUAL.md)
+
 ### P08-T04 — Tách phiên và vòng đời listener theo tài khoản
 
 - Trạng thái: IN_PROGRESS; mã đã commit trên nhánh agents/p08-t04-multi-account.
 - Hai bản sửa trước nằm ở `46fc618` và `acdaa4a`. Linus đã duyệt bản sửa quá tải P2 ở `a21ff6d`. Bản sửa P3 ở `54e1572` báo lỗi hết hạn cho phép thử lại ngay khi yêu cầu chờ khung xác thực quá lâu. [Kết quả kiểm thử](../.openbot/reports/P08-T04.md)
-- Còn lại: review Linus → Alan → Vera, xử lý finding nếu có, rồi đồng bộ bằng chứng và trạng thái tích hợp.
+- Linus đã duyệt P2/P3. Alan đã duyệt bảo mật qua đọc mã. Vera đã kiểm thử độc lập offline và xác nhận hành vi đạt. Cả ba kết quả áp dụng cho HEAD `4b9e529e1c6275efc42e0860362e833f2dd6ef5a`.
+- Còn Vera kiểm tra lại hồ sơ và người dùng nghiệm thu thủ công với MOCK.
 - Phạm vi hiện tại: adapter giả lập và kiểm thử offline; không dùng tài khoản, API hoặc credential thật. Adapter Zalo cá nhân vẫn tắt.
 
 ## Ngoài gate hiện tại

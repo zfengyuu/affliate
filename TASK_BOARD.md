@@ -50,7 +50,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P04-T05` **Connection lifecycle state machine** (P0); deps: P04-T04, P02-T03; status: `DONE`; sidecar 32/32, Rust 52/52; Linus PASS (`954bb2fc`), Vera QA PASS (`10deb03e`)
 - [x] `P04-T06` **Connections UI** (P0); deps: P04-T05, P01-T05; status: `DONE`; Linus PASS (`f77dd849`), Vera QA PASS (`9a4f7e53`)
 - [x] `P04-T07` **Group sync & permission metadata** (P0); deps: P04-T01, P02-T02; status: `DONE`
-- [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `TODO`
+- [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `IN_PROGRESS` (personal adapter branch `5be93e8`. Default-off and MOCK manual acceptance pending. Live account, QR, API and sends remain outside authorized scope.)
 - [x] `P04-T09` **Zalo OA GMF adapter feasibility** (P2); deps: P04-T01; status: `DONE`; Linus PASS (`483afa38`); Vera QA PASS (`23116ecf-6430-4058-878c-5b9e0084001d`)
 - [ ] `P04-T10` **Telegram Bot API adapter** (P2); deps: P04-T01, P04-T04; status: `TODO`
 
@@ -98,4 +98,4 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [ ] `P08-T01` **Import Shopee conversionReport** (P2); deps: P03-T05, P06-T09; status: `TODO`
 - [ ] `P08-T02` **Domain/shortlink service discovery** (P2); deps: P03-T04; status: `TODO`
 - [ ] `P08-T03` **Additional marketplace connector interface** (P3); deps: P03-T04; status: `TODO`
-- [ ] `P08-T04` **Multi-account and profiles** (P3); deps: P04-T05, P07-T08; status: `IN_PROGRESS` (P2 Linus PASS `a21ff6d`, P3 expiry fix `54e1572`. Offline Rust 187/187, sidecar 57/57, app/UI 323/323, E2E 26/26, security 11/11. Linus re-review, Alan security review and Vera QA pending.)
+- [ ] `P08-T04` **Multi-account and profiles** (P3); deps: P04-T05, P07-T08; status: `IN_PROGRESS` (Linus P2/P3 PASS, Alan static security PASS and Vera offline behavior PASS at `4b9e529`. Offline Rust 187/187, sidecar 57/57, app/UI 323/323, E2E 26/26, security 11/11. Vera documentation recheck and user manual acceptance pending.)
