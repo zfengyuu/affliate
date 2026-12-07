@@ -1,7 +1,10 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc,
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -41,7 +44,7 @@ impl Drop for TemporaryDirectory {
     }
 }
 
-fn fake_sidecar(mode: &str, restart_delay: Duration) -> SidecarManager {
+fn fake_sidecar_config(mode: &str, restart_delay: Duration) -> SidecarConfig {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../sidecar/src/transport/test-fixtures/fake-sidecar.mjs");
     let mut config = SidecarConfig::new("node");
@@ -52,7 +55,12 @@ fn fake_sidecar(mode: &str, restart_delay: Duration) -> SidecarManager {
     config.heartbeat_interval = Duration::from_secs(60);
     config.restart_delay = restart_delay;
     config.stop_timeout = Duration::from_millis(250);
-    SidecarManager::spawn(config).expect("spawn local fake sidecar")
+    config
+}
+
+fn fake_sidecar(mode: &str, restart_delay: Duration) -> SidecarManager {
+    SidecarManager::spawn(fake_sidecar_config(mode, restart_delay))
+        .expect("spawn local fake sidecar")
 }
 
 fn stress_fake_sidecar(restart_delay: Duration) -> SidecarManager {
@@ -302,6 +310,147 @@ fn zalo_grant_sync_preserves_live_child_with_proven_revision_and_retires_on_unpr
         handle.shared.generation.load(Ordering::Acquire),
         replacement
     );
+    manager.stop().unwrap();
+}
+
+#[test]
+fn zalo_pause_reaps_the_backpressured_sidecar_and_discards_its_buffered_events() {
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut config = fake_sidecar_config("zalo-pause-ack", Duration::from_millis(10));
+    config.zalo_pause_latch = Some(latch.clone());
+    config.max_pending = 2;
+    let manager = SidecarManager::spawn(config).unwrap();
+    let handle = manager.handle();
+    let old = handle
+        .request("HEALTH", None, None, json!({"fixtureEvent": "old"}), None)
+        .unwrap()
+        .result
+        .unwrap();
+    assert_eq!(old["startedPaused"], false);
+
+    let generation = handle.shared.generation.load(Ordering::Acquire);
+    let held_handle = handle.clone();
+    let held = thread::spawn(move || {
+        held_handle.request(
+            "SEND_MESSAGE",
+            Some("fixture"),
+            Some("MOCK"),
+            json!({"delayMs": 5000}),
+            Some(Duration::from_secs(5)),
+        )
+    });
+    wait_for_pending(&handle, 1);
+    assert!(matches!(
+        handle.request(
+            "ZALO_KILL_SWITCH",
+            None,
+            None,
+            json!({"engaged": true}),
+            None
+        ),
+        Err(SidecarError::Backpressure)
+    ));
+
+    handle
+        .set_zalo_paused(true)
+        .expect("pause must reap the child when the queue is full");
+    assert!(latch.load(Ordering::Acquire));
+    assert!(matches!(
+        held.join().unwrap(),
+        Err(SidecarError::Unavailable)
+    ));
+    let replacement = wait_for_healthy_generation(&handle, generation);
+    assert_eq!(replacement, generation + 1);
+    handle.retire_generation(generation).unwrap();
+
+    let new = handle
+        .request("HEALTH", None, None, json!({"fixtureEvent": "new"}), None)
+        .unwrap()
+        .result
+        .unwrap();
+    assert_eq!(new["startedPaused"], true);
+    assert_ne!(old["pid"], new["pid"]);
+    assert_eq!(
+        handle.recv_event(Duration::from_secs(1)).unwrap()["eventId"],
+        "new"
+    );
+    manager.stop().unwrap();
+}
+
+#[test]
+fn zalo_pause_reaps_the_sidecar_without_a_positive_ack() {
+    for mode in [
+        "zalo-pause-missing-ack",
+        "zalo-pause-negative-ack",
+        "zalo-pause-timeout",
+    ] {
+        let latch = Arc::new(AtomicBool::new(true));
+        let mut config = fake_sidecar_config(mode, Duration::from_millis(10));
+        config.zalo_pause_latch = Some(latch);
+        config.request_timeout = Duration::from_millis(250);
+        let manager = SidecarManager::spawn(config).unwrap();
+        let handle = manager.handle();
+        let generation = handle.shared.generation.load(Ordering::Acquire);
+        handle
+            .set_zalo_paused(true)
+            .unwrap_or_else(|error| panic!("{mode}: {error}"));
+        assert_eq!(
+            wait_for_healthy_generation(&handle, generation),
+            generation + 1
+        );
+        manager.stop().unwrap();
+    }
+}
+
+#[test]
+fn zalo_pause_reports_an_error_until_the_supervisor_confirms_exit() {
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut config = fake_sidecar_config("zalo-pause-ack", Duration::from_millis(10));
+    config.zalo_pause_latch = Some(latch.clone());
+    config.stop_timeout = super::RETIRE_CONFIRMATION_TIMEOUT + Duration::from_secs(1);
+    let manager = SidecarManager::spawn(config).unwrap();
+    let handle = manager.handle();
+    let held_handle = handle.clone();
+    let held = thread::spawn(move || {
+        held_handle.request(
+            "SEND_MESSAGE",
+            Some("fixture"),
+            Some("MOCK"),
+            json!({"delayMs": 20000, "fixtureEvent": "holding-child-open"}),
+            Some(Duration::from_secs(10)),
+        )
+    });
+    assert_eq!(
+        handle.recv_event(Duration::from_secs(2)).unwrap()["eventId"],
+        "holding-child-open"
+    );
+
+    // Simulate pause overlapping a graceful shutdown whose grace period exceeds
+    // the confirmation deadline. The fixture stays alive after stdin closes.
+    handle.shared.stopping.store(true, Ordering::Release);
+    assert!(matches!(
+        handle.set_zalo_paused(true),
+        Err(SidecarError::Timeout)
+    ));
+    assert!(latch.load(Ordering::Acquire));
+    assert!(handle.current_session().unwrap().is_some());
+
+    manager.stop().unwrap();
+    assert!(handle.current_session().unwrap().is_none());
+    assert!(matches!(held.join().unwrap(), Err(SidecarError::Stopped)));
+}
+
+#[test]
+fn zalo_pause_preserves_the_sidecar_after_a_matching_ack() {
+    let latch = Arc::new(AtomicBool::new(true));
+    let mut config = fake_sidecar_config("zalo-pause-ack", Duration::from_millis(10));
+    config.zalo_pause_latch = Some(latch);
+    let manager = SidecarManager::spawn(config).unwrap();
+    let handle = manager.handle();
+    let generation = handle.shared.generation.load(Ordering::Acquire);
+    handle.set_zalo_paused(true).unwrap();
+    assert!(handle.heartbeat().unwrap().ok);
+    assert_eq!(handle.shared.generation.load(Ordering::Acquire), generation);
     manager.stop().unwrap();
 }
 

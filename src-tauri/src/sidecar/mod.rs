@@ -250,26 +250,51 @@ impl Drop for SidecarManager {
 
 impl SidecarHandle {
     pub(crate) fn set_zalo_paused(&self, engaged: bool) -> Result<(), SidecarError> {
-        let response = self.request(
-            "ZALO_KILL_SWITCH",
-            None,
-            None,
-            serde_json::json!({ "engaged": engaged }),
-            None,
-        )?;
-        if response.ok
-            && response
-                .result
-                .as_ref()
-                .and_then(|state| state.get("engaged"))
-                .and_then(Value::as_bool)
-                == Some(engaged)
-        {
-            return Ok(());
+        if engaged {
+            if let Some(latch) = &self.shared.config.zalo_pause_latch {
+                latch.store(true, Ordering::Release);
+            }
         }
-        Err(SidecarError::Response(
-            "Zalo pause state was not confirmed".to_owned(),
-        ))
+        let Some(session) = self.current_session()? else {
+            // The prior child has already been reaped. A replacement starts paused.
+            return if engaged {
+                Ok(())
+            } else {
+                Err(SidecarError::Unavailable)
+            };
+        };
+        let result = self
+            .request_in_generation(
+                "ZALO_KILL_SWITCH",
+                None,
+                None,
+                serde_json::json!({ "engaged": engaged }),
+                None,
+                Some(session.generation),
+            )
+            .and_then(|response| {
+                if response.ok
+                    && response
+                        .result
+                        .as_ref()
+                        .and_then(|state| state.get("engaged"))
+                        .and_then(Value::as_bool)
+                        == Some(engaged)
+                {
+                    return Ok(());
+                }
+                Err(SidecarError::Response(
+                    "Zalo pause state was not confirmed".to_owned(),
+                ))
+            });
+
+        if engaged && result.is_err() {
+            // Even if the child exited during the RPC, its buffered events still
+            // belong to this session and must be discarded.
+            session.retiring.store(true, Ordering::Release);
+            return self.retire_generation(session.generation);
+        }
+        result
     }
 
     pub(crate) fn next_zalo_source_revision(&self) -> Result<ZaloSourceRevision, SidecarError> {
@@ -400,6 +425,14 @@ impl SidecarHandle {
         self.request_in_generation(operation, account_id, channel, payload, timeout, None)
     }
 
+    fn current_session(&self) -> Result<Option<Arc<Session>>, SidecarError> {
+        self.shared
+            .current
+            .lock()
+            .map(|current| current.clone())
+            .map_err(|_| SidecarError::Unavailable)
+    }
+
     fn request_in_generation(
         &self,
         operation: &str,
@@ -412,13 +445,7 @@ impl SidecarHandle {
         if self.shared.stopping.load(Ordering::Acquire) {
             return Err(SidecarError::Stopped);
         }
-        let session = self
-            .shared
-            .current
-            .lock()
-            .map_err(|_| SidecarError::Unavailable)?
-            .clone()
-            .ok_or(SidecarError::Unavailable)?;
+        let session = self.current_session()?.ok_or(SidecarError::Unavailable)?;
         if generation.is_some_and(|expected| expected != session.generation) {
             return Err(SidecarError::Unavailable);
         }
@@ -773,11 +800,14 @@ fn supervise(shared: Arc<Shared>, mut runtime: Runtime) {
         if shared.stopping.load(Ordering::Acquire) {
             break;
         }
+        // Publish the child under the same lock used to capture a pause target.
+        // A pause either sees this child or its latch is set before launch reads it.
+        let Ok(mut current) = shared.current.lock() else {
+            break;
+        };
         match launch_child(&shared) {
             Ok(restarted) => {
-                if let Ok(mut current) = shared.current.lock() {
-                    *current = Some(restarted.session.clone());
-                }
+                *current = Some(restarted.session.clone());
                 runtime = restarted;
             }
             Err(_) => continue,

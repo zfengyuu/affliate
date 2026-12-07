@@ -20,6 +20,28 @@ input.on('line', (line) => {
 
   if (request.payload?.crash === true) process.exit(17);
   const result = { operation: request.op, payload: request.payload, pid: process.pid };
+  if (mode.startsWith('zalo-pause-')) {
+    result.startedPaused = process.env.BONBON_ZALO_KILL_SWITCH_ENGAGED === '1';
+    if (request.payload.fixtureEvent) {
+      process.stdout.write(`${JSON.stringify({
+        v: 1,
+        eventId: request.payload.fixtureEvent,
+      })}\n`);
+    }
+    if (request.op === 'ZALO_KILL_SWITCH') {
+      if (mode === 'zalo-pause-timeout') return;
+      if (mode === 'zalo-pause-negative-ack') {
+        process.stdout.write(`${JSON.stringify({
+          v: 1,
+          requestId: request.id,
+          ok: false,
+          error: { code: 'FIXTURE_ERROR', message: 'Fixture pause refused', retryable: false },
+        })}\n`);
+        return;
+      }
+      if (mode === 'zalo-pause-ack') result.engaged = request.payload.engaged;
+    }
+  }
   if (mode === 'zalo-grants-ack' && request.op === 'ZALO_SOURCE_GRANTS') {
     result.updated = true;
     if (!request.payload.omitFixtureAck) {

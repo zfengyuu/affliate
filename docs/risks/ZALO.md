@@ -19,6 +19,7 @@ Connector mặc định tắt. Khi không đặt cờ, app truyền `BONBON_ENAB
 - Worker đối chiếu tuyến, tài khoản thử nghiệm và quyền nhóm đích. Thời điểm cấp quyền và thời điểm duyệt được so đến phần lẻ giây. Quyền cấp lại sau khi duyệt không dùng được cho công việc cũ.
 - Worker giữ khóa ghi SQLite trong tối đa khoảng một giây để quyền không đổi trong lúc yêu cầu gửi đang chờ bắt đầu. Sidecar từ chối yêu cầu hết hạn hoặc sai danh tính ngay trước khi gọi SDK. Khi cửa sổ này hết hạn, người dùng có thể thu hồi quyền dù một lượt đã bắt đầu vẫn đang chờ phản hồi. Kết quả gửi không rõ được đánh dấu `UNKNOWN_OUTCOME` và không tự thử lại.
 - Công tắc tạm dừng áp dụng toàn tiến trình, ngắt listener và chặn ghép nối kể cả với adapter chưa được tạo. Tiến trình sidecar khởi động lại với trạng thái tạm dừng hiện tại. Bỏ tạm dừng không tự mở kết nối.
+- Tạm dừng thủ công và tạm dừng do cảnh báo nhà cung cấp đều yêu cầu sidecar xác nhận. Khi yêu cầu lỗi, hết hạn hoặc thiếu xác nhận, bộ giám sát dừng đúng tiến trình mà yêu cầu nhắm tới và loại sự kiện còn đệm của tiến trình đó. Nếu chưa xác nhận tiến trình đã thoát, Rust giữ trạng thái tạm dừng, trả lỗi cho thao tác thủ công hoặc ghi cảnh báo trong lịch sử công việc đối với worker.
 - Ngắt kết nối dừng listener và xóa tham chiếu API/QR khỏi bộ nhớ. Không lưu thông tin phiên để khôi phục tự động.
 
 ## Giới hạn và rủi ro

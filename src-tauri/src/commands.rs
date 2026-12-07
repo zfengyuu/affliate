@@ -103,6 +103,9 @@ fn queue_error(error: QueueError) -> AppError {
         QueueError::Conflict => {
             AppError::validation("ID công việc đã tồn tại hoặc dữ liệu liên kết không hợp lệ.")
         }
+        QueueError::ConnectorPauseUnconfirmed => {
+            AppError::unavailable("Không thể xác nhận dừng kết nối Zalo thử.")
+        }
         QueueError::InvalidInput => AppError::validation("Dữ liệu công việc không hợp lệ."),
         QueueError::NotFound => AppError::validation("Không tìm thấy công việc."),
         QueueError::InvalidTransition { .. } | QueueError::StaleLease => {
@@ -956,7 +959,7 @@ pub async fn set_kill_switch(
         sender.wait_for_active_send().await;
         apply_zalo_kill_switch(&sidecar, false).await?;
         if let Err(error) = queue::sender::set_pause_state(&db, &sender, false).await {
-            let _ = apply_zalo_kill_switch(&sidecar, true).await;
+            apply_zalo_kill_switch(&sidecar, true).await?;
             return Err(queue_error(error));
         }
     }

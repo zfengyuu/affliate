@@ -205,7 +205,9 @@ pub trait ProviderSender: Send + Sync + 'static {
         job: &QueueJob,
         zalo_authorization: Option<&ZaloDispatchAuthorization>,
     ) -> ProviderOutcome;
-    fn pause_connectors(&self) {}
+    fn pause_connectors(&self) -> Result<(), SidecarError> {
+        Ok(())
+    }
 }
 
 #[derive(Clone)]
@@ -220,8 +222,8 @@ impl SidecarProviderSender {
 }
 
 impl ProviderSender for SidecarProviderSender {
-    fn pause_connectors(&self) {
-        let _ = self.sidecar.set_zalo_paused(true);
+    fn pause_connectors(&self) -> Result<(), SidecarError> {
+        self.sidecar.set_zalo_paused(true)
     }
 
     fn send(
@@ -351,11 +353,15 @@ impl SenderWorker {
                 if *stop_rx.borrow() {
                     break;
                 }
-                if let Err(_error) =
-                    process_next(&pool, &control, provider.clone(), current_time_ms()).await
-                {
-                    // Do not log provider payloads, credentials, or free-form account errors.
-                    log::warn!("queue sender iteration failed; queue remains durable");
+                match process_next(&pool, &control, provider.clone(), current_time_ms()).await {
+                    Err(QueueError::ConnectorPauseUnconfirmed) => {
+                        log::warn!("Zalo connector shutdown could not be confirmed; sending remains paused");
+                    }
+                    Err(_) => {
+                        // Do not log provider payloads, credentials, or free-form account errors.
+                        log::warn!("queue sender iteration failed; queue remains durable");
+                    }
+                    Ok(_) => {}
                 }
             }
         });
@@ -542,33 +548,32 @@ pub async fn process_next(
                 return Ok(SendStep::Failed { job_id });
             }
             ProviderOutcome::RateLimitedNotDelivered => {
-                mark_confirmed_failure(
+                control.pause_now();
+                let recorded = mark_confirmed_failure(
                     pool,
                     &lease.job.id,
                     &lease.token,
                     "PROVIDER_429_NOT_DELIVERED",
                     now_ms,
                 )
-                .await?;
-                pause_on_warning(pool, control, &lease, provider.clone(), "PROVIDER_429").await?;
+                .await;
+                pause_on_warning(pool, &lease, provider.clone(), "PROVIDER_429").await?;
+                recorded?;
                 return Ok(SendStep::Failed { job_id });
             }
             ProviderOutcome::AccountWarning => {
-                mark_unknown(pool, &lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await?;
-                pause_on_warning(pool, control, &lease, provider.clone(), "ACCOUNT_WARNING")
-                    .await?;
+                control.pause_now();
+                let recorded =
+                    mark_unknown(pool, &lease, "ACCOUNT_WARNING_OUTCOME_UNKNOWN", now_ms).await;
+                pause_on_warning(pool, &lease, provider.clone(), "ACCOUNT_WARNING").await?;
+                recorded?;
                 return Ok(SendStep::Unknown { job_id });
             }
             ProviderOutcome::Ambiguous => {
-                mark_unknown(pool, &lease, "SEND_OUTCOME_UNKNOWN", now_ms).await?;
-                pause_on_warning(
-                    pool,
-                    control,
-                    &lease,
-                    provider.clone(),
-                    "SEND_OUTCOME_UNKNOWN",
-                )
-                .await?;
+                control.pause_now();
+                let recorded = mark_unknown(pool, &lease, "SEND_OUTCOME_UNKNOWN", now_ms).await;
+                pause_on_warning(pool, &lease, provider.clone(), "SEND_OUTCOME_UNKNOWN").await?;
+                recorded?;
                 return Ok(SendStep::Unknown { job_id });
             }
         }
@@ -731,15 +736,45 @@ async fn read_zalo_destination_authorization(
 
 async fn pause_on_warning(
     pool: &SqlitePool,
-    control: &SenderControl,
     lease: &QueueLease,
     provider: Arc<dyn ProviderSender>,
     reason: &str,
 ) -> Result<(), QueueError> {
-    let persisted = persist_account_warning(pool, control, lease, reason).await;
-    // A failed sidecar notification leaves the Rust gate closed and applies on child restart.
-    let _ = tokio::task::spawn_blocking(move || provider.pause_connectors()).await;
-    persisted
+    let (persisted, notified) = tokio::join!(
+        persist_account_warning(pool, lease, reason),
+        tokio::task::spawn_blocking(move || provider.pause_connectors()),
+    );
+    if matches!(notified, Ok(Ok(()))) {
+        return persisted;
+    }
+    if record_unconfirmed_connector_pause(pool, &lease.job.id)
+        .await
+        .is_err()
+    {
+        log::warn!("could not record unconfirmed Zalo connector shutdown in activity history");
+    }
+    Err(QueueError::ConnectorPauseUnconfirmed)
+}
+
+async fn record_unconfirmed_connector_pause(
+    pool: &SqlitePool,
+    job_id: &str,
+) -> Result<(), QueueError> {
+    let now = format_timestamp(current_time_ms())?;
+    let mut transaction = pool.begin().await?;
+    record_job_event_tx(
+        &mut transaction,
+        job_id,
+        "ACCOUNT_WARNING",
+        "Zalo shutdown could not be confirmed. Sending remains paused.",
+        "connector_pause_unconfirmed",
+        "send",
+        "WARN",
+        &now,
+    )
+    .await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 async fn fetch_candidate_page(
@@ -992,11 +1027,9 @@ async fn mark_unknown(
 
 async fn persist_account_warning(
     pool: &SqlitePool,
-    control: &SenderControl,
     lease: &QueueLease,
     reason: &str,
 ) -> Result<(), QueueError> {
-    control.pause_now();
     let now = format_timestamp(current_time_ms())?;
     let mut transaction = pool.begin().await?;
     sqlx::query("UPDATE accounts SET status='DEGRADED',last_error=?,last_heartbeat=? WHERE id=?")
@@ -1708,6 +1741,69 @@ mod tests {
             SendStep::GateClosed
         );
         assert_eq!(fake.calls(), 1, "a 429 must not be retried automatically");
+    }
+
+    #[tokio::test]
+    async fn provider_warning_keeps_the_pause_persisted_when_connector_shutdown_is_unconfirmed() {
+        struct UnconfirmedPauseSender;
+
+        impl ProviderSender for UnconfirmedPauseSender {
+            fn send(
+                &self,
+                _job: &super::QueueJob,
+                _authorization: Option<&super::ZaloDispatchAuthorization>,
+            ) -> ProviderOutcome {
+                ProviderOutcome::AccountWarning
+            }
+
+            fn pause_connectors(&self) -> Result<(), super::SidecarError> {
+                Err(super::SidecarError::Timeout)
+            }
+        }
+
+        let database = TestDatabase::new().await;
+        seed_destination(&database.pool, "account-a", "group-a", "route-a", 10).await;
+        seed_job(
+            &database.pool,
+            "job-warning",
+            "account-a",
+            "group-a",
+            "route-a",
+            NOW_MS,
+        )
+        .await;
+        let control = SenderControl::fail_closed();
+        enable_sender(&database.pool, &control).await;
+
+        let result = process_next(
+            &database.pool,
+            &control,
+            Arc::new(UnconfirmedPauseSender),
+            NOW_MS + 10,
+        )
+        .await;
+
+        assert!(matches!(
+            result,
+            Err(super::QueueError::ConnectorPauseUnconfirmed)
+        ));
+        assert!(control.is_paused());
+        assert!(!control.can_send());
+        let restarted = SenderControl::fail_closed();
+        restarted.load_settings(&database.pool).await.unwrap();
+        assert!(restarted.is_paused());
+        assert_eq!(
+            get_job(&database.pool, "job-warning").await.unwrap().status,
+            QueueState::Unknown
+        );
+        let warning_count: i64 = query_scalar(
+            "SELECT COUNT(*) FROM activity_events WHERE job_id = 'job-warning'
+             AND cause = 'connector_pause_unconfirmed'",
+        )
+        .fetch_one(&database.pool)
+        .await
+        .unwrap();
+        assert_eq!(warning_count, 1);
     }
 
     #[tokio::test]
