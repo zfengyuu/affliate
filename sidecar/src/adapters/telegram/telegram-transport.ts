@@ -93,15 +93,16 @@ export class TelegramCredentials {
       return Promise.reject(new RpcFailure(code, true));
     }
     return new Promise((resolve, reject) => {
-      const finish = (envelope?: Envelope) => {
+      const finish = (envelope?: Envelope, error?: RpcFailure) => {
         clearTimeout(timer);
         this.#waiting.delete(requestId);
         if (envelope) resolve(envelope);
-        else reject(pipeError());
+        else reject(error ?? pipeError());
       };
       const timer = setTimeout(() => {
-        this.#rememberRejection(requestId, "TELEGRAM_CREDENTIAL_EXPIRED");
-        finish();
+        const code = "TELEGRAM_CREDENTIAL_EXPIRED";
+        this.#rememberRejection(requestId, code);
+        finish(undefined, new RpcFailure(code, true));
       }, TIMEOUT_MS);
       this.#waiting.set(requestId, finish);
     });

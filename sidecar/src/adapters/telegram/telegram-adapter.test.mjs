@@ -215,6 +215,38 @@ function queueFixtureId(n) {
   return `req_12345678-1234-1234-1234-${String(n).padStart(12, "0")}`;
 }
 
+test("a public request waiting for its private frame gets a retryable expiry", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const stream = new PassThrough();
+  const credentials = new TelegramCredentials(stream);
+  const expired = { code: "TELEGRAM_CREDENTIAL_EXPIRED", retryable: true };
+  try {
+    const first = assert.rejects(credentials.take(frameId), expired);
+    t.mock.timers.tick(2_000);
+    await first;
+
+    stream.write(pipeFrame());
+    await assert.rejects(credentials.take(frameId), expired);
+    assert.equal(stream.destroyed, false);
+
+    const retryId = queueFixtureId(1);
+    const retry = credentials.take(retryId);
+    stream.write(pipeFrame({ requestId: retryId }));
+    const envelope = await retry;
+    assert.equal(envelope.requestId, retryId);
+    envelope.bytes.fill(0);
+
+    const closed = assert.rejects(credentials.take(queueFixtureId(2)), {
+      code: "TELEGRAM_SETUP_REQUIRED",
+      retryable: false,
+    });
+    credentials.close();
+    await closed;
+  } finally {
+    credentials.close();
+  }
+});
+
 test("private queue overload rejects only the new fake account request", async () => {
   const stream = new PassThrough();
   const profiles = [
