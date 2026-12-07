@@ -1965,20 +1965,27 @@
       "goal": "Support more than one account per channel with session isolation, watcher constraints, adapter licensing/permission.",
       "files": [
         "src-tauri/src/accounts/",
-        "sidecar/src/"
+        "sidecar/src/",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/commands.rs",
+        "src-tauri/src/db/repositories/accounts.rs",
+        "src-tauri/src/security/telegram_setup.rs",
+        "src-tauri/src/sidecar/mod.rs"
       ],
       "acceptance": [
         "Zalo single web listener per account",
         "No account cross-contamination",
-        "Private secrets separately scoped"
+        "Private secrets separately scoped",
+        "Telegram credential queue overload rejects only the new request and preserves other sessions and pending work"
       ],
       "tests": [
-        "Session isolation test"
+        "Session isolation test",
+        "Offline two-account overload, listener continuity, same-channel retry, and pending correlation cleanup"
       ],
       "phase": "P08",
       "priority": "P3",
-      "status": "TODO",
-      "notes": ""
+      "status": "IN_PROGRESS",
+      "notes": "2026-12-07: P2 overload follow-up a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e, on agents/p08-t04-multi-account. The scoped sidecar/mod.rs change admits the Telegram private/public pair before any write, avoiding orphan frames on host rejection. Offline fake-only: Rust 187/187, sidecar 56/56, app/UI 323/323, E2E 26/26, security 11/11. Linus re-review, Alan security review, and Vera QA pending. Personal Zalo default OFF. See .openbot/reports/P08-T04.md."
     },
     {
       "id": "P06-T06A",

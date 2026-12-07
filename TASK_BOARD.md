@@ -98,4 +98,4 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [ ] `P08-T01` **Import Shopee conversionReport** (P2); deps: P03-T05, P06-T09; status: `TODO`
 - [ ] `P08-T02` **Domain/shortlink service discovery** (P2); deps: P03-T04; status: `TODO`
 - [ ] `P08-T03` **Additional marketplace connector interface** (P3); deps: P03-T04; status: `TODO`
-- [ ] `P08-T04` **Multi-account and profiles** (P3); deps: P04-T05, P07-T08; status: `TODO`
+- [ ] `P08-T04` **Multi-account and profiles** (P3); deps: P04-T05, P07-T08; status: `IN_PROGRESS` (Telegram overload fix `a21ff6d`. Offline Rust 187/187, sidecar 56/56, app/UI 323/323, E2E 26/26, security 11/11. Linus re-review, Alan security review and Vera QA pending.)
