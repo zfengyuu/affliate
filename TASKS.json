@@ -910,6 +910,7 @@
         "src-tauri/src/commands/automation.rs",
         "src-tauri/src/lib.rs",
         "src-tauri/src/queue/sender.rs",
+        "src-tauri/src/queue/mod.rs",
         "src-tauri/src/sidecar/",
         "src/components/connections/",
         "src/lib/tauri-client.ts",
@@ -931,7 +932,7 @@
       "phase": "P04",
       "priority": "P1",
       "status": "IN_PROGRESS",
-      "notes": "2026-12-05: backpressure follow-up 94d264fa2d279d48bb1bc47cbeac18bb49ed5079 on agents/p04-t08-personal-adapter. When a source grant ACK does not confirm the requested or a newer revision, the supervisor must reap the affected sidecar before reporting synchronization. Buffered events from that generation are discarded. Prior fixes for Zalo identity, global pause, QR expiry, send admission, precise consent timestamps and versioned source grants remain in place. Default OFF. Offline app/UI 291/291, sidecar 54/54, E2E 26/26, security 11/11, Rust 147/147. Independent re-review and manual/live acceptance remain open. No real Zalo account, QR generation, SDK/API call or send."
+      "notes": "2026-12-07: fail-closed pause fix 932c3de77f70891fef33be5e200d0ae8561d7590 on agents/p04-t08-personal-adapter. Manual and provider-warning pause require a matching ACK or verified shutdown of the targeted sidecar. Buffered events from that child are dropped. The replacement starts paused. An unconfirmed exit returns an error and leaves the Rust pause engaged. Linus previously passed the source-consent backpressure fix 94d264fa2d279d48bb1bc47cbeac18bb49ed5079. Default OFF. Offline app/UI 291/291, sidecar 54/54, E2E 26/26, security 11/11, Rust 152/152. Independent re-review, QA, and manual/live acceptance remain open. No real Zalo account, QR generation, SDK/API call or send."
     },
     {
       "id": "P04-T09",

@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-12-05T20:15:45+07:00",
+  "last_updated": "2026-12-07T14:31:38+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -845,21 +845,20 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-12-05T19:55:00+07:00",
       "finished_at": null,
-      "commit": "94d264fa2d279d48bb1bc47cbeac18bb49ed5079",
+      "commit": "932c3de77f70891fef33be5e200d0ae8561d7590",
       "test_results": [
         "corepack pnpm test -> PASS: app/UI 291/291 (24 files)",
-        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 54/54; focused Zalo live/mock adapters and dispatcher 26/26",
+        "corepack pnpm --filter @bonbon/sidecar test -> PASS: 54/54; focused Zalo adapters and dispatcher 26/26",
         "corepack pnpm test:e2e -> PASS: 26/26; corepack pnpm test:security -> PASS: 11/11",
         "corepack pnpm typecheck; corepack pnpm --filter @bonbon/sidecar typecheck; corepack pnpm lint; corepack pnpm --filter @bonbon/sidecar lint -> PASS",
-        "TAURI_CONFIG externalBin=[] cargo test --lib --offline --locked -> PASS: 147/147; cargo check --lib --offline --locked -> PASS",
-        "esbuild production entry with networking blocked -> PASS: 8/8 IPC assertions each with initial pause clear and engaged; opt-in flag unset",
-        "git diff --check; scoped Prettier; node --check on the fake sidecar -> PASS"
+        "TAURI_CONFIG externalBin=[] cargo test --lib --offline --locked -> PASS: 152/152; focused pause supervisor 4/4 and provider warning 1/1; cargo check --lib --offline --locked -> PASS",
+        "node --check on the fake sidecar, JSON validation, and git diff --check -> PASS"
       ],
       "evidence": [
-        "Backpressure follow-up 94d264fa2d279d48bb1bc47cbeac18bb49ed5079 on agents/p04-t08-personal-adapter; previous consent concurrency fix 4755968a1e4ae803b24c2511f6244db54eafb37c.",
-        "A source grant update requires an acknowledgment of the requested or a newer revision, or confirmed termination of the affected child through the supervisor. Already-buffered events from the retired child are discarded.",
-        "Fake sidecar tests verify concurrent backpressure on update and disconnect, ACK validation, retirement before success, and isolation of the replacement generation.",
-        "Zalo personal remains default OFF. No QR generation, actual SDK/API call, Zalo account, or real message send. Independent re-review and manual/live acceptance remain open."
+        "Fail-closed pause follow-up 932c3de77f70891fef33be5e200d0ae8561d7590 on agents/p04-t08-personal-adapter. Linus previously passed the source-consent backpressure fix 94d264fa2d279d48bb1bc47cbeac18bb49ed5079.",
+        "Manual and provider-warning pause require a matching ACK or supervisor-confirmed termination of the exact targeted child. Buffered events from the retired child are discarded and the replacement starts paused.",
+        "If termination is unconfirmed, Rust remains paused and reports an error. The provider-warning worker records the failure in job activity.",
+        "Zalo personal remains default OFF. No QR generation, actual SDK/API call, Zalo account, or real message send. Independent re-review, QA, and manual/live acceptance remain open."
       ],
       "blocker": null
     },
