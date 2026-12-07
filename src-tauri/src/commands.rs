@@ -968,6 +968,22 @@ async fn apply_zalo_kill_switch(sidecar: &SidecarState, engaged: bool) -> IpcRes
         .map_err(|_| AppError::unavailable("Không thể xác nhận dừng kết nối Zalo thử."))
 }
 
+async fn resume_after_kill_switch(
+    db: &SqlitePool,
+    sender: &queue::sender::SenderControl,
+    sidecar: &SidecarState,
+) -> IpcResult<()> {
+    // Keep the app-wide sender gate latched while the adapter is resumed and
+    // SQLite confirms the persisted state transition.
+    sender.wait_for_active_send().await;
+    apply_zalo_kill_switch(sidecar, false).await?;
+    if let Err(error) = queue::sender::set_pause_state(db, sender, false).await {
+        apply_zalo_kill_switch(sidecar, true).await?;
+        return Err(queue_error(error));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn set_kill_switch(
     request: PausedRequest,
@@ -985,13 +1001,7 @@ pub async fn set_kill_switch(
         persisted.map_err(queue_error)?;
         notified?;
     } else if sender.is_paused() {
-        // Finish any send that triggered a pause before releasing the adapter latch.
-        sender.wait_for_active_send().await;
-        apply_zalo_kill_switch(&sidecar, false).await?;
-        if let Err(error) = queue::sender::set_pause_state(&db, &sender, false).await {
-            apply_zalo_kill_switch(&sidecar, true).await?;
-            return Err(queue_error(error));
-        }
+        resume_after_kill_switch(&db, &sender, &sidecar).await?;
     }
     get_app_status(db).await
 }
@@ -1379,6 +1389,11 @@ async fn refresh_zalo_source_grants(
     account_id: &str,
 ) -> IpcResult<()> {
     let handle = sidecar.0.clone();
+    if !handle.zalo_personal_enabled() {
+        // Persisted grant edits remain in SQLite, but a disabled Zalo adapter
+        // has no live runtime to update and must not affect the Telegram child.
+        return Ok(());
+    }
     // Reserve the revision before the database snapshot so a delayed START cannot
     // publish stale consent after this update.
     let Some(revision) = handle
@@ -1788,10 +1803,19 @@ pub async fn set_group_permission(
     sender: State<'_, queue::sender::SenderControl>,
     sidecar: State<'_, SidecarState>,
 ) -> IpcResult<Value> {
+    set_group_permission_with_sidecar(&db, &sender, &sidecar, request).await
+}
+
+async fn set_group_permission_with_sidecar(
+    db: &SqlitePool,
+    sender: &queue::sender::SenderControl,
+    sidecar: &SidecarState,
+    request: SetGroupPermissionRequest,
+) -> IpcResult<Value> {
     let account_id = request.account_id.clone();
-    let updated = set_group_permission_inner(&db, &sender, request).await?;
+    let updated = set_group_permission_inner(db, sender, request).await?;
     if updated.get("channel").and_then(Value::as_str) == Some("ZALO_PERSONAL") {
-        refresh_zalo_source_grants(&db, &sidecar, &account_id).await?;
+        refresh_zalo_source_grants(db, sidecar, &account_id).await?;
     }
     Ok(updated)
 }
@@ -3241,6 +3265,210 @@ mod tests {
             tauri::async_runtime::block_on(self.pool.close());
             fs::remove_dir_all(&self.path).expect("remove only the unique IPC test database");
         }
+    }
+
+    #[test]
+    fn resume_with_zalo_off_keeps_the_sender_latched_until_sqlite_commits() {
+        use crate::sidecar::{SidecarConfig, SidecarManager};
+
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            let sender = queue::sender::SenderControl::fail_closed();
+            let mut config = SidecarConfig::new("node");
+            config.args = vec!["-e".into(), "process.stdin.resume();".into()];
+            config.zalo_pause_latch = Some(sender.pause_latch());
+            let manager = SidecarManager::spawn(config).expect("start fake sidecar");
+            let sidecar = SidecarState(manager.handle());
+
+            let sqlite_writer = database
+                .pool
+                .begin_with("BEGIN IMMEDIATE")
+                .await
+                .expect("hold SQLite writer lock");
+            let resume = tokio::spawn({
+                let pool = database.pool.clone();
+                let sender = sender.clone();
+                let sidecar = SidecarState(sidecar.0.clone());
+                async move { resume_after_kill_switch(&pool, &sender, &sidecar).await }
+            });
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(
+                sender.is_paused(),
+                "a disabled Zalo adapter must not clear the shared sender latch before SQLite"
+            );
+
+            sqlite_writer
+                .rollback()
+                .await
+                .expect("release SQLite writer lock");
+            resume
+                .await
+                .expect("resume task completes")
+                .expect("persist resume after lock releases");
+            assert!(!sender.is_paused());
+            manager.stop().expect("stop fake sidecar");
+        });
+    }
+
+    #[test]
+    fn resume_with_zalo_off_keeps_the_sender_latched_when_sqlite_rejects_the_write() {
+        use crate::sidecar::{SidecarConfig, SidecarManager};
+
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            sqlx::query(
+                "CREATE TRIGGER reject_pause_insert BEFORE INSERT ON app_settings\n                 WHEN NEW.key = 'is_paused' BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("install scoped database failure fixture");
+            sqlx::query(
+                "CREATE TRIGGER reject_pause_update BEFORE UPDATE ON app_settings\n                 WHEN NEW.key = 'is_paused' BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("install scoped database failure fixture");
+
+            let sender = queue::sender::SenderControl::fail_closed();
+            let mut config = SidecarConfig::new("node");
+            config.args = vec!["-e".into(), "process.stdin.resume();".into()];
+            config.zalo_pause_latch = Some(sender.pause_latch());
+            let manager = SidecarManager::spawn(config).expect("start fake sidecar");
+            let sidecar = SidecarState(manager.handle());
+
+            let result = resume_after_kill_switch(&database.pool, &sender, &sidecar).await;
+            assert!(result.is_err(), "SQLite failure must reject resume");
+            assert!(
+                sender.is_paused(),
+                "failed persistence keeps sending paused"
+            );
+            manager.stop().expect("stop fake sidecar");
+        });
+    }
+
+    #[test]
+    fn disabled_zalo_permission_update_preserves_telegram_child_under_backpressure() {
+        use crate::sidecar::{SidecarConfig, SidecarManager};
+
+        let database = IsolatedDb::new();
+        tauri::async_runtime::block_on(async {
+            sqlx::query(
+                "INSERT INTO accounts (id,channel,external_account_id,display_name,is_test_account,created_at)\n                 VALUES ('fixture-zalo','ZALO_PERSONAL','123','Fixture',1,'2026-01-01T00:00:00Z')",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("create fake Zalo test account");
+            sqlx::query(
+                "INSERT INTO group_permissions\n                 (id,channel,account_id,group_id,group_name,role,enabled)\n                 VALUES ('fixture-grant','ZALO_PERSONAL','fixture-zalo','group-1','Fixture','UNAUTHORIZED',0)",
+            )
+            .execute(&database.pool)
+            .await
+            .expect("create fake permission row");
+            let sender = queue::sender::SenderControl::fail_closed();
+            let script = r#"
+                const readline = require("node:readline");
+                const input = readline.createInterface({ input: process.stdin });
+                const held = [];
+                input.on("line", (line) => {
+                  const request = JSON.parse(line);
+                  if (request.op === "SEND_MESSAGE") {
+                    held.push(request.id);
+                    process.stdout.write(JSON.stringify({ v: 1, eventId: `held:${request.id}` }) + "\n");
+                    if (held.length === 2) {
+                      setTimeout(() => {
+                        for (const requestId of held) {
+                          process.stdout.write(JSON.stringify({ v: 1, requestId, ok: true, result: { ok: true } }) + "\n");
+                        }
+                      }, 2000);
+                    }
+                    return;
+                  }
+                  process.stdout.write(JSON.stringify({ v: 1, requestId: request.id, ok: true, result: { ok: true } }) + "\n");
+                });
+            "#;
+            let mut config = SidecarConfig::new("node");
+            config.args = vec!["-e".into(), script.into()];
+            config.max_pending = 3;
+            config.request_timeout = Duration::from_secs(8);
+            config.heartbeat_interval = Duration::from_secs(60);
+            let manager = SidecarManager::spawn(config).expect("start fake sidecar");
+            let handle = manager.handle();
+            let sidecar = SidecarState(handle.clone());
+            assert!(!sidecar.0.zalo_personal_enabled());
+            let mut held_requests = Vec::new();
+            for _ in 0..2 {
+                let request_handle = handle.clone();
+                let (result_tx, result_rx) = std::sync::mpsc::channel();
+                let held = std::thread::spawn(move || {
+                    result_tx
+                        .send(request_handle.request(
+                            "SEND_MESSAGE",
+                            Some("fixture-account"),
+                            Some("TELEGRAM"),
+                            json!({}),
+                            None,
+                        ))
+                        .unwrap();
+                });
+                let received = sidecar
+                    .0
+                    .recv_event(Duration::from_secs(2))
+                    .expect("fake sidecar receives and holds a queued request");
+                assert!(
+                    received["eventId"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("held:req_")
+                );
+                held_requests.push((held, result_rx));
+            }
+
+            let updated = set_group_permission_with_sidecar(
+                &database.pool,
+                &sender,
+                &sidecar,
+                SetGroupPermissionRequest {
+                    account_id: "fixture-zalo".to_owned(),
+                    group_id: "group-1".to_owned(),
+                    role: "SOURCE".to_owned(),
+                    enabled: true,
+                    notes: Some("Owner approved fixture source intake".to_owned()),
+                    expires_at: Some("2035-01-01T00:00:00Z".to_owned()),
+                },
+            )
+            .await
+            .expect("persist permission without touching the Telegram child");
+            assert_eq!(updated["role"], "SOURCE");
+            assert_eq!(updated["enabled"], true);
+            assert!(matches!(
+                handle.request(
+                    "SEND_MESSAGE",
+                    Some("fixture-account"),
+                    Some("TELEGRAM"),
+                    json!({}),
+                    None,
+                ),
+                Err(crate::sidecar::SidecarError::Backpressure)
+            ));
+            for (_, result_rx) in &held_requests {
+                assert!(
+                    matches!(
+                        result_rx.try_recv(),
+                        Err(std::sync::mpsc::TryRecvError::Empty)
+                    ),
+                    "pending shared child requests must remain alive"
+                );
+            }
+            for (held, result_rx) in held_requests {
+                held.join().expect("pending request worker exits");
+                result_rx
+                    .try_recv()
+                    .expect("the original queued request completes on the same child")
+                    .expect("fake sidecar acknowledges the original request");
+            }
+            assert!(handle.heartbeat().expect("healthy child remains").ok);
+            manager.stop().expect("stop fake sidecar");
+        });
     }
 
     #[test]

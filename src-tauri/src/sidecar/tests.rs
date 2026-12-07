@@ -474,7 +474,7 @@ fn zalo_pause_preserves_the_sidecar_after_a_matching_ack() {
 }
 
 #[test]
-fn zalo_pause_is_a_noop_for_the_shared_child_when_zalo_is_off() {
+fn zalo_pause_is_a_noop_for_the_shared_child_and_latch_when_zalo_is_off() {
     let latch = Arc::new(AtomicBool::new(false));
     let mut config = fake_sidecar_config("zalo-pause-ack", Duration::from_millis(10));
     config.zalo_pause_latch = Some(latch.clone());
@@ -489,7 +489,10 @@ fn zalo_pause_is_a_noop_for_the_shared_child_when_zalo_is_off() {
     assert_eq!(handle.shared.generation.load(Ordering::Acquire), generation);
 
     handle.set_zalo_paused(false).unwrap();
-    assert!(!latch.load(Ordering::Acquire));
+    assert!(
+        latch.load(Ordering::Acquire),
+        "the sender clears its shared pause latch only after SQLite confirms resume"
+    );
     assert!(handle.heartbeat().unwrap().ok);
     assert_eq!(handle.shared.generation.load(Ordering::Acquire), generation);
     manager.stop().unwrap();

@@ -23,16 +23,16 @@ Cập nhật ngày 07-12-2026 (giờ Việt Nam). Trang này theo dõi bốn gat
 
 ### P04-T08 — Adapter Zalo tài khoản cá nhân
 
-- Trạng thái IN_PROGRESS theo nhánh `agents/p04-t08-personal-adapter` tại `5be93e80775d219f44b0169c71d14b9a8fd3fd05`. Adapter mặc định tắt. Bản sửa tạm dừng P2 đã đạt kiểm thử offline.
-- Còn nghiệm thu thủ công an toàn. Kiểm tra adapter mặc định tắt và công tắc dừng gửi với luồng MOCK.
+- Trạng thái IN_PROGRESS theo nhánh nguồn `agents/p04-t08-personal-adapter` tại `5be93e80775d219f44b0169c71d14b9a8fd3fd05`. Adapter mặc định tắt. Ba lỗi tích hợp về ACK Telegram, khóa gửi khi resume và đồng bộ quyền Zalo đã được sửa trong candidate riêng; Linus/Alan cần duyệt lại HEAD tích hợp.
+- Còn nghiệm thu thủ công an toàn bằng luồng MOCK: xác nhận adapter tắt và công tắc dừng. UI chưa kiểm tra trực quan được vì màn hình macOS đang khóa.
 - Người dùng đã duyệt triển khai trong phạm vi offline khi chưa có văn bản của Zalo. Tài khoản thật, QR, API và gửi tin thật chưa được cấp phép. [Checklist trên nhánh P04](https://github.com/zfengyuu/affliate/blob/5be93e80775d219f44b0169c71d14b9a8fd3fd05/docs/test-reports/P04-T08-MANUAL.md)
 
 ### P08-T04 — Tách phiên và vòng đời listener theo tài khoản
 
-- Trạng thái: IN_PROGRESS. Nhánh nguồn P08 giữ nguyên; candidate tích hợp riêng `agents/p08-p04-integration-candidate` lấy P08 base `b5ef57e` và P04 source `5be93e8`.
+- Trạng thái: IN_PROGRESS. Nhánh nguồn P08 giữ nguyên; candidate tích hợp riêng `agents/p08-p04-integration-candidate` lấy P08 base `b5ef57e` và P04 source `5be93e8`. Linus đã nêu ba phát hiện trên commit ban đầu `d65f5cc`; candidate hiện có bản sửa và kiểm thử hồi quy, đang chờ Linus duyệt lại.
 - Hai bản sửa trước nằm ở `46fc618` và `acdaa4a`. Linus đã duyệt bản sửa quá tải P2 ở `a21ff6d`. Bản sửa P3 ở `54e1572` báo lỗi hết hạn cho phép thử lại ngay khi yêu cầu chờ khung xác thực quá lâu. [Kết quả kiểm thử](../.openbot/reports/P08-T04.md)
-- Linus/Alan/Vera đã duyệt trước đó nhánh nguồn P08 tại `4b9e529`; Vera xác nhận đồng bộ metadata tại `b5ef57e`. Candidate tích hợp đã qua offline suites (Rust 199/199, sidecar 75/75, UI 324/324, E2E 26/26, security 11/11), nhưng review tích hợp của Linus/Alan và Vera QA trên đúng HEAD vẫn chờ.
-- Còn nghiệm thu thủ công an toàn bằng MOCK. App ARM64 và sidecar khởi chạy, nhưng UI chưa kiểm tra trực quan được vì màn hình bị khóa; x64 runtime và bản ký cũng chưa kiểm tra.
+- Linus/Alan/Vera đã duyệt trước đó nhánh nguồn P08 tại `4b9e529`; Vera xác nhận đồng bộ metadata tại `b5ef57e`. Candidate sau sửa đạt offline suites: Rust 202/202, sidecar 77/77, UI 324/324, E2E 26/26, security 11/11. Review Linus/Alan và QA Vera trên đúng HEAD vẫn chờ.
+- Còn nghiệm thu thủ công an toàn bằng MOCK. Sidecar ARM64 đóng gói trả HEALTH ACK với Zalo OFF; app ARM64 đã dựng lại nhưng UI chưa kiểm tra trực quan được vì màn hình khóa. x64 runtime và bản ký cũng chưa kiểm tra.
 - Phạm vi hiện tại là fake/mock và kiểm thử offline; không dùng tài khoản, credential, QR, API/SDK hay gửi tin thật. Adapter Zalo cá nhân vẫn tắt. [Báo cáo candidate tích hợp](../.openbot/reports/P08-P04-integration-candidate.md)
 
 ## Ngoài gate hiện tại

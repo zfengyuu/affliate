@@ -4,24 +4,29 @@ Date: 2026-12-07
 
 ## Status
 
-Integrated candidate only on `agents/p08-p04-integration-candidate`. P08-T04 and P04-T08 remain `IN_PROGRESS`. The candidate is based on P08 HEAD `b5ef57e64073d77069271fec6cb663c247ae91a6` and integrates P04-T08 source HEAD `5be93e80775d219f44b0169c71d14b9a8fd3fd05`; neither source branch was modified. Integrated-code review by Linus and Alan, Vera QA/package smoke on the exact integrated HEAD, and safe manual acceptance remain pending. The Zalo adapter remains off; no real account, credential, QR, SDK/API request, or send is authorized or was used.
+Candidate only on `agents/p08-p04-integration-candidate`, based on P08 `b5ef57e64073d77069271fec6cb663c247ae91a6` plus P04 source `5be93e80775d219f44b0169c71d14b9a8fd3fd05`; both source branches remain unchanged. Linus reviewed the first integration commit `d65f5cc90788918eabbf9e42f1d8663bd2826906` as partial and found three issues: packaged Telegram events bypassed durable ACK, resume with Zalo off could lower the app-wide send latch before SQLite committed, and a Zalo permission edit with Zalo off could sync through and retire the shared Telegram child. The candidate now contains fixes and offline regressions for all three. Linus exact-HEAD re-review, Alan integrated security review, Vera exact-HEAD QA/package smoke, and safe manual acceptance remain pending. P08-T04 and P04-T08 stay `IN_PROGRESS`.
+
+Zalo remains default-off. This work used only fake IPC/adapters and local package tests. No real account, credential, QR generation, SDK/API request, or message send was used or authorized.
 
 ## Reconciled behavior
 
-- Rust starts one generation-scoped sidecar event worker. It routes the flat provider-neutral event envelope by channel and account; retired-generation events are discarded. Telegram events keep the durable SQLite-before-ACK path.
-- Zalo source events re-check the current test-account identity and source grant in SQLite before forwarding. Zalo sends re-check account, group, destination grant, review approval, and schedule immediately before dispatch, with a bounded authorization window held against concurrent grant edits.
-- Telegram private credential frames retain paired queue admission, per-account correlation, expiry, and retry behavior. Dispatcher adapter identity and lifecycle state remain scoped by account and channel.
-- Rust clears the child environment and supplies only the approved Zalo opt-in and pause-latch variables. Zalo stays off by default; pausing Zalo while it is off does not retire the shared sidecar used by Telegram.
-- The packaged-sidecar module smoke checks that `zca-js`, `ws`, and `qrcode` load without generating a QR payload (`qr_generated: false`).
+- One Rust worker reads sidecar events, routes the flat envelope by channel/account, and drops events from retired generations. The packaged entry routes Telegram channel events through `telegram.onEvent`; the poll cursor advances only after Rust's durable event ACK. Zalo keeps the provider-neutral flat writer.
+- Telegram private credential frames retain paired queue admission, account correlation, expiry, and retry behavior. Adapter identity and lifecycle stay scoped by account/channel.
+- With Zalo disabled, pause RPCs do not lower the shared sender latch. `SenderControl` clears it only after SQLite confirms resume; a failed write leaves sending paused.
+- Zalo permission changes still persist to SQLite when the adapter is disabled, but skip runtime grant sync so overload cannot retire a healthy Telegram child or disturb pending Telegram requests.
+- Source events re-check test-account identity and source grants; sends re-check account, destination grant, approval, and schedule. Child environment remains cleared except explicitly approved Zalo opt-in/pause values.
 
 ## Verification
 
-- `TAURI_CONFIG='{"bundle":{"externalBin":[]}}' cargo test --lib --offline --locked --manifest-path src-tauri/Cargo.toml` — 199/199 passed.
-- `corepack pnpm --dir sidecar test` — 75/75 passed; sidecar typecheck and lint passed.
-- `corepack pnpm test` — 324/324 passed; `corepack pnpm test:e2e` — 26/26 passed; `corepack pnpm test:security` — 11/11 passed.
-- `corepack pnpm typecheck` and the package hook `corepack pnpm build` passed.
-- `corepack pnpm --dir sidecar build:sidecar` passed. The ARM64 sidecar module smoke passed with `qr_generated: false`; the x64 binary passed structural checks, while x64 execution was skipped because Rosetta is unavailable.
-- `node --test --test-name-pattern='host sidecar binary runs without global Node' scripts/build-sidecar.test.mjs` — 1/1 passed.
-- The packaged ARM64 sidecar was started with `--ipc-jsonl`, opt-in `0`, and pause latch `1`; an accountless `HEALTH` request received a successful correlated ACK. The packaged `.app` process and its bundled sidecar child both started with the opt-in unset.
-- The unsigned packaged app is at `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/bonbon-automation.app`. The app and bundled sidecar processes started with the opt-in unset; a sidecar `HEALTH` request returned a correlated ACK with opt-in `0` and pause latch `1`. The app window existed, but its UI tree could not be inspected because the Mac screen was locked. The built UI bundle is included, while visual/manual UI acceptance remains pending.
-- No real account, credential, QR payload, SDK/API request, or message send was used. The x64 runtime (Rosetta unavailable), signed distribution package, and live Zalo behavior were not verified. The unsigned local `.app` was a smoke artifact only and was not distributed.
+- Focused Rust pause, SQLite-failure, and Zalo-off backpressure regressions — 4/4 passed. The shared sidecar child kept two queued Telegram requests pending during the Zalo permission edit, then acknowledged both; a later heartbeat succeeded.
+- Focused packaged Telegram event test — 1/1 passed. `GROUP_UPSERTED`, `MESSAGE_RECEIVED`, and `GROUP_REMOVED` each held the Telegram cursor until explicit ACK; Zalo continues through the flat writer in the companion writer test.
+- `TAURI_CONFIG='{"bundle":{"externalBin":[]}}' cargo test --lib --offline --locked --manifest-path src-tauri/Cargo.toml -- --quiet` — 202/202 passed; matching `cargo check --lib --offline --locked` passed.
+- `corepack pnpm --dir sidecar test` — 77/77; sidecar typecheck/lint passed. `corepack pnpm test` — 324/324; E2E — 26/26; security — 11/11.
+- App typecheck, lint, and production build passed. Prettier and `git diff --check` passed.
+- `rustfmt --check --edition 2024` on the touched Rust modules reports existing file-wide formatting differences outside the new code; no broad reformat was applied.
+- `corepack pnpm --dir sidecar build:sidecar` passed; ARM64 isolated-PATH smoke loaded `zca-js`, `ws`, and `qrcode` with `qr_generated: false`. The x64 binary was built and structurally checked; execution was skipped because Rosetta is unavailable.
+- Rebuilt unsigned ARM64 app: `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/bonbon-automation.app` (131.20 MiB). Bundled sidecar `--ipc-jsonl` HEALTH returned a correlated success with opt-in `0` and pause latch `1`. The app window's UI tree remains unverified because macOS is screen-locked; the rebuilt app's visual/manual acceptance is pending.
+
+## Remaining limits
+
+Linus and Alan have not reviewed the corrected integrated HEAD; Vera exact-HEAD QA and safe manual acceptance have not happened. x64 runtime, signed distribution, and live Zalo behavior remain unverified. The unsigned local app is only a smoke artifact and was not distributed.

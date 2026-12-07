@@ -2,6 +2,7 @@ import { Zalo, ZaloApiError } from "zca-js";
 import { WebSocket } from "ws";
 import QRCode from "qrcode";
 import { createRpcDispatcher } from "../sidecar/src/transport/dispatcher.js";
+import { createChannelEventWriter } from "../sidecar/src/transport/channel-event-writer.js";
 import {
   createTelegramTransport,
   openTelegramCredentialPipe,
@@ -104,6 +105,10 @@ async function main() {
           ? openTelegramCredentialPipe()
           : undefined,
       );
+      const onChannelEvent = createChannelEventWriter(
+        telegram.onEvent,
+        writeChannelEvent,
+      );
       const dispatcher = createRpcDispatcher({
         zaloInitiallyPaused:
           process.env.BONBON_ZALO_KILL_SWITCH_ENGAGED === "1",
@@ -121,7 +126,7 @@ async function main() {
           }
           return adapter.getEphemeralQr(input);
         },
-        onChannelEvent: writeChannelEvent,
+        onChannelEvent,
         processContent: (content) =>
           processMessageContent(content, {
             resolveShortLink: resolveShopeeShortLink,

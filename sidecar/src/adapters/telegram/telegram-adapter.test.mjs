@@ -9,6 +9,7 @@ import {
   TelegramCredentials,
 } from "./telegram-transport.ts";
 import { createRpcDispatcher } from "../../transport/dispatcher.ts";
+import { createChannelEventWriter } from "../../transport/channel-event-writer.ts";
 import { encodeEvent } from "../../transport/protocol.ts";
 import { serveStdioTransport } from "../../transport/stdio.ts";
 
@@ -562,6 +563,127 @@ test("production resolver and dispatcher expose safe send ACK, rate limit and am
         !error.retryable,
     );
     assert.equal(calls, 3);
+  } finally {
+    await telegram.close();
+  }
+});
+
+test("packaged Telegram writer waits for durable ACK before message and membership cursors advance", async () => {
+  const stream = new PassThrough();
+  const offsets = [];
+  const queuedEvents = [];
+  const eventWaiters = [];
+  const reachedFinalOffset = deferred();
+  let rpcSequence = 0;
+  let request;
+  const nextEvent = () => {
+    const event = queuedEvents.shift();
+    if (event) return Promise.resolve(event);
+    return new Promise((resolve) => eventWaiters.push(resolve));
+  };
+  const telegram = createTelegramTransport(
+    async (event) => {
+      if (event.event_type === "TELEGRAM_POLL_CHECKPOINT") {
+        const ack = await request("ACK_TELEGRAM_EVENT", {
+          event_id: event.event_id,
+        });
+        assert.equal(ack.acknowledged, true);
+        return;
+      }
+      const waiter = eventWaiters.shift();
+      if (waiter) waiter(event);
+      else queuedEvents.push(event);
+    },
+    stream,
+    () =>
+      mockApi((method, { offset }, signal) => {
+        assert.equal(method, "getUpdates");
+        offsets.push(offset);
+        if (offset === undefined) {
+          return {
+            ok: true,
+            result: [
+              {
+                update_id: 50,
+                message: {
+                  chat: group,
+                  from: { id: 80, is_bot: false },
+                  date: Math.floor(Date.now() / 1000),
+                  message_id: 5,
+                  text: "Fixture message",
+                },
+              },
+            ],
+          };
+        }
+        if (offset === 51)
+          return { ok: true, result: [membershipUpdate(51, member, left)] };
+        if (offset === 52) {
+          reachedFinalOffset.resolve();
+          return pendingPoll(signal);
+        }
+        assert.fail(`Unexpected Telegram offset: ${String(offset)}`);
+      }),
+  );
+  const flatEvents = [];
+  const onChannelEvent = createChannelEventWriter(
+    telegram.onEvent,
+    async (event) => {
+      flatEvents.push(event);
+    },
+  );
+  const dispatcher = createRpcDispatcher({
+    resolve: telegram.resolve,
+    onChannelEvent,
+  });
+  request = (op, payload = {}, id = `packaged-${++rpcSequence}`) =>
+    telegram.dispatch(
+      {
+        v: 1,
+        id,
+        accountId: account,
+        channel: "TELEGRAM",
+        op,
+        payload,
+        sentAt: new Date().toISOString(),
+      },
+      dispatcher,
+    );
+
+  try {
+    stream.write(pipeFrame());
+    assert.equal((await request("CONNECT", {}, frameId)).state, "CONNECTED");
+    assert.equal((await request("START_LISTENING")).state, "LISTENING");
+
+    const groupUpsert = await nextEvent();
+    assert.equal(groupUpsert.event_type, "GROUP_UPSERTED");
+    assert.deepEqual(offsets, [undefined]);
+    assert.equal(
+      (await request("ACK_TELEGRAM_EVENT", { event_id: groupUpsert.event_id }))
+        .acknowledged,
+      true,
+    );
+
+    const message = await nextEvent();
+    assert.equal(message.event_type, "MESSAGE_RECEIVED");
+    assert.deepEqual(offsets, [undefined]);
+    assert.equal(
+      (await request("ACK_TELEGRAM_EVENT", { event_id: message.event_id }))
+        .acknowledged,
+      true,
+    );
+
+    const removal = await nextEvent();
+    assert.equal(removal.event_type, "GROUP_REMOVED");
+    assert.deepEqual(offsets, [undefined, 51]);
+    assert.equal(
+      (await request("ACK_TELEGRAM_EVENT", { event_id: removal.event_id }))
+        .acknowledged,
+      true,
+    );
+    await reachedFinalOffset.promise;
+    assert.deepEqual(offsets, [undefined, 51, 52]);
+    assert.deepEqual(flatEvents, []);
   } finally {
     await telegram.close();
   }

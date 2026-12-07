@@ -311,11 +311,8 @@ impl SidecarHandle {
         // When Zalo is disabled, pausing it must never retire the shared child
         // that may still be serving Telegram.
         if !self.shared.config.zalo_personal_enabled {
-            if !engaged {
-                if let Some(latch) = &self.shared.config.zalo_pause_latch {
-                    latch.store(false, Ordering::Release);
-                }
-            }
+            // The sender owns clearing this shared latch, after SQLite confirms
+            // resume. A disabled adapter must not open the app-wide send gate.
             return Ok(());
         }
         if self.shared.stopping.load(Ordering::Acquire) {
@@ -372,6 +369,10 @@ impl SidecarHandle {
     pub(crate) fn next_zalo_source_revision(&self) -> Result<ZaloSourceRevision, SidecarError> {
         self.active_zalo_source_revision()?
             .ok_or(SidecarError::Unavailable)
+    }
+
+    pub(crate) fn zalo_personal_enabled(&self) -> bool {
+        self.shared.config.zalo_personal_enabled
     }
 
     pub(crate) fn active_zalo_source_revision(
