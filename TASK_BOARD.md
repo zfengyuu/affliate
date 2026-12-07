@@ -50,7 +50,7 @@ Use `TASKS.json` as spec and `STATUS.json` as operational state. **Report immedi
 - [x] `P04-T05` **Connection lifecycle state machine** (P0); deps: P04-T04, P02-T03; status: `DONE`; sidecar 32/32, Rust 52/52; Linus PASS (`954bb2fc`), Vera QA PASS (`10deb03e`)
 - [x] `P04-T06` **Connections UI** (P0); deps: P04-T05, P01-T05; status: `DONE`; Linus PASS (`f77dd849`), Vera QA PASS (`9a4f7e53`)
 - [x] `P04-T07` **Group sync & permission metadata** (P0); deps: P04-T01, P02-T02; status: `DONE`
-- [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `IN_PROGRESS` (default-off, fail-closed pause fix `932c3de`, offline app/UI 291/291, sidecar 54/54, E2E 26/26, security 11/11, Rust 152/152. Independent re-review, QA, and manual/live acceptance pending.)
+- [ ] `P04-T08` **Zalo personal adapter experimental** (P1); deps: P04-T05, P04-T07; status: `IN_PROGRESS` (default-off, Linus P2 PASS `932c3de`, Vera offline P2 PASS `3b3a16c`; app/UI 291/291, sidecar 54/54, E2E 26/26, security 11/11, Rust 152/152. Manual acceptance pending. Separate resume P3 remains unverified.)
 - [x] `P04-T09` **Zalo OA GMF adapter feasibility** (P2); deps: P04-T01; status: `DONE`; Linus PASS (`483afa38`); Vera QA PASS (`23116ecf-6430-4058-878c-5b9e0084001d`)
 - [ ] `P04-T10` **Telegram Bot API adapter** (P2); deps: P04-T01, P04-T04; status: `TODO`
 

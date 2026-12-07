@@ -1,6 +1,6 @@
 # P04-T08 · Zalo cá nhân
 
-**Trạng thái: IN_PROGRESS.** Adapter `zca-js` đã được nối vào đường chạy app nhưng lượt này chưa chạy test hoặc đăng nhập Zalo. Không coi đây là xác nhận Zalo cho phép sử dụng, không phải quyết định phát hành và chưa đủ điều kiện đóng P04-T08.
+**Trạng thái: IN_PROGRESS.** Adapter mặc định tắt. Linus đã duyệt bản sửa tạm dừng P2, Vera đã nghiệm thu offline P2 tại `3b3a16cf663877497b45462a74b597c5b57e0eda`. Nghiệm thu thủ công vẫn đang chờ.
 
 ## Trạng thái và phạm vi kiểm tra
 
@@ -24,8 +24,10 @@ Connector mặc định tắt. Khi không đặt cờ, app truyền `BONBON_ENAB
 
 ## Giới hạn và rủi ro
 
+**Bỏ tạm dừng (P3).** Nếu tiến trình cũ xác nhận bỏ tạm dừng và tiến trình mới khởi động trước khi SQLite lưu trạng thái mới và Rust hạ cờ, giao diện có thể báo đã tiếp tục trong khi tiến trình mới vẫn chặn Zalo. Linus phát hiện qua đọc mã trên đường chạy đã có từ `4a5f640`. Linus và Vera chưa tái hiện hiện tượng này. Phát hiện P3 không chặn nghiệm thu offline cho bản sửa P2.
+
 `zca-js` là thư viện không chính thức, phụ thuộc vào giao thức riêng của Zalo và có thể khiến tài khoản bị hạn chế. Việc chạy thử theo lựa chọn của chủ dự án không tạo ra sự chấp thuận từ Zalo. Không tự động né CAPTCHA, hạn chế, chặn hoặc cơ chế bảo vệ. Nếu rủi ro không được chấp nhận, giữ cờ tắt và dùng hướng API OA chính thức đã khảo sát tại [ZALO_GMF.md](../research/ZALO_GMF.md).
 
-Chưa xác minh QR, phiên, API, listener, gửi tin, hành vi dịch vụ thực, Windows/Intel hay gói phát hành. Các kiểm tra tĩnh và offline của implementation sẽ được ghi riêng; đây không phải nghiệm thu live hay phê duyệt phát hành.
+Chưa xác minh QR, phiên, API, listener và gửi tin với Zalo thật. Windows, Intel, gói phát hành và nghiệm thu thủ công vẫn chưa được kiểm tra trong lượt này. [Kết quả kiểm thử offline](../../.openbot/reports/P04-T08.md)
 
 [Sidecar entry](../../scripts/build-sidecar.entry.ts) · [Live adapter](../../sidecar/src/adapters/zalo-personal/live-adapter.ts) · [Mock adapter](../../sidecar/src/adapters/zalo-personal/mock-adapter.ts) · [Manual test](../test-reports/P04-T08-MANUAL.md)

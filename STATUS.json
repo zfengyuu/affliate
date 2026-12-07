@@ -1,7 +1,7 @@
 {
   "project": "bonbon-automation",
   "version": "1.0",
-  "last_updated": "2026-12-07T14:31:38+07:00",
+  "last_updated": "2026-12-07T14:36:22+07:00",
   "tasks": {
     "P00-T01": {
       "status": "DONE",
@@ -845,8 +845,9 @@
       "status": "IN_PROGRESS",
       "started_at": "2026-12-05T19:55:00+07:00",
       "finished_at": null,
-      "commit": "932c3de77f70891fef33be5e200d0ae8561d7590",
+      "commit": "3b3a16cf663877497b45462a74b597c5b57e0eda",
       "test_results": [
+        "Vera independent offline P2 PASS at 3b3a16cf663877497b45462a74b597c5b57e0eda: focused Rust 4/4 supervisor and 1/1 worker, Rust 152/152, sidecar 54/54, app/UI 291/291, E2E 26/26, security 11/11. Cargo check, typecheck/lint, JSON and Git checks PASS.",
         "corepack pnpm test -> PASS: app/UI 291/291 (24 files)",
         "corepack pnpm --filter @bonbon/sidecar test -> PASS: 54/54; focused Zalo adapters and dispatcher 26/26",
         "corepack pnpm test:e2e -> PASS: 26/26; corepack pnpm test:security -> PASS: 11/11",
@@ -858,7 +859,9 @@
         "Fail-closed pause follow-up 932c3de77f70891fef33be5e200d0ae8561d7590 on agents/p04-t08-personal-adapter. Linus previously passed the source-consent backpressure fix 94d264fa2d279d48bb1bc47cbeac18bb49ed5079.",
         "Manual and provider-warning pause require a matching ACK or supervisor-confirmed termination of the exact targeted child. Buffered events from the retired child are discarded and the replacement starts paused.",
         "If termination is unconfirmed, Rust remains paused and reports an error. The provider-warning worker records the failure in job activity.",
-        "Zalo personal remains default OFF. No QR generation, actual SDK/API call, Zalo account, or real message send. Independent re-review, QA, and manual/live acceptance remain open."
+        "Linus code review PASS for P2 at 932c3de77f70891fef33be5e200d0ae8561d7590. Vera offline P2 QA PASS at 3b3a16cf663877497b45462a74b597c5b57e0eda.",
+        "Separate P3: if a replacement starts between the old child acknowledging resume and Rust clearing the persisted pause, the UI can report resumed while the replacement still blocks Zalo. Identified by static review, not reproduced.",
+        "Zalo personal remains default OFF. Manual acceptance, packaged Tauri, and live Zalo remain unverified."
       ],
       "blocker": null
     },
