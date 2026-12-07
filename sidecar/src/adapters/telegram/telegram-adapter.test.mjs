@@ -211,6 +211,143 @@ test(
   },
 );
 
+function queueFixtureId(n) {
+  return `req_12345678-1234-1234-1234-${String(n).padStart(12, "0")}`;
+}
+
+test("private queue overload rejects only the new fake account request", async () => {
+  const stream = new PassThrough();
+  const profiles = [
+    { accountId: account, id: "42", value: synthetic },
+    { accountId: "telegram:43", id: "43", value: "43:" + "B".repeat(40) },
+  ];
+  const polling = new Set();
+  const telegram = createTelegramTransport(
+    async () => assert.fail("no provider event expected"),
+    stream,
+    (value) => {
+      const profile = profiles.find((item) => item.value === value);
+      assert.ok(
+        profile,
+        "only the two fixture profiles can reach the fake API",
+      );
+      return mockApi(
+        (method, _payload, signal) => {
+          assert.equal(method, "getUpdates");
+          polling.add(profile.id);
+          return pendingPoll(signal).finally(() => polling.delete(profile.id));
+        },
+        { ...bot, id: Number(profile.id) },
+      );
+    },
+  );
+  const dispatch = createRpcDispatcher({ resolve: telegram.resolve });
+  const request = (op, id, profile) =>
+    telegram.dispatch(
+      {
+        v: 1,
+        id,
+        accountId: profile.accountId,
+        channel: "TELEGRAM",
+        op,
+        payload: {},
+      },
+      dispatch,
+    );
+  function writeFrame(id, profile) {
+    stream.write(
+      pipeFrame({
+        requestId: id,
+        scope: profile.accountId,
+        id: profile.id,
+        value: profile.value,
+      }),
+    );
+  }
+
+  try {
+    const [first, second] = profiles;
+    writeFrame(queueFixtureId(0), first);
+    assert.equal(
+      (await request("CONNECT", queueFixtureId(0), first)).state,
+      "CONNECTED",
+    );
+    assert.equal(
+      (await request("START_LISTENING", "start-a", first)).state,
+      "LISTENING",
+    );
+    assert.deepEqual([...polling], [first.id]);
+
+    // Hold the public requests separately so their private frames sit in the bounded queue.
+    const queued = Array.from({ length: 16 }, (_, index) => ({
+      id: queueFixtureId(index + 1),
+      profile: profiles[index % profiles.length],
+    }));
+    for (const { id, profile } of queued) writeFrame(id, profile);
+    const overflow = queueFixtureId(17);
+    writeFrame(overflow, second);
+    await assert.rejects(request("CONNECT", overflow, second), {
+      code: "TELEGRAM_CREDENTIAL_BACKPRESSURE",
+      retryable: true,
+    });
+    assert.equal(stream.destroyed, false);
+    assert.equal(telegram.resolve(second.accountId, "TELEGRAM"), undefined);
+
+    for (const { id, profile } of queued) {
+      const snapshot = await request("CONNECT", id, profile);
+      assert.equal(snapshot.accountId, profile.accountId);
+      assert.equal(snapshot.connected, true);
+    }
+    assert.deepEqual([...polling], [first.id]);
+    assert.equal(
+      (await request("GET_CONNECTION_STATE", "state-a", first)).state,
+      "LISTENING",
+    );
+
+    const retry = queueFixtureId(18);
+    writeFrame(retry, second);
+    assert.equal((await request("CONNECT", retry, second)).state, "CONNECTED");
+    assert.deepEqual([...polling], [first.id]);
+    assert.equal(stream.destroyed, false);
+  } finally {
+    await telegram.close();
+  }
+});
+
+test("a late frame cannot revive a request refused by the private waiter limit", async () => {
+  const stream = new PassThrough();
+  const credentials = new TelegramCredentials(stream);
+  const requestIds = Array.from({ length: 16 }, (_, index) =>
+    queueFixtureId(index),
+  );
+  const waiting = Promise.all(requestIds.map((id) => credentials.take(id)));
+  try {
+    const overflow = queueFixtureId(16);
+    await assert.rejects(credentials.take(overflow), {
+      code: "TELEGRAM_CREDENTIAL_BACKPRESSURE",
+      retryable: true,
+    });
+    for (const requestId of requestIds) stream.write(pipeFrame({ requestId }));
+    for (const envelope of await waiting) envelope.bytes.fill(0);
+
+    // A late private frame must not occupy a slot now that the waiters drained.
+    stream.write(pipeFrame({ requestId: overflow }));
+    const freshIds = Array.from({ length: 16 }, (_, index) =>
+      queueFixtureId(index + 17),
+    );
+    for (const requestId of freshIds) stream.write(pipeFrame({ requestId }));
+    for (const id of freshIds) {
+      const envelope = await credentials.take(id);
+      assert.equal(envelope.requestId, id);
+      envelope.bytes.fill(0);
+    }
+    assert.equal(stream.destroyed, false);
+  } finally {
+    credentials.close();
+    await waiting.catch(() => {});
+  }
+});
+
 test(
   "private frames and listener slots are isolated between two fake Telegram accounts",
   { timeout: 3_000 },

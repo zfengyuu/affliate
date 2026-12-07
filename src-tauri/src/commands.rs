@@ -1104,8 +1104,9 @@ async fn connect_requested_account(
             })
             .await
             .map_err(|_| AppError::unavailable("Tiến trình kết nối không phản hồi."))?
-            .map_err(|_| {
-                AppError::unavailable("Không thể kết nối an toàn với tiến trình Telegram.")
+            .map_err(|error| match error {
+                crate::sidecar::SidecarError::Backpressure => telegram_credential_backpressure(),
+                _ => AppError::unavailable("Không thể kết nối an toàn với tiến trình Telegram."),
             })?;
             decode_lifecycle_response(response)?
         }
@@ -1148,12 +1149,23 @@ async fn lifecycle_request(
     decode_lifecycle_response(response)
 }
 
+fn telegram_credential_backpressure() -> AppError {
+    AppError::new(
+        "TELEGRAM_CREDENTIAL_BACKPRESSURE",
+        "Hàng đợi kết nối Telegram đang đầy. Hãy thử lại.",
+        true,
+    )
+}
+
 fn decode_lifecycle_response(
     response: crate::sidecar::SidecarResponse,
 ) -> IpcResult<ConnectionSnapshot> {
     if !response.ok {
         let code = response.error.as_ref().map(|error| error.code.as_str());
         let (safe_code, message, retryable) = match code {
+            Some("TELEGRAM_CREDENTIAL_BACKPRESSURE") => {
+                return Err(telegram_credential_backpressure());
+            }
             Some("NOT_CONNECTED") => (
                 "NOT_CONNECTED",
                 "Tài khoản chưa kết nối. Hãy kết nối trước khi bật listener.",
@@ -3740,6 +3752,24 @@ mod tests {
                     .unwrap();
             assert_eq!((affiliate_url, sub_id), (None, None));
         });
+    }
+
+    #[test]
+    fn telegram_credential_backpressure_is_reported_as_retryable() {
+        let response = crate::sidecar::SidecarResponse {
+            v: 1,
+            request_id: "fixture".to_owned(),
+            ok: false,
+            result: None,
+            error: Some(crate::sidecar::RpcError {
+                code: "TELEGRAM_CREDENTIAL_BACKPRESSURE".to_owned(),
+                message: "Sidecar connector operation failed.".to_owned(),
+                retryable: true,
+            }),
+        };
+        let error = decode_lifecycle_response(response).unwrap_err();
+        assert_eq!(error.code, "TELEGRAM_CREDENTIAL_BACKPRESSURE");
+        assert!(error.retryable);
     }
 
     #[test]

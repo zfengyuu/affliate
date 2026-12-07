@@ -15,6 +15,7 @@ import { createTelegramApi, TelegramAdapter } from "./telegram-adapter.ts";
 export const TELEGRAM_CREDENTIAL_FD = 42;
 const MAX_FRAME_BYTES = 512;
 const MAX_ACCOUNTS = 16;
+const MAX_PENDING_CREDENTIALS = 16;
 const TIMEOUT_MS = 2000;
 
 interface Envelope {
@@ -28,13 +29,16 @@ function pipeError(): Error {
   return new RpcFailure("TELEGRAM_SETUP_REQUIRED");
 }
 
+type CredentialRejection =
+  "TELEGRAM_CREDENTIAL_BACKPRESSURE" | "TELEGRAM_CREDENTIAL_EXPIRED";
+
 export class TelegramCredentials {
   readonly #frames = new Map<
     string,
     { envelope: Envelope; timer: ReturnType<typeof setTimeout> }
   >();
   readonly #waiting = new Map<string, (envelope?: Envelope) => void>();
-  readonly #expired = new Set<string>();
+  readonly #rejected = new Map<string, CredentialRejection>();
   #buffer = Buffer.alloc(MAX_FRAME_BYTES);
   #length = 0;
   #closed = false;
@@ -67,26 +71,27 @@ export class TelegramCredentials {
       clearTimeout(timer);
     }
     this.#frames.clear();
-    this.#expired.clear();
+    this.#rejected.clear();
     for (const deliver of this.#waiting.values()) deliver();
     this.#waiting.clear();
   }
 
   take(requestId: string): Promise<Envelope> {
     if (this.#closed) return Promise.reject(pipeError());
-    if (this.#expired.has(requestId)) {
-      return Promise.reject(
-        new RpcFailure("TELEGRAM_CREDENTIAL_EXPIRED", true),
-      );
-    }
+    const rejection = this.#rejected.get(requestId);
+    if (rejection) return Promise.reject(new RpcFailure(rejection, true));
     const existing = this.#frames.get(requestId);
     if (existing) {
       clearTimeout(existing.timer);
       this.#frames.delete(requestId);
       return Promise.resolve(existing.envelope);
     }
-    if (this.#waiting.size >= MAX_ACCOUNTS || this.#waiting.has(requestId))
-      return Promise.reject(pipeError());
+    if (this.#waiting.has(requestId)) return Promise.reject(pipeError());
+    if (this.#waiting.size >= MAX_PENDING_CREDENTIALS) {
+      const code = "TELEGRAM_CREDENTIAL_BACKPRESSURE";
+      this.#rememberRejection(requestId, code);
+      return Promise.reject(new RpcFailure(code, true));
+    }
     return new Promise((resolve, reject) => {
       const finish = (envelope?: Envelope) => {
         clearTimeout(timer);
@@ -94,9 +99,20 @@ export class TelegramCredentials {
         if (envelope) resolve(envelope);
         else reject(pipeError());
       };
-      const timer = setTimeout(finish, TIMEOUT_MS);
+      const timer = setTimeout(() => {
+        this.#rememberRejection(requestId, "TELEGRAM_CREDENTIAL_EXPIRED");
+        finish();
+      }, TIMEOUT_MS);
       this.#waiting.set(requestId, finish);
     });
+  }
+
+  #rememberRejection(requestId: string, code: CredentialRejection) {
+    this.#rejected.set(requestId, code);
+    if (this.#rejected.size > DEFAULT_MAX_PENDING) {
+      const oldest = this.#rejected.keys().next();
+      if (!oldest.done) this.#rejected.delete(oldest.value);
+    }
   }
 
   #consume(chunk: Buffer) {
@@ -131,31 +147,32 @@ export class TelegramCredentials {
       ) {
         throw pipeError();
       }
-      const bytes = Buffer.from(this.#buffer.subarray(valueStart, frameLength));
+      if (this.#frames.has(requestId)) throw pipeError();
+
+      const deliver = this.#waiting.get(requestId);
+      const overloaded =
+        !deliver && this.#frames.size >= MAX_PENDING_CREDENTIALS;
+      const rejected = this.#rejected.has(requestId);
+      if (overloaded && !rejected) {
+        this.#rememberRejection(requestId, "TELEGRAM_CREDENTIAL_BACKPRESSURE");
+      }
+      // The streams can arrive in either order. Retain only the request ID and
+      // rejection code, and wipe the bytes without closing the shared pipe.
+      const bytes =
+        overloaded || rejected
+          ? undefined
+          : Buffer.from(this.#buffer.subarray(valueStart, frameLength));
       this.#buffer.fill(0);
       this.#length = 0;
-      const deliver = this.#waiting.get(requestId);
+      if (!bytes) continue;
       if (deliver) {
         deliver({ requestId, accountId, botId, bytes });
         continue;
       }
-      if (
-        this.#frames.size >= MAX_ACCOUNTS ||
-        this.#frames.has(requestId) ||
-        this.#expired.has(requestId)
-      ) {
-        bytes.fill(0);
-        throw pipeError();
-      }
       const timer = setTimeout(() => {
         this.#frames.delete(requestId);
         bytes.fill(0);
-        // Keep only the request ID so a queued RPC can distinguish expiry from missing setup.
-        this.#expired.add(requestId);
-        if (this.#expired.size > DEFAULT_MAX_PENDING) {
-          const oldest = this.#expired.values().next();
-          if (!oldest.done) this.#expired.delete(oldest.value);
-        }
+        this.#rememberRejection(requestId, "TELEGRAM_CREDENTIAL_EXPIRED");
       }, TIMEOUT_MS);
       this.#frames.set(requestId, {
         envelope: { requestId, accountId, botId, bytes },
