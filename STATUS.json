@@ -844,9 +844,11 @@
       "started_at": null,
       "finished_at": null,
       "commit": "5be93e80775d219f44b0169c71d14b9a8fd3fd05",
-      "test_results": [],
+      "test_results": [
+        "On integration candidate code HEAD d832e80, Vera offline QA and ARM64 package smoke PASSed at c606d97; the UI screenshot shows Zalo default-off with no local accounts. User accepted the offline scope at candidate HEAD 9deb013 on 2026-12-09. The task stays IN_PROGRESS; live account/API/QR/send and x64/Developer ID remain unverified."
+      ],
       "evidence": [
-        "Personal adapter branch agents/p04-t08-personal-adapter at 5be93e80775d219f44b0169c71d14b9a8fd3fd05; adapter remains default-off and safe manual/MOCK acceptance is pending.",
+        "Personal adapter branch agents/p04-t08-personal-adapter at 5be93e80775d219f44b0169c71d14b9a8fd3fd05; adapter remains default-off. User accepted offline integration scope at candidate HEAD 9deb013 on 2026-12-09; direct visual check confirmed default-off/no local account, but stop-switch UI behavior remains unverified.",
         "Real Zalo accounts, QR, SDK/API calls, and live sends are outside the authorized scope; manual checklist: docs/test-reports/P04-T08-MANUAL.md on the P04 branch."
       ],
       "blocker": null
@@ -1639,15 +1641,15 @@
         "Vera independent offline behavior tests PASS at 4b9e529e1c6275efc42e0860362e833f2dd6ef5a: Rust 187/187, sidecar 57/57, app/UI 323/323, E2E 26/26, security 11/11. Whole-repo cargo fmt --check reported formatting differences.",
         "Separate integrated candidate agents/p08-p04-integration-candidate is based on P08 HEAD b5ef57e64073d77069271fec6cb663c247ae91a6 and P04 source 5be93e80775d219f44b0169c71d14b9a8fd3fd05; source branches remain unchanged.",
         "Initial integrated verification at d65f5cc before Linus follow-up findings: Rust 199/199, sidecar 75/75, app/UI 324/324, E2E 26/26, security 11/11; package smoke passed with Zalo OFF.",
-        "Post-fix integrated offline verification reported by GPM: Rust 202/202, sidecar 77/77, app/UI 324/324, E2E 26/26, security 11/11; cargo check, typechecks, lint, app build, sidecar packaging, and ARM64 bundled-sidecar HEALTH smoke passed. Linus and Alan later PASSed the corrected exact HEAD d832e80; Vera's additional exact-HEAD QA rerun was blocked by workspace 402/deactivated_workspace. Safe manual acceptance remains pending.",
-        "The three integration findings at d65f5cc were fixed and reviewed. This handoff independently rechecked the packaged ARM64 sidecar: --smoke returned status ok with qr_generated false, and accountless HEALTH returned ok true. App UI/manual acceptance remains for the user; x64 runtime and developer-signed distribution are unverified. No real account, credentials, QR, SDK/API request, or send used. See .openbot/reports/P08-P04-integration-candidate.md."
+        "Post-fix integrated offline verification reported by GPM: Rust 202/202, sidecar 77/77, app/UI 324/324, E2E 26/26, security 11/11; cargo check, typechecks, lint, app build, sidecar packaging, and ARM64 bundled-sidecar HEALTH smoke passed. Linus and Alan PASSed corrected code HEAD d832e80. Vera's first extra QA attempt was blocked by workspace 402/deactivated_workspace, then her exact-HEAD QA at c606d97 passed; the user accepted offline scope at candidate HEAD 9deb013 on 2026-12-09. Task remains IN_PROGRESS; x64, Developer ID distribution, live behavior, and stop-switch UI behavior remain unverified.",
+        "The three integration findings at d65f5cc were fixed and reviewed. Vera exact-HEAD offline QA and ARM64 package smoke at c606d97 PASSed; her accepted screenshot shows the packaged app default-off with no local account. This handoff independently rechecked bundled ARM64 sidecar --smoke (status ok, qr_generated false) and accountless HEALTH (ok true). User accepted offline scope at 9deb013; x64 runtime, Developer ID distribution, live behavior, and stop-switch UI behavior remain unverified. No real account, credentials, QR, SDK/API request, or send used. See .openbot/reports/P08-P04-integration-candidate.md."
       ],
       "evidence": [
         "Linus P2 PASS at a21ff6da60a343a286bbd0fd2e282a4d0d0caf1e, reviewed HEAD b9544431bcf8d86350426845d4f59513e1c94463. Follow-up 54e15723e616d1fc97ee557919762efdb7fe15eb returns a retryable expiry on the first timed-out public request waiting for its private frame.",
         "Only the overflowing request is rejected, with retryable TELEGRAM_CREDENTIAL_BACKPRESSURE. Pending requests and another fake listener stay active. New work is accepted on the same transport after the queue drains.",
         "Rust admits private and public frames together; rejected or expired queued pairs write neither half. Buffered private data stays off public IPC.",
         "Linus P2 and P3 PASS at 4b9e529e1c6275efc42e0860362e833f2dd6ef5a; sidecar 57/57 and typecheck PASS. Alan static security review PASS at the same HEAD with no P1/P2 findings. Vera metadata recheck PASS at b5ef57e64073d77069271fec6cb663c247ae91a6.",
-        "Vera offline behavior PASS at source HEAD 4b9e529e1c6275efc42e0860362e833f2dd6ef5a. On the separate integration candidate, Linus code review and Alan security review PASS at d832e80; GPM reported offline suites passing. Vera's additional full rerun was blocked by workspace 402/deactivated_workspace. Safe manual acceptance remains pending; fake adapters only and personal Zalo default OFF. See .openbot/reports/P08-T04.md and .openbot/reports/P08-P04-integration-candidate.md."
+        "Vera offline behavior PASS at source HEAD 4b9e529e1c6275efc42e0860362e833f2dd6ef5a. On the separate integration candidate, Linus code review and Alan security review PASS at d832e80; GPM reported offline suites passing. Vera later passed exact-HEAD offline QA/package smoke at c606d97 and accepted the prior default-off UI screenshot. User accepted offline scope at 9deb013 on 2026-12-09; task remains IN_PROGRESS with stop-switch UI behavior, x64, Developer ID distribution, and live behavior unverified. Zalo remains default OFF. See .openbot/reports/P08-T04.md and .openbot/reports/P08-P04-integration-candidate.md."
       ],
       "blocker": null
     },
